@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.56.0] (2026-11-29)
+## [2.56.1] (2026-11-29)
 
 ### Added
 - `scripts/check_gate_pr_integrity.py` reads an adopter list from
@@ -27,6 +27,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `git ls-tree -l` before it reads any content. A directory or an oversized
   object at that path fails the check. `tests/test_gate_pr_local_paths.py`
   and `tests/test_gate_pr_local_paths_bounds.py` cover each case.
+
+### Fixed
+- Require a host rerun before a sign-in request.
 
 ## [2.55.2] (2026-11-28)
 
