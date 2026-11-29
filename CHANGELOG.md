@@ -56,6 +56,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
     directory with group or other access keeps its mode and stops the
     broker. A `PI_BROKER_STATE` path that is itself a link stops the
     broker. Links in parent directories stay allowed.
+  - Each audit append syncs the record to disk before the broker prints
+    a decision. A new log also syncs its directory on POSIX. A failed
+    sync denies.
   - Git answers whether a session directory is a work tree. A `.git`
     entry alone no longer passes. The query ignores every `GIT_` variable.
   - The pin and the audit chain detect only edits that keep the recorded
@@ -70,8 +73,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_pi_adapter_session_ask.py`,
   `tests/test_pi_adapter_argument_shapes.py`,
   `tests/test_pi_broker_request_bytes.py`,
-  `tests/test_pi_broker_pin_lock.py`, and
-  `tests/test_pi_broker_work_tree.py` cover the chain. The seven
+  `tests/test_pi_broker_pin_lock.py`,
+  `tests/test_pi_broker_work_tree.py`, and
+  `tests/test_pi_broker_audit_durability.py` cover the chain. The seven
   classes that run `pin` and the client gate class take the resource
   shard timeout in
   `scripts/check_hook_coverage.py`.

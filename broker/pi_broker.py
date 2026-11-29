@@ -500,10 +500,32 @@ def append_record(path: Path, record: dict) -> str:
         body["digest"] = line_digest(body, previous)
         line = json.dumps(body, sort_keys=True, separators=(",", ":"))
     digest = body["digest"]
+    created = not path.exists()
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     with os.fdopen(descriptor, "a", encoding="utf-8", newline="\n") as handle:
         handle.write(line + "\n")
+        # The record must reach the disk before the caller prints a decision.
+        # A failed sync raises, and the request then denies.
+        handle.flush()
+        os.fsync(handle.fileno())
+    if created:
+        sync_directory(path.parent)
     return digest
+
+
+def sync_directory(directory: Path) -> None:
+    """Sync one directory entry list so a new file survives a crash.
+
+    Windows cannot open a directory for a sync, so the call does nothing
+    there.
+    """
+    if os.name == "nt":
+        return
+    descriptor = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
 
 
 def verify_audit_chain(directory: Path) -> str:
