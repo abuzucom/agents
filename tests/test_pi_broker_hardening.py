@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cover the broker approval channel, audit locking, and state protection."""
+"""Cover broker audit locking and state protection."""
 import concurrent.futures
 import importlib.util
 import json
@@ -12,15 +12,14 @@ from pathlib import Path
 from unittest import mock
 
 try:
-    from tests.pi_terminal import run_approve
+    from tests.test_pi_broker_snapshot import copy_gate_root
 except ImportError:
-    from pi_terminal import run_approve
+    from test_pi_broker_snapshot import copy_gate_root
 
 ROOT = Path(__file__).resolve().parent.parent
 BROKER = ROOT / "broker" / "pi_broker.py"
 TIMEOUT_SECONDS = 120
 PARALLEL_DECISIONS = 8
-WRONG_CODE = "ZZZZZZZZ"
 
 
 def load_broker():
@@ -38,6 +37,18 @@ def run_git(repository: Path, *arguments: str) -> None:
 
 class BrokerFixture(unittest.TestCase):
     """Give each test a state directory and a repository with one test file."""
+
+    @classmethod
+    def setUpClass(cls):
+        # A committed copy of the gate root keeps pin independent of
+        # uncommitted edits in this checkout.
+        cls.gate_directory = tempfile.TemporaryDirectory()
+        cls.gate_root = Path(cls.gate_directory.name).resolve()
+        copy_gate_root(cls.gate_root)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.gate_directory.cleanup()
 
     def setUp(self):
         state = tempfile.TemporaryDirectory()
@@ -60,44 +71,16 @@ class BrokerFixture(unittest.TestCase):
                                           "content": "changed\n"},
                             "cwd": str(self.repository)}
 
-    def run_broker(self, command: str, request: dict = None,
-                   new_session: bool = False) -> dict:
-        """Run one broker command without a terminal and return its answer."""
+    def run_broker(self, command: str, request: dict = None) -> dict:
+        """Run one broker command from the gate root copy and return its answer."""
         environment = dict(os.environ)
         environment["PI_BROKER_STATE"] = str(self.state)
         payload = json.dumps(request) if request is not None else ""
         result = subprocess.run(
-            [sys.executable, str(BROKER), command], input=payload,
-            capture_output=True, text=True, encoding="utf-8",
-            timeout=TIMEOUT_SECONDS, env=environment, cwd=str(ROOT),
-            start_new_session=new_session, check=False)
+            [sys.executable, str(self.gate_root / "broker" / "pi_broker.py"), command],
+            input=payload, capture_output=True, text=True, encoding="utf-8",
+            timeout=TIMEOUT_SECONDS, env=environment, cwd=str(self.gate_root), check=False)
         return json.loads(result.stdout)
-
-
-@unittest.skipIf(os.name == "nt", "the pseudo terminal driver needs POSIX")
-class TerminalApprovalTest(BrokerFixture):
-    """Only a person at the controlling terminal can approve an act."""
-
-    def test_detached_approve_refuses(self):
-        self.run_broker("pin")
-        answer = self.run_broker("approve", self.ask_request, new_session=True)
-        self.assertEqual(answer["decision"], "deny")
-        self.assertIn("terminal", answer["reason"])
-
-    def test_typed_code_issues_token(self):
-        self.run_broker("pin")
-        answer = run_approve(BROKER, self.state, self.ask_request, str(ROOT))
-        self.assertIn("approval", answer)
-        confirmed = self.run_broker("decide", {**self.ask_request,
-                                               "approval": answer["approval"]})
-        self.assertEqual(confirmed["decision"], "allow")
-
-    def test_wrong_code_refuses(self):
-        self.run_broker("pin")
-        answer = run_approve(BROKER, self.state, self.ask_request, str(ROOT),
-                             answer=WRONG_CODE)
-        self.assertEqual(answer["decision"], "deny")
-        self.assertNotIn("approval", answer)
 
 
 class AuditLockTest(BrokerFixture):
@@ -127,19 +110,6 @@ class StateProtectionTest(unittest.TestCase):
             with mock.patch.object(broker.os, "chmod", side_effect=OSError("refused")):
                 with self.assertRaisesRegex(OSError, "restrict"):
                     broker.ensure_state_directory(target)
-
-
-@unittest.skipIf(os.name == "nt", "the pseudo terminal driver needs POSIX")
-class StatusCountTest(BrokerFixture):
-    """A consumed approval no longer counts as pending."""
-
-    def test_consumed_approval_not_pending(self):
-        self.run_broker("pin")
-        answer = run_approve(BROKER, self.state, self.ask_request, str(ROOT))
-        self.run_broker("decide", {**self.ask_request, "approval": answer["approval"]})
-        status = self.run_broker("status")
-        self.assertEqual(status["approvals"], 1)
-        self.assertEqual(status["pending_approvals"], 0)
 
 
 if __name__ == "__main__":

@@ -29,16 +29,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   - A deny from any gate wins over an ask from an earlier gate.
   - The broker accepts a session directory in any Git work tree and
     refuses a directory outside one.
-  - A held approval lock returns a deny.
-  - `approve` reads a one-time code from the controlling terminal. A
-    process without a terminal gets a refusal.
+  - The broker grants no consent. An ask stays an ask for the pi dialog.
+    The harness `approve` command and approval store are gone.
+  - `pin` extracts the committed gate root into a precompiled snapshot
+    and records every file digest. Decisions run the gates from that
+    snapshot. A working tree edit after the pin changes no decision. A
+    snapshot change denies. `pin` refuses uncommitted gate changes.
   - A lock covers each audit append. Parallel decisions keep one chain.
   - A state directory that keeps group or other access stops the broker.
-  - `status` counts each token once and drops consumed tokens from the
-    pending count.
 - `tests/test_pi_adapter_gaps.py`, `tests/test_pi_adapter_failures.py`,
-  `tests/test_pi_client_gate.py`, `tests/test_pi_broker.py`, and
-  `tests/test_pi_broker_hardening.py` cover the chain.
+  `tests/test_pi_client_gate.py`, `tests/test_pi_broker.py`,
+  `tests/test_pi_broker_hardening.py`, and
+  `tests/test_pi_broker_snapshot.py` cover the chain.
 
 ## [2.55.2] (2026-11-28)
 

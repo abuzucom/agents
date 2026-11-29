@@ -17,9 +17,9 @@ from pathlib import Path
 from unittest import mock
 
 try:
-    from tests.pi_terminal import run_approve
+    from tests.test_pi_broker_snapshot import copy_gate_root
 except ImportError:
-    from pi_terminal import run_approve
+    from test_pi_broker_snapshot import copy_gate_root
 
 ROOT = Path(__file__).resolve().parent.parent
 ADAPTER = ROOT / "hooks" / "pi_client_gate.py"
@@ -209,15 +209,27 @@ class BrokerSessionDirectoryTest(unittest.TestCase):
         self.addCleanup(workspace.cleanup)
         self.workspace = Path(workspace.name).resolve()
 
+    @classmethod
+    def setUpClass(cls):
+        # A committed copy of the gate root keeps pin independent of
+        # uncommitted edits in this checkout.
+        cls.gate_directory = tempfile.TemporaryDirectory()
+        cls.gate_root = Path(cls.gate_directory.name).resolve()
+        copy_gate_root(cls.gate_root)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.gate_directory.cleanup()
+
     def run_broker(self, command: str, request: dict = None) -> dict:
         """Run one broker command and return its answer."""
         environment = dict(os.environ)
         environment["PI_BROKER_STATE"] = str(self.state)
         payload = json.dumps(request) if request is not None else ""
         result = subprocess.run(
-            [sys.executable, str(BROKER), command], input=payload,
-            capture_output=True, text=True, encoding="utf-8",
-            timeout=TIMEOUT_SECONDS, env=environment, cwd=str(ROOT), check=False)
+            [sys.executable, str(self.gate_root / "broker" / "pi_broker.py"), command],
+            input=payload, capture_output=True, text=True, encoding="utf-8",
+            timeout=TIMEOUT_SECONDS, env=environment, cwd=str(self.gate_root), check=False)
         return json.loads(result.stdout)
 
     def test_work_tree_outside_root_allows(self):
@@ -235,28 +247,6 @@ class BrokerSessionDirectoryTest(unittest.TestCase):
             "cwd": str(self.workspace)})
         self.assertEqual(answer["decision"], "deny")
         self.assertIn("Git work tree", answer["reason"])
-
-    @unittest.skipIf(os.name == "nt", "the lock helper uses fcntl")
-    def test_held_lock_denies_cleanly(self):
-        import fcntl
-
-        repository = make_repository(self.workspace)
-        tests = repository / "tests"
-        tests.mkdir()
-        (tests / "test_fixture.py").write_text("def test_one():\n    pass\n",
-                                              encoding="utf-8")
-        self.run_broker("pin")
-        lock = self.state / "approvals.lock"
-        with lock.open("a+b") as stream:
-            stream.write(b"\0")
-            stream.flush()
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            answer = run_approve(BROKER, self.state, {
-                "tool": "write",
-                "arguments": {"path": "tests/test_fixture.py", "content": "x\n"},
-                "cwd": str(repository)}, str(ROOT))
-        self.assertEqual(answer["decision"], "deny")
-        self.assertIn("stayed locked", answer["reason"])
 
 
 if __name__ == "__main__":
