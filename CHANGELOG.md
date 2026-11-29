@@ -48,7 +48,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
     record under the digest of its raw bytes. A failed record still
     denies. A request must be strict UTF-8.
   - The pin read and the chain check run under the decision lock. `pin`
-    replaces its document under the same lock. A concurrent append or pin
+    replaces its document under the same lock. A pin lock covers every
+    `pin` step, and each run stages its document under a unique name. A concurrent append or pin
     cannot expose a partial line or pin. A decision runs from the pin
     read under the lock. The snapshot digests run once the lock is free.
   - The broker restricts only a state directory it creates. An existing

@@ -68,9 +68,9 @@ class LockedPinWriteTest(unittest.TestCase):
 
             @contextmanager
             def recording_lock(directory, name):
-                observed.append(("enter", pin_file.exists()))
+                observed.append(("enter", name, pin_file.exists()))
                 yield
-                observed.append(("exit", pin_file.exists()))
+                observed.append(("exit", name, pin_file.exists()))
 
             archive = subprocess.CompletedProcess([], 0, stdout=b"archive", stderr=b"")
             with mock.patch.object(broker, "state_lock", recording_lock), \
@@ -84,7 +84,67 @@ class LockedPinWriteTest(unittest.TestCase):
                     mock.patch("builtins.print"):
                 broker.write_pin(state)
             self.assertTrue(pin_file.is_file())
-        self.assertEqual(observed, [("enter", False), ("exit", True)])
+        self.assertEqual(observed, [
+            ("enter", broker.PIN_LOCK, False), ("enter", broker.DECISION_LOCK, False),
+            ("exit", broker.DECISION_LOCK, True), ("exit", broker.PIN_LOCK, True)])
+
+
+class SerialPinTest(unittest.TestCase):
+    """Every pin step runs under the pin lock with a unique staged file."""
+
+    def run_pin(self, broker, state: Path, events: list, staged: list) -> None:
+        """Run one pin with patched Git collaborators and record its steps."""
+        held = []
+
+        @contextmanager
+        def recording_lock(directory, name):
+            held.append(name)
+            yield
+            held.remove(name)
+
+        def step(label):
+            return lambda *args, **kwargs: events.append((label, tuple(held))) or {
+                "hooks/x.py": "0" * 64}
+
+        real_replace = os.replace
+
+        def record_replace(source, target):
+            staged.append(Path(source).name)
+            real_replace(source, target)
+
+        archive = subprocess.CompletedProcess([], 0, stdout=b"archive", stderr=b"")
+        with mock.patch.object(broker, "state_lock", recording_lock), \
+                mock.patch.object(broker, "require_clean_gate_paths"), \
+                mock.patch.object(broker, "gate_root_commit", return_value=CAPTURED_COMMIT), \
+                mock.patch.object(broker, "_git", return_value=archive), \
+                mock.patch.object(broker, "extract_snapshot", step("extract")), \
+                mock.patch.object(broker, "precompile_snapshot", step("precompile")), \
+                mock.patch.object(broker, "snapshot_digests", step("digests")), \
+                mock.patch.object(broker.os, "replace", record_replace), \
+                mock.patch("builtins.print"):
+            broker.write_pin(state)
+
+    def test_pin_steps_hold_pin_lock(self):
+        broker = load_broker()
+        events = []
+        with tempfile.TemporaryDirectory() as temporary:
+            self.run_pin(broker, Path(temporary).resolve() / "state", events, [])
+        self.assertEqual([label for label, _held in events],
+                         ["extract", "precompile", "digests"])
+        for label, held in events:
+            with self.subTest(step=label):
+                self.assertEqual(held, (broker.PIN_LOCK,))
+
+    def test_staged_names_are_unique(self):
+        broker = load_broker()
+        staged = []
+        with tempfile.TemporaryDirectory() as temporary:
+            state = Path(temporary).resolve() / "state"
+            self.run_pin(broker, state, [], staged)
+            self.run_pin(broker, state, [], staged)
+            leftovers = [path.name for path in state.iterdir() if path.suffix == ".staged"]
+        self.assertEqual(len(set(staged)), 2)
+        self.assertEqual(leftovers, [])
 
 
 @unittest.skipIf(os.name == "nt", "the mode bits do not apply on this platform")

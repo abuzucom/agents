@@ -70,7 +70,9 @@ GIT_MARKER = ".git"
 OWNER_ONLY_MODE = 0o700
 FOREIGN_MODE_BITS = 0o077
 DECISION_LOCK = "decisions.lock"
-PIN_STAGING_NAME = "pin.json.staged"
+PIN_LOCK = "pin.lock"
+PIN_STAGING_PREFIX = "pin.json."
+PIN_STAGING_SUFFIX = ".staged"
 SNAPSHOT_DIRECTORY = "snapshot"
 ADAPTER_PATH = Path("hooks") / "pi_client_gate.py"
 COMMIT_LENGTH = 40
@@ -301,9 +303,8 @@ def read_pin(directory: Path) -> dict:
     return document if isinstance(document, dict) else {}
 
 
-def write_pin(directory: Path) -> int:
-    """Snapshot the committed gate root and record its digests."""
-    ensure_state_directory(directory)
+def build_pin(directory: Path) -> dict:
+    """Extract the committed gate root as a snapshot and return its pin document."""
     require_clean_gate_paths()
     commit = gate_root_commit()
     archive = _git(["archive", "--format=tar", commit], binary=True)
@@ -314,21 +315,43 @@ def write_pin(directory: Path) -> int:
     snapshot = snapshot_path(directory, commit)
     extract_snapshot(archive.stdout, snapshot)
     precompile_snapshot(snapshot)
-    digests = snapshot_digests(snapshot)
-    document = {
+    return {
         "version": PIN_VERSION,
         "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "commit": commit,
-        "digests": digests,
+        "digests": snapshot_digests(snapshot),
     }
-    staged = directory / PIN_STAGING_NAME
-    staged.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n",
-                      encoding="utf-8")
-    # A decision reads the pin under this lock, so it sees the old pin or
-    # the new one and never a partial document.
-    with state_lock(directory, DECISION_LOCK):
-        os.replace(staged, pin_path(directory))
-    print(json.dumps({"pinned": len(digests), "commit": commit}))
+
+
+def publish_pin(directory: Path, document: dict) -> None:
+    """Replace the pin document through a staged file with a unique name."""
+    descriptor, staged_name = tempfile.mkstemp(dir=str(directory), prefix=PIN_STAGING_PREFIX,
+                                               suffix=PIN_STAGING_SUFFIX)
+    staged = Path(staged_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(document, indent=2, sort_keys=True) + "\n")
+        # A decision reads the pin under this lock. It sees the old pin or
+        # the new one and never a partial document.
+        with state_lock(directory, DECISION_LOCK):
+            os.replace(staged, pin_path(directory))
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def write_pin(directory: Path) -> int:
+    """Snapshot the committed gate root and record its digests.
+
+    The pin lock covers every step, so two pin runs never share a snapshot
+    or a staged document. The lock order is always the pin lock, then the
+    decision lock. Decisions never take the pin lock. A decision that meets
+    a snapshot under re-extraction for the same commit fails closed.
+    """
+    ensure_state_directory(directory)
+    with state_lock(directory, PIN_LOCK):
+        document = build_pin(directory)
+        publish_pin(directory, document)
+    print(json.dumps({"pinned": len(document["digests"]), "commit": document["commit"]}))
     return 0
 
 
