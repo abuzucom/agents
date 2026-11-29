@@ -26,7 +26,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   - `codemode` and `tool_search` take the adoption and branch gates.
     A nested call from either tool takes the complete set.
   - Edits map `oldText` and `newText` to the canonical fields.
-  - A deny from any gate wins over an ask from an earlier gate.
+  - Gates run in order until one denies. An ask waits for the later
+    gates. A later deny still wins.
+  - Malformed arguments deny before any gate runs. A shell call needs a
+    string `command`. A `read`, `write`, or `edit` call needs a string
+    `path`. An `edit` call needs a list of entries with string `oldText`
+    and `newText`.
   - A session gate that asks leaves the session check as an ask. An ask
     from a gate that exits nonzero counts as a failed gate and denies.
   - The broker accepts a session directory in any Git work tree and
@@ -49,8 +54,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_pi_client_gate.py`, `tests/test_pi_broker.py`,
   `tests/test_pi_broker_hardening.py`, and
   `tests/test_pi_broker_snapshot.py`,
-  `tests/test_pi_broker_request_audit.py`, and
-  `tests/test_pi_adapter_session_ask.py` cover the chain. The seven
+  `tests/test_pi_broker_request_audit.py`,
+  `tests/test_pi_adapter_session_ask.py`, and
+  `tests/test_pi_adapter_argument_shapes.py` cover the chain. The seven
   classes that run `pin` take the resource shard timeout in
   `scripts/check_hook_coverage.py`.
 - `scripts/check_gate_pr_integrity.py` reads an adopter list from

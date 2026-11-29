@@ -12,8 +12,9 @@ payloads and offers a native consent prompt, so an ask stays an ask for the
 broker. The command form turns an ask into a denial because a bare command
 offers no consent channel.
 
-Every gate in the set runs. A deny from any gate wins over an ask from an
-earlier gate.
+Gates run in order until one denies. An ask waits for the later gates. A
+later deny still wins. Malformed arguments for a judged field deny before
+any gate runs.
 
 pi reports a nested call from `codemode` or `tool_search` as its own tool
 call with a `parentToolCallId`. The nested call takes the complete gate set.
@@ -78,6 +79,9 @@ TOOL_GATES = {
 }
 # pi edit field -> canonical edit field.
 EDIT_FIELDS = (("oldText", "old_string"), ("newText", "new_string"))
+# The gates judge these fields. A malformed field would hide the act from them.
+COMMAND_TOOLS = frozenset({"bash", "powershell"})
+PATH_TOOLS = frozenset({"read", "write", "edit"})
 
 
 def bounded_reason(text: str) -> str:
@@ -131,14 +135,41 @@ def check_parent(value: object) -> None:
         raise ValueError("the parent tool call identifier is malformed")
 
 
-def canonical_edit(entry: object) -> object:
-    """Return one edit entry with the canonical field names added."""
-    if not isinstance(entry, dict):
-        return entry
+def is_text(value: object) -> bool:
+    """Return whether a value is a non-empty string."""
+    return isinstance(value, str) and bool(value)
+
+
+def valid_edits(edits: object) -> bool:
+    """Return whether a pi edit list holds only well-formed entries."""
+    if not isinstance(edits, list) or not edits:
+        return False
+    return all(isinstance(entry, dict)
+               and all(isinstance(entry.get(source), str) for source, _target in EDIT_FIELDS)
+               for entry in edits)
+
+
+def check_arguments(tool: str, arguments: dict) -> None:
+    """Reject pi arguments whose judged fields the gates could not read.
+
+    The reason names the tool and the field. It never repeats a value.
+    """
+    if tool in COMMAND_TOOLS and not is_text(arguments.get("command")):
+        raise ValueError(f"the {tool} arguments carry no valid command")
+    if tool in PATH_TOOLS and not is_text(arguments.get("path")):
+        raise ValueError(f"the {tool} arguments carry no valid path")
+    if tool == "edit" and not valid_edits(arguments.get("edits")):
+        raise ValueError("the edit arguments carry no valid edits list")
+
+
+def canonical_edit(entry: dict) -> dict:
+    """Return one checked edit entry with the canonical field names added.
+
+    `check_arguments` has already required an object with string texts.
+    """
     item = dict(entry)
     for source, target in EDIT_FIELDS:
-        if isinstance(item.get(source), str):
-            item[target] = item[source]
+        item[target] = item[source]
     return item
 
 
@@ -238,10 +269,10 @@ def run_gate(filename: str, tool_name: str, tool_input: dict, cwd: str,
 
 
 def combine_gates(gates: tuple, tool_name: str, tool_input: dict, cwd: str) -> tuple:
-    """Run every gate and return the strongest decision and its reason.
+    """Run the gates in order and return the strongest decision and its reason.
 
-    A deny ends the run at once. An ask waits until every later gate has run,
-    so a later deny still wins.
+    A deny ends the run at once. An ask waits for the later gates. A later
+    deny still wins.
     """
     pending_ask = None
     for gate in gates:
@@ -261,6 +292,7 @@ def inspect_tool(tool: str, arguments: dict, cwd: str) -> tuple:
     The decision keeps the canonical wording. An ask stays an ask, and the
     caller decides whether a human can answer it.
     """
+    check_arguments(tool, arguments)
     plan = gate_plan(tool, arguments)
     if plan is None:
         return "deny", f"the tool {bounded_reason(tool)} has no canonical inspection path"

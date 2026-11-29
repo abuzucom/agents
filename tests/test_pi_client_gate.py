@@ -167,13 +167,13 @@ class PiClientGateTest(unittest.TestCase):
         decision = self.decide(payload)
         self.assertEqual(decision["decision"], "deny")
 
-    def test_non_list_edits_allowed(self):
+    def test_non_list_edits_denied(self):
         decision = self.call("edit", {"path": "notes.txt", "edits": "not a list"})
-        self.assertEqual(decision["decision"], "allow")
+        self.assertEqual(decision["decision"], "deny")
 
-    def test_non_object_edit_allowed(self):
+    def test_non_object_edit_denied(self):
         decision = self.call("edit", {"path": "notes.txt", "edits": ["not an object"]})
-        self.assertEqual(decision["decision"], "allow")
+        self.assertEqual(decision["decision"], "deny")
 
     def test_disallowed_identity_commit_denied(self):
         self.install_identity_checker()
