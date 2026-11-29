@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Cover the policy broker that decides pi tool calls.
 
-The broker pins the digest of every gate in the decision path, records every
-decision in an append-only log, and consumes one approval per act. The tests
-run the broker as a command and read its answer.
+The broker pins a snapshot of the gate root and records every decision in an
+append-only log. It grants no consent. An ask stays an ask. The tests run the
+broker as a command and read its answer.
 """
 import json
 import os
