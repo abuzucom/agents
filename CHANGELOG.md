@@ -34,14 +34,21 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   - `pin` extracts the committed gate root into a precompiled snapshot
     and records every file digest. Decisions run the gates from that
     snapshot. A working tree edit after the pin changes no decision. A
-    snapshot change denies. `pin` refuses uncommitted gate changes.
+    snapshot edit that leaves the recorded digests in place denies. `pin`
+    refuses uncommitted gate changes.
   - A lock covers each audit append. Parallel decisions keep one chain.
+  - A request that fails to parse or validate gets a deny record under
+    the digest of its raw text. A failed record still denies.
+  - The pin and the audit chain detect only edits that keep the recorded
+    digests. The agent's user can rewrite both and recompute every
+    digest. Removal of the newest audit records leaves a valid chain.
   - A state directory that keeps group or other access stops the broker.
 - `tests/test_pi_adapter_gaps.py`, `tests/test_pi_adapter_failures.py`,
   `tests/test_pi_client_gate.py`, `tests/test_pi_broker.py`,
   `tests/test_pi_broker_hardening.py`, and
-  `tests/test_pi_broker_snapshot.py` cover the chain. The six classes that
-  run `pin` take the resource shard timeout in
+  `tests/test_pi_broker_snapshot.py`, and
+  `tests/test_pi_broker_request_audit.py` cover the chain. The seven
+  classes that run `pin` take the resource shard timeout in
   `scripts/check_hook_coverage.py`.
 - `scripts/check_gate_pr_integrity.py` reads an adopter list from
   `hooks/protected-paths.local.txt` on the base revision. Each entry adds

@@ -9,19 +9,23 @@ check inside the broker can prove that a person approved an act.
 The pin records one committed revision of the gate root. `pin` extracts that
 revision into the state directory as a snapshot and records the digest of
 every snapshot file. Decisions load the adapter and run every gate from the
-snapshot, never from the working tree. An edit to a working tree gate after
-the pin therefore changes no decision. A changed snapshot file fails every
+snapshot. An edit to a working tree gate after the pin changes no decision.
+A snapshot file edit that leaves the recorded digests in place fails every
 decision. `pin` refuses while gate paths in the working tree hold
-uncommitted changes, so a snapshot always matches a reviewable commit.
+uncommitted changes. A fresh snapshot therefore matches a reviewable commit.
 
-The pin is tamper evidence, not authority. The agent's user can run `pin`
-and write the state directory. `status` prints the pinned commit, and review
-of that commit catches a pin over changed gates.
+The audit log records every decision as an appended line. Each line carries
+the digest of the line before it. A changed, reordered, or interior removed
+record breaks the chain, and the broker reports the break. A lock covers
+each append. Parallel decisions keep one chain. A request that fails to
+parse or validate still gets a deny record under the digest of its raw text.
 
-The audit log records every decision as an appended line that carries the
-digest of the line before it. A record that was changed, removed, or
-reordered breaks the chain, and the broker reports the break. A lock covers
-each append, so parallel decisions keep one chain.
+Both mechanisms detect only edits that leave the recorded digests unchanged.
+The agent's user can run `pin`, rewrite the snapshot and `pin.json`, rewrite
+the log, and recompute every digest. Removal of the newest records leaves a
+valid chain. Neither mechanism proves integrity against that user. A
+separate broker account or an external digest anchor would close the gap.
+Neither exists yet. `status` prints the pinned commit for review.
 
 The session directory may be any Git work tree. The branch, identity, and
 consent gates judge that work tree.
@@ -68,6 +72,8 @@ DECISION_LOCK = "decisions.lock"
 SNAPSHOT_DIRECTORY = "snapshot"
 ADAPTER_PATH = Path("hooks") / "pi_client_gate.py"
 COMMIT_LENGTH = 40
+REQUEST_LABEL = "request"
+DECISION_FAILURES = (ValueError, OSError, subprocess.SubprocessError, tarfile.TarError)
 HEX_DIGITS = frozenset("0123456789abcdef")
 # Uncommitted changes below these paths would make the snapshot differ from
 # the commit a reviewer reads.
@@ -335,9 +341,18 @@ def verify_pin(directory: Path) -> str:
     return ""
 
 
-def read_request() -> dict:
-    """Return the request read from standard input."""
-    raw = sys.stdin.read(MAX_REQUEST_BYTES + 1)
+def read_raw_request() -> str:
+    """Return the bounded raw request text read from standard input."""
+    return sys.stdin.read(MAX_REQUEST_BYTES + 1)
+
+
+def raw_digest(raw: str) -> str:
+    """Return the digest of the raw request text that the broker read."""
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def parse_request(raw: str) -> dict:
+    """Return the request object parsed from the raw request text."""
     if len(raw) > MAX_REQUEST_BYTES:
         raise ValueError("the request exceeds the inspection bound")
     try:
@@ -432,8 +447,9 @@ def verify_audit_chain(directory: Path) -> str:
     """Return a reason when the audit log chain is broken.
 
     Every line carries the digest of the line before it and its own digest.
-    A record that was changed, removed, or reordered breaks the chain, and a
-    log that lost its first lines breaks it as well.
+    A changed, reordered, or interior removed record breaks the chain. A log
+    that lost its first lines breaks it as well. A log that lost its newest
+    lines still verifies. A writer that recomputes every digest also passes.
     """
     path = log_path(directory)
     if not path.is_file():
@@ -507,6 +523,36 @@ def record_denial(directory: Path, request: dict, failure: str) -> int:
                            ("deny", failure, "", ""))
 
 
+def record_request_failure(raw: str, error: Exception) -> int:
+    """Record a deny for a request that failed before a decision.
+
+    A failure to record still denies. The reason then states that the audit
+    log holds no record of the denial.
+    """
+    reason = bounded_reason(str(error))
+    try:
+        directory = state_directory()
+        ensure_state_directory(directory)
+        return report_decision(directory, raw_digest(raw), REQUEST_LABEL,
+                               ("deny", reason, "", ""))
+    except (OSError, ValueError) as record_error:
+        detail = bounded_reason(str(record_error))
+        unrecorded = (f"{reason}. The audit log could not record this denial: "
+                      f"{detail}")
+        print(json.dumps({"decision": "deny",
+                          "reason": unrecorded[:MAX_REASON_CHARACTERS]}))
+        return 2
+
+
+def decide_entry() -> int:
+    """Answer one request from standard input and record every outcome."""
+    raw = read_raw_request()
+    try:
+        return decide_command(parse_request(raw))
+    except DECISION_FAILURES as error:
+        return record_request_failure(raw, error)
+
+
 def status_command() -> int:
     """Report the pin and the audit log."""
     directory = state_directory()
@@ -539,8 +585,8 @@ def main() -> int:
             return write_pin(state_directory())
         if options.command == "status":
             return status_command()
-        return decide_command(read_request())
-    except (ValueError, OSError, subprocess.SubprocessError, tarfile.TarError) as error:
+        return decide_entry()
+    except DECISION_FAILURES as error:
         reason = " ".join(str(error).splitlines())
         print(json.dumps({"decision": "deny", "reason": reason[:MAX_REASON_CHARACTERS]}))
         return 2

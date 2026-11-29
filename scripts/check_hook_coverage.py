@@ -83,6 +83,7 @@ PRIORITY_TEST_SHARDS = (
     "test_pi_adapter_gaps.py::BrokerSessionDirectoryTest",
     "test_pi_broker_snapshot.py::SnapshotTest",
     "test_pi_broker_snapshot.py::ConsentTest",
+    "test_pi_broker_request_audit.py::ValidationFailureAuditTest",
 )
 RESOURCE_HEAVY_TEST_SHARDS = frozenset(PRIORITY_TEST_SHARDS)
 # Shards listed here run alone, with no other shard active. The set ships empty.
