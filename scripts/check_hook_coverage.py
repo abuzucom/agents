@@ -76,6 +76,13 @@ PRIORITY_TEST_SHARDS = (
     "test_branch_write_destinations.py::BranchWriteDestinationTest",
     "test_check_gate_adoption.py::PartialAdoptionTest",
     "test_gate_adoption_transaction.py::TransactionRegistrationTest",
+    # Each broker pin archives, extracts, and precompiles a gate root copy.
+    "test_pi_broker.py::BrokerStateTest",
+    "test_pi_broker.py::ChangedGateTest",
+    "test_pi_broker_hardening.py::AuditLockTest",
+    "test_pi_adapter_gaps.py::BrokerSessionDirectoryTest",
+    "test_pi_broker_snapshot.py::SnapshotTest",
+    "test_pi_broker_snapshot.py::ConsentTest",
 )
 RESOURCE_HEAVY_TEST_SHARDS = frozenset(PRIORITY_TEST_SHARDS)
 # Shards listed here run alone, with no other shard active. The set ships empty.

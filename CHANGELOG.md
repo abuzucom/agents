@@ -40,7 +40,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `tests/test_pi_adapter_gaps.py`, `tests/test_pi_adapter_failures.py`,
   `tests/test_pi_client_gate.py`, `tests/test_pi_broker.py`,
   `tests/test_pi_broker_hardening.py`, and
-  `tests/test_pi_broker_snapshot.py` cover the chain.
+  `tests/test_pi_broker_snapshot.py` cover the chain. The six classes that
+  run `pin` take the resource shard timeout in
+  `scripts/check_hook_coverage.py`.
 - `scripts/check_gate_pr_integrity.py` reads an adopter list from
   `hooks/protected-paths.local.txt` on the base revision. Each entry adds
   one protected path. An entry that ends in `/` adds a prefix. A change to
