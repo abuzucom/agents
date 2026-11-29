@@ -7,6 +7,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_native_hook_launchers import check_native_launchers
+
 GATE_PROBES = (
     ("block_destructive_bash.py", "Bash", 2, ()),
     ("block_destructive_powershell.py", "PowerShell", 2, ()),
@@ -110,6 +113,12 @@ def main() -> int:
                     file=sys.stderr,
                 )
                 return 1
+    try:
+        check_native_launchers(root)
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        print(f"native hook launch verification failed: {_diagnostic(str(error))}",
+              file=sys.stderr)
+        return 1
     return 0
 
 

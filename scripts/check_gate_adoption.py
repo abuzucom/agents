@@ -37,6 +37,7 @@ CLIENT_HOOKS = (
     "hooks/enforce_git_identity.py",
     "hooks/prepare_session_workspace.py",
     f"hooks/{TRANSACTION_HOOK}",
+    "hooks/native_client_gate.py",
     # The command execution gate denies every repository script without its list.
     "hooks/workflow-scripts.txt",
 )
@@ -51,6 +52,7 @@ REQUIRED_CHECKERS = (
     "scripts/check_git_identity.py",
     "scripts/check_gate_pr_integrity.py",
     "scripts/check_hook_launchers.py",
+    "scripts/check_native_hook_launchers.py",
     "scripts/check_local_paths.py",
     "scripts/check_persist_credentials.py",
     "scripts/check_secrets_heuristic.py",
@@ -97,6 +99,14 @@ MCP_GATE_CONFIGS = {
     "codex": (".codex/hooks.json", "PreToolUse", "^mcp__.*"),
     "antigravity": (".agents/hooks.json", "PreToolUse", "^(call_mcp_tool|mcp_.+)$"),
     "gemini": (".gemini/settings.json", "BeforeTool", "^mcp_.*"),
+}
+# The native gate carries the shell, identity, infrastructure, and consent
+# gates to clients whose tool hooks lack Claude's per-tool registrations.
+NATIVE_GATE_HOOK = "native_client_gate.py"
+NATIVE_GATE_CONFIGS = {
+    "codex": (".codex/hooks.json", "PreToolUse", "*"),
+    "antigravity": (".agents/hooks.json", "PreToolUse", "*"),
+    "gemini": (".gemini/settings.json", "BeforeTool", ".*"),
 }
 SESSION_START_MATCHER = "startup|resume|clear|compact|fork"
 SUBAGENT_MATCHER = "Explore|Plan"
@@ -349,6 +359,11 @@ def check_transaction_registrations(root: Path) -> list[str]:
     return _client_registration_findings(root, TRANSACTION_CONFIGS, TRANSACTION_HOOK)
 
 
+def check_native_gate_registrations(root: Path) -> list[str]:
+    """Require the native gate under every client without per-tool registrations."""
+    return _client_registration_findings(root, NATIVE_GATE_CONFIGS, NATIVE_GATE_HOOK)
+
+
 def check_mcp_gate_registrations(root: Path) -> list[str]:
     """Require the MCP write gate under every client that exposes MCP calls."""
     return _client_registration_findings(root, MCP_GATE_CONFIGS, MCP_GATE_HOOK)
@@ -403,6 +418,7 @@ def main(argv: list) -> int:
     findings += check_registrations(root)
     findings += check_transaction_registrations(root)
     findings += check_mcp_gate_registrations(root)
+    findings += check_native_gate_registrations(root)
     findings += check_skill_files(root)
     if not options.fast:
         findings += check_skill_content(root)

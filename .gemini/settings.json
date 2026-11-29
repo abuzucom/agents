@@ -58,6 +58,12 @@
             "type": "command",
             "command": "python \"$GEMINI_PROJECT_DIR\"/hooks/enforce_anti_delegation.py --client gemini",
             "timeout": 30000
+          },
+          {
+            "name": "native-client-enforcement",
+            "type": "command",
+            "command": "python \"$GEMINI_PROJECT_DIR\"/hooks/native_client_gate.py --client gemini",
+            "timeout": 30000
           }
         ]
       },

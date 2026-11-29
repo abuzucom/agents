@@ -14,9 +14,32 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.56.0] (2026-11-29)
+## [2.57.0] (2026-11-29)
 
 ### Added
+- `hooks/native_client_gate.py` carries the shell, identity,
+  infrastructure, and consent gates to Codex, Gemini, and Antigravity.
+  The adapter comes from the pi harness at commit `65f441a`.
+  - Native shell, file, patch, and multi-file read tools map onto the
+    unchanged canonical gates. A multi-file read over 64 entries denies.
+  - MCP names pass untouched to `deny_mcp_github_writes.py`.
+  - Other unmapped tools deny. A fixed list of plan, todo, and web tools
+    passes.
+  - A canonical ask denies on Codex and Gemini and becomes `force_ask` on
+    Antigravity.
+  - `.codex/hooks.json`, `.gemini/settings.json`, and `.agents/hooks.json`
+    register it on every tool call.
+  - `scripts/check_gate_adoption.py` requires each registration.
+    `scripts/check_native_hook_launchers.py` launches each registered
+    command and requires a destructive denial.
+    `scripts/check_hook_launchers.py` runs that check.
+  - `tests/test_native_client_gate.py`,
+    `tests/test_native_gate_boundaries.py`,
+    `tests/test_native_gate_registration.py`,
+    `tests/test_native_launcher_check.py`, and
+    `tests/test_native_launcher_wiring.py` cover the adapter and wiring.
+- `AGENTS.md` Rules 15 and 16 name the native gate coverage. The protected
+  inventory lists the hook.
 - `scripts/check_gate_pr_integrity.py` reads an adopter list from
   `hooks/protected-paths.local.txt` on the base revision. Each entry adds
   one protected path. An entry that ends in `/` adds a prefix. A change to
