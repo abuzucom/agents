@@ -23,8 +23,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   a listed path needs the `gate-change-approved` label. A head copy of the
   list never counts. A missing list adds nothing. A list over 8 KiB, over
   256 entries, outside ASCII, or with an absolute, backslash, or `..`
-  entry fails the check. `tests/test_gate_pr_local_paths.py` covers each
-  case.
+  entry fails the check. The checker reads the object type and size with
+  `git ls-tree -l` before it reads any content. A directory or an oversized
+  object at that path fails the check. `tests/test_gate_pr_local_paths.py`
+  and `tests/test_gate_pr_local_paths_bounds.py` cover each case.
 
 ## [2.55.2] (2026-11-28)
 

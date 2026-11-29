@@ -80,6 +80,10 @@ LOCAL_PROTECTED_LIST = "hooks/protected-paths.local.txt"
 MAX_LOCAL_LIST_BYTES = 8192
 MAX_LOCAL_LIST_ENTRIES = 256
 LOCAL_LIST_COMMENT = "#"
+# `git ls-tree -l` prints mode, type, object, and size before the tab.
+LS_TREE_LONG_FIELDS = 4
+LS_TREE_TYPE = 1
+LS_TREE_SIZE = 3
 # macOS and Windows checkouts load `Hooks/x.py` as `hooks/x.py`, so matching
 # ignores case.
 FOLDED_PREFIXES = tuple(prefix.casefold() for prefix in PROTECTED_PREFIXES)
@@ -129,19 +133,36 @@ def parse_local_protected_paths(text: str) -> tuple:
     return prefixes, files
 
 
+def _check_local_list_object(entries: list) -> None:
+    """Raise ValueError unless the listing names one blob within the size bound."""
+    if len(entries) != 1:
+        raise ValueError(f"{LOCAL_PROTECTED_LIST} is not one file on the base revision")
+    metadata, _separator, _name = entries[0].partition("\t")
+    fields = metadata.split()
+    if len(fields) != LS_TREE_LONG_FIELDS or fields[LS_TREE_TYPE] != "blob":
+        raise ValueError(f"{LOCAL_PROTECTED_LIST} is not a regular file on the base revision")
+    size = fields[LS_TREE_SIZE]
+    if not size.isdigit() or int(size) > MAX_LOCAL_LIST_BYTES:
+        raise ValueError(f"{LOCAL_PROTECTED_LIST} exceeds {MAX_LOCAL_LIST_BYTES} bytes")
+
+
 def read_local_protected_paths(root: Path, base: str) -> tuple:
     """Return the adopter entries recorded on the base revision.
 
     A base revision without the file adds nothing. Any other read failure
     raises, so the check fails closed.
     """
-    # `ls-tree` prints nothing for an absent path and fails only for a bad
-    # revision, so the check does not depend on the text of a Git error.
-    listing = _run(["git", "ls-tree", base, "--", LOCAL_PROTECTED_LIST], root, GIT_TIMEOUT_SECONDS)
+    # `ls-tree -l` prints nothing for an absent path and fails only for a bad
+    # revision, so the check does not depend on the text of a Git error. It
+    # also reports the object type and size before any content is read.
+    listing = _run(["git", "ls-tree", "-l", base, "--", LOCAL_PROTECTED_LIST],
+                   root, GIT_TIMEOUT_SECONDS)
     if listing.returncode != 0:
         raise RuntimeError("Git could not list the base revision")
-    if not listing.stdout.strip():
+    entries = listing.stdout.splitlines()
+    if not entries:
         return (), frozenset()
+    _check_local_list_object(entries)
     result = _run(["git", "show", f"{base}:{LOCAL_PROTECTED_LIST}"], root, GIT_TIMEOUT_SECONDS)
     if result.returncode != 0:
         raise RuntimeError(f"Git could not read {LOCAL_PROTECTED_LIST} from the base revision")
