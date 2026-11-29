@@ -16,6 +16,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+try:
+    from tests.pi_terminal import run_approve
+except ImportError:
+    from pi_terminal import run_approve
+
 ROOT = Path(__file__).resolve().parent.parent
 ADAPTER = ROOT / "hooks" / "pi_client_gate.py"
 BROKER = ROOT / "broker" / "pi_broker.py"
@@ -246,10 +251,10 @@ class BrokerSessionDirectoryTest(unittest.TestCase):
             stream.write(b"\0")
             stream.flush()
             fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            answer = self.run_broker("approve", {
+            answer = run_approve(BROKER, self.state, {
                 "tool": "write",
                 "arguments": {"path": "tests/test_fixture.py", "content": "x\n"},
-                "cwd": str(repository)})
+                "cwd": str(repository)}, str(ROOT))
         self.assertEqual(answer["decision"], "deny")
         self.assertIn("stayed locked", answer["reason"])
 

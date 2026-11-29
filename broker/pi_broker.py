@@ -17,6 +17,15 @@ digest of the request it covers, and the broker consumes it once. A decision
 that needs an answer from a human carries the ask to the caller, and the
 caller returns an approval that the broker consumed.
 
+Only a person at the controlling terminal can issue an approval. The
+`approve` command shows the act on the terminal and accepts it only when the
+typed line matches a one-time code. A process without a controlling
+terminal, such as a pi tool call, gets a refusal. A name rule in the shell
+gates would not hold, because an interpreter can run the broker under any
+command line. The terminal check does not cover input injection through
+`TIOCSTI` on kernels that still allow it, or a terminal session that the
+agent shares with a person through a multiplexer.
+
 The state directory lives outside the repository, so the tools that reach the
 repository cannot reach the pin, the log, or the approvals. The operating
 system boundary that keeps an agent out of the state directory belongs to the
@@ -37,6 +46,7 @@ Commands:
 """
 import argparse
 import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -61,6 +71,21 @@ LOCK_BACKOFF_SECONDS = 0.2
 PIN_VERSION = 1
 STATE_NAME = "agents-pi-broker"
 GIT_MARKER = ".git"
+OWNER_ONLY_MODE = 0o700
+FOREIGN_MODE_BITS = 0o077
+APPROVAL_LOCK = "approvals.lock"
+DECISION_LOCK = "decisions.lock"
+# A typed code proves that a person at the controlling terminal read this
+# act. Standard input carries the request, so an agent pipe cannot answer.
+CONFIRMATION_CODE_LENGTH = 8
+CONFIRMATION_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+MAX_CONFIRMATION_BYTES = 64
+POSIX_TERMINAL = "/dev/tty"
+WINDOWS_TERMINAL_INPUT = "CONIN$"
+WINDOWS_TERMINAL_OUTPUT = "CONOUT$"
+NO_TERMINAL_REASON = ("approve needs the controlling terminal of a person, and this "
+                      "process has none, so the act stays unapproved")
+UNCONFIRMED_REASON = "the typed code did not match, so the act stays unapproved"
 
 
 def bounded_reason(text: str) -> str:
@@ -155,14 +180,15 @@ def _lock_once(stream) -> None:
 
 
 @contextmanager
-def approval_lock(directory: Path):
-    """Keep the operating-system lock while the approval store changes.
+def state_lock(directory: Path, name: str):
+    """Keep one operating-system lock while a chained store changes.
 
-    The lock covers the read, the match, and the append, so two brokers
-    cannot consume one approval at the same time. A held lock is retried a
-    bounded number of times before the call fails closed.
+    The lock covers the read of the previous digest and the append, so two
+    brokers cannot fork a chain or consume one approval twice. Each store
+    has its own lock, and no caller holds two locks at once. A held lock is
+    retried a bounded number of times before the call fails closed.
     """
-    path = directory / "approvals.lock"
+    path = directory / name
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+b") as stream:
         if os.fstat(stream.fileno()).st_size == 0:
@@ -340,17 +366,68 @@ def decide(request: dict) -> tuple:
 def ensure_state_directory(directory: Path) -> None:
     """Create the state directory with owner-only permissions.
 
-    The state directory holds the approval tokens, so another account on the
-    host must not read it.
+    The state directory holds the approval tokens. Another account on the
+    host must not read it, so a directory that keeps group or other access
+    stops the broker. Windows ignores these mode bits. There the directory
+    relies on the per-user ACL of `LOCALAPPDATA`.
     """
     directory.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        return
     try:
-        os.chmod(directory, 0o700)
+        os.chmod(directory, OWNER_ONLY_MODE)
+        mode = directory.stat().st_mode
     except OSError as error:
-        # Some filesystems refuse mode changes. The broker still runs, and the
-        # operator learns that the directory may be readable by others.
-        print(f"the broker could not restrict the state directory: "
-              f"{bounded_reason(str(error))}. Restrict it by hand.", file=sys.stderr)
+        raise OSError(f"the broker could not restrict the state directory: "
+                      f"{bounded_reason(str(error))}. Fix the directory permissions "
+                      "and run the command again") from error
+    if mode & FOREIGN_MODE_BITS:
+        raise OSError("the broker could not restrict the state directory to its owner. "
+                      "Fix the directory permissions and run the command again")
+
+
+def _generate_confirmation_code() -> str:
+    """Return one random code a person types to confirm an act."""
+    return "".join(secrets.choice(CONFIRMATION_ALPHABET)
+                   for _index in range(CONFIRMATION_CODE_LENGTH))
+
+
+@contextmanager
+def _controlling_terminal():
+    """Yield (reader, writer) text streams on the controlling terminal.
+
+    A process without a controlling terminal raises OSError. Standard input
+    and output never stand in for the terminal.
+    """
+    if os.name == "nt":
+        reader = open(WINDOWS_TERMINAL_INPUT, "r", encoding="utf-8")
+        writer = open(WINDOWS_TERMINAL_OUTPUT, "w", encoding="utf-8")
+    else:
+        descriptor = os.open(POSIX_TERMINAL, os.O_RDWR | os.O_NOCTTY)
+        reader = os.fdopen(descriptor, "r", encoding="utf-8", closefd=False)
+        writer = os.fdopen(descriptor, "w", encoding="utf-8", closefd=True)
+    try:
+        yield reader, writer
+    finally:
+        reader.close()
+        writer.close()
+
+
+def confirm_on_terminal(tool: str, digest: str, reason: str) -> None:
+    """Raise OSError unless a person at the terminal types the shown code."""
+    code = _generate_confirmation_code()
+    try:
+        with _controlling_terminal() as (reader, writer):
+            writer.write(f"pi broker approval\n  tool: {bounded_reason(tool)}\n"
+                         f"  request: {digest}\n  gate: {bounded_reason(reason)}\n"
+                         f"Type this code to approve, or anything else to refuse. "
+                         f"code: {code}\n> ")
+            writer.flush()
+            typed = reader.readline(MAX_CONFIRMATION_BYTES).strip()
+    except OSError as error:
+        raise OSError(NO_TERMINAL_REASON) from error
+    if not hmac.compare_digest(typed.encode("utf-8"), code.encode("ascii")):
+        raise OSError(UNCONFIRMED_REASON)
 
 
 def append_record(path: Path, record: dict) -> str:
@@ -440,16 +517,18 @@ def record_approval(directory: Path, request: dict) -> int:
     if failure:
         raise OSError(failure)
     validated = validate_request(request)
-    decision, _reason, _context, _warning = decide(validated)
+    decision, _reason, context, _warning = decide(validated)
     if decision != "ask":
         raise OSError("the act needs no answer from the active human")
+    digest = request_digest(validated)
+    confirm_on_terminal(validated.get("tool", "session"), digest, context)
     token = secrets.token_hex(32)
     record = {
         "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "request": request_digest(validated),
+        "request": digest,
         "token": token,
     }
-    with approval_lock(directory):
+    with state_lock(directory, APPROVAL_LOCK):
         append_record(approvals_path(directory), record)
     print(json.dumps({"approval": token, "request": record["request"]}))
     return 0
@@ -498,7 +577,7 @@ def consume_approval(directory: Path, digest: str, token: str) -> bool:
     consumption record never matches again, and the lock keeps two brokers
     from consuming one approval at the same time.
     """
-    with approval_lock(directory):
+    with state_lock(directory, APPROVAL_LOCK):
         chain_failure = verify_approval_chain(directory)
         if chain_failure:
             raise OSError(chain_failure)
@@ -563,7 +642,8 @@ def report_decision(directory: Path, digest: str, tool: str, consumed: bool,
         "reason": reason[:MAX_REASON_CHARACTERS],
         "approval": consumed,
     }
-    append_record(log_path(directory), record)
+    with state_lock(directory, DECISION_LOCK):
+        append_record(log_path(directory), record)
     print(json.dumps({"decision": decision, "reason": reason[:MAX_REASON_CHARACTERS],
                       "context": context[:MAX_CONTEXT_CHARACTERS],
                       "warning": warning[:MAX_CONTEXT_CHARACTERS],
@@ -586,7 +666,11 @@ def status_command() -> int:
     failure = verify_pin(directory)
     chain_failure = verify_audit_chain(directory)
     approvals = read_approvals(directory)
-    pending = [record for record in approvals if not record.get("consumed")]
+    # Consumption appends its own record, so a token counts once and stays
+    # pending only until a consumption record names it.
+    issued = {record.get("token") for record in approvals if not record.get("consumed")}
+    consumed = {record.get("token") for record in approvals if record.get("consumed")}
+    pending = issued - consumed
     lines = 0
     if log_path(directory).is_file():
         with open(log_path(directory), "r", encoding="utf-8") as handle:
@@ -596,7 +680,7 @@ def status_command() -> int:
         "pinned": bool(pin),
         "pin_failure": failure,
         "chain_failure": chain_failure,
-        "approvals": len(approvals),
+        "approvals": len(issued),
         "pending_approvals": len(pending),
         "records": lines,
     }))

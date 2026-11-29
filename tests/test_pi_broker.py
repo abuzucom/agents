@@ -14,7 +14,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+try:
+    from tests.pi_terminal import run_approve
+except ImportError:
+    from pi_terminal import run_approve
+
 ROOT = Path(__file__).resolve().parent.parent
+TERMINAL_SKIP = "the pseudo terminal driver needs POSIX"
 BROKER = ROOT / "broker" / "pi_broker.py"
 ADAPTER = ROOT / "hooks" / "pi_client_gate.py"
 TIMEOUT_SECONDS = 120
@@ -115,6 +121,7 @@ class BrokerStateTest(unittest.TestCase):
         answer = self.decide({"tool": "bash", "cwd": str(self.repository)})
         self.assertEqual(answer["decision"], "deny")
 
+    @unittest.skipIf(os.name == "nt", TERMINAL_SKIP)
     def test_ask_waits_for_an_approval(self):
         self.pin()
         existing = ROOT / "tests" / "test_pi_broker.py"
@@ -123,10 +130,11 @@ class BrokerStateTest(unittest.TestCase):
                    "cwd": str(self.repository)}
         answer = self.decide(request)
         self.assertEqual(answer["decision"], "ask")
-        approval = run_broker(self.state, "approve", request)
+        approval = run_approve(BROKER, self.state, request, str(ROOT))
         confirmed = self.decide({**request, "approval": approval["approval"]})
         self.assertEqual(confirmed["decision"], "allow")
 
+    @unittest.skipIf(os.name == "nt", TERMINAL_SKIP)
     def test_approval_binds_one_request(self):
         self.pin()
         first = {"tool": "write",
@@ -137,17 +145,18 @@ class BrokerStateTest(unittest.TestCase):
                   "arguments": {"path": str(ROOT / "tests" / "test_pi_client_gate.py"),
                                 "content": "changed\n"},
                   "cwd": str(self.repository)}
-        approval = run_broker(self.state, "approve", first)
+        approval = run_approve(BROKER, self.state, first, str(ROOT))
         answer = self.decide({**second, "approval": approval["approval"]})
         self.assertNotEqual(answer["decision"], "allow")
 
+    @unittest.skipIf(os.name == "nt", TERMINAL_SKIP)
     def test_an_approval_covers_one_act(self):
         self.pin()
         request = {"tool": "write",
                    "arguments": {"path": str(ROOT / "tests" / "test_pi_broker.py"),
                                  "content": "changed\n"},
                    "cwd": str(self.repository)}
-        approval = run_broker(self.state, "approve", request)
+        approval = run_approve(BROKER, self.state, request, str(ROOT))
         first = self.decide({**request, "approval": approval["approval"]})
         self.assertEqual(first["decision"], "allow")
         second = self.decide({**request, "approval": approval["approval"]})

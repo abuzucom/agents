@@ -30,9 +30,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   - The broker accepts a session directory in any Git work tree and
     refuses a directory outside one.
   - A held approval lock returns a deny.
+  - `approve` reads a one-time code from the controlling terminal. A
+    process without a terminal gets a refusal.
+  - A lock covers each audit append. Parallel decisions keep one chain.
+  - A state directory that keeps group or other access stops the broker.
+  - `status` counts each token once and drops consumed tokens from the
+    pending count.
 - `tests/test_pi_adapter_gaps.py`, `tests/test_pi_adapter_failures.py`,
-  `tests/test_pi_client_gate.py`, and `tests/test_pi_broker.py` cover the
-  chain.
+  `tests/test_pi_client_gate.py`, `tests/test_pi_broker.py`, and
+  `tests/test_pi_broker_hardening.py` cover the chain.
 
 ## [2.55.2] (2026-11-28)
 
