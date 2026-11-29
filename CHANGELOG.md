@@ -14,6 +14,26 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.56.0] (2026-11-29)
+
+### Added
+- `hooks/pi_client_gate.py` and `broker/pi_broker.py` carry the pi gate
+  chain from the pi harness into the canonical set. Nothing loads them
+  yet. No pi gate is active.
+  - The adapter runs the client-aware gates with `--client pi`.
+  - The adoption check runs through `enforce_gate_adoption.py`.
+  - MCP calls run `deny_mcp_github_writes.py` and `enforce_pr_base.py`.
+  - `codemode` and `tool_search` take the adoption and branch gates.
+    A nested call from either tool takes the complete set.
+  - Edits map `oldText` and `newText` to the canonical fields.
+  - A deny from any gate wins over an ask from an earlier gate.
+  - The broker accepts a session directory in any Git work tree and
+    refuses a directory outside one.
+  - A held approval lock returns a deny.
+- `tests/test_pi_adapter_gaps.py`, `tests/test_pi_adapter_failures.py`,
+  `tests/test_pi_client_gate.py`, and `tests/test_pi_broker.py` cover the
+  chain.
+
 ## [2.55.1] (2026-11-28)
 
 ### Added
