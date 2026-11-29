@@ -54,8 +54,12 @@ def destructive_payload(client: str, root: Path) -> str:
 
 
 def launch_arguments(command: str, root: Path) -> list:
-    """Split one configured command without a shell and expand the Gemini root."""
-    arguments = shlex.split(command, posix=sys.platform != "win32")
+    """Split one configured command without a shell and expand the Gemini root.
+
+    Every configured `command` string uses POSIX quoting. A Windows split
+    would keep the quotes around the Gemini root inside the script path.
+    """
+    arguments = shlex.split(command, posix=True)
     return [argument.replace(GEMINI_ROOT_VARIABLE, str(root)) for argument in arguments]
 
 

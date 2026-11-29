@@ -36,8 +36,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   - `tests/test_native_client_gate.py`,
     `tests/test_native_gate_boundaries.py`,
     `tests/test_native_gate_registration.py`,
-    `tests/test_native_launcher_check.py`, and
+    `tests/test_native_launcher_check.py`,
+    `tests/test_native_launcher_quoting.py`, and
     `tests/test_native_launcher_wiring.py` cover the adapter and wiring.
+    The launcher check splits every configured command with POSIX quoting
+    on every platform.
 - `AGENTS.md` Rules 15 and 16 name the native gate coverage. The protected
   inventory lists the hook.
 - `scripts/check_gate_pr_integrity.py` reads an adopter list from
