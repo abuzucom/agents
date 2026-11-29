@@ -9,7 +9,12 @@ MCP tool names pass untouched. `deny_mcp_github_writes.py` decides them under
 its own MCP matcher. Every other tool without an inspection path denies.
 
 A canonical ask denies on Codex and Gemini, which offer a hook no consent
-prompt. Antigravity receives `force_ask`, which a cached "Always Allow" skips.
+prompt. Antigravity receives `force_ask`, which a cached "Always Allow"
+cannot skip.
+
+Every call shares one deadline below the client hook timeout. Each child gate
+gets the smaller of its own timeout and the time left. A spent deadline
+denies.
 
 Source: `hooks/native_client_gate.py` of the pi-neapple-pizza harness at
 commit 65f441a5f3f872fddaee7dd72d06fe15bdcfc17b, adapted for the canonical
@@ -21,6 +26,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import _gate_core as core
@@ -38,6 +44,9 @@ MAX_PAYLOAD_BYTES = 65536
 MAX_OUTPUT_BYTES = 1048576
 MAX_REASON_CHARACTERS = 512
 CHECK_TIMEOUT_SECONDS = 20
+# The registrations give the gate 30 seconds. A client that stops the hook
+# at that limit could let the call run, so the gate decides before it.
+CALL_DEADLINE_SECONDS = 25
 MCP_PREFIXES = ("mcp__", "mcp_")
 MCP_TOOLS = frozenset({"call_mcp_tool"})
 SHELL_TOOLS = frozenset({"Bash", "PowerShell", "Cmd", "CMD", "CommandPrompt",
@@ -149,8 +158,20 @@ def read_verdict(raw: bytes, returncode: int) -> tuple:
     raise ValueError("the canonical gate response is unsupported")
 
 
-def run_gate(filename: str, tool: str, arguments: dict, cwd: str) -> tuple:
+def gate_timeout(deadline: float = None) -> float:
+    """Return the child gate timeout within the shared deadline."""
+    if deadline is None:
+        return CHECK_TIMEOUT_SECONDS
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise ValueError("the native policy gate ran out of time")
+    return min(CHECK_TIMEOUT_SECONDS, remaining)
+
+
+def run_gate(filename: str, tool: str, arguments: dict, cwd: str,
+             deadline: float = None) -> tuple:
     """Run one canonical gate with bounded capture and return its decision."""
+    timeout = gate_timeout(deadline)
     gate = HOOKS / filename
     if not gate.is_file():
         raise ValueError("a required policy gate is absent")
@@ -162,7 +183,7 @@ def run_gate(filename: str, tool: str, arguments: dict, cwd: str) -> tuple:
         result = subprocess.run([sys.executable, "-E", "-s", str(gate)],
                                 input=json.dumps(payload).encode("utf-8"), env=environment,
                                 stdout=output, stderr=diagnostic, cwd=cwd,
-                                timeout=CHECK_TIMEOUT_SECONDS, check=False)
+                                timeout=timeout, check=False)
         output.seek(0)
         raw = output.read(MAX_OUTPUT_BYTES + 1)
     if len(raw) > MAX_OUTPUT_BYTES:
@@ -170,16 +191,17 @@ def run_gate(filename: str, tool: str, arguments: dict, cwd: str) -> tuple:
     return read_verdict(raw, result.returncode)
 
 
-def require_gate(filename: str, tool: str, arguments: dict, cwd: str, asks: list) -> None:
+def require_gate(filename: str, tool: str, arguments: dict, cwd: str, asks: list,
+                 deadline: float = None) -> None:
     """Run one gate, raise on a deny, and record an ask for later gates."""
-    decision, reason = run_gate(filename, tool, arguments, cwd)
+    decision, reason = run_gate(filename, tool, arguments, cwd, deadline)
     if decision == "deny":
         raise ValueError(reason)
     if decision == "ask":
         asks.append(reason)
 
 
-def inspect_shell(arguments: dict, cwd: str, asks: list) -> None:
+def inspect_shell(arguments: dict, cwd: str, asks: list, deadline: float = None) -> None:
     """Run every shell family gate and the identity gate on one native shell call."""
     command = arguments.get("command", arguments.get("CommandLine"))
     if not isinstance(command, str) or not command.strip():
@@ -188,11 +210,12 @@ def inspect_shell(arguments: dict, cwd: str, asks: list) -> None:
     if not isinstance(effective, str) or not Path(effective).is_dir():
         raise ValueError("shell working directory cannot be inspected")
     for filename, tool in SHELL_GATES:
-        require_gate(filename, tool, {"command": command}, effective, asks)
-    require_gate(IDENTITY_GATE, "Bash", {"command": command}, effective, asks)
+        require_gate(filename, tool, {"command": command}, effective, asks, deadline)
+    require_gate(IDENTITY_GATE, "Bash", {"command": command}, effective, asks, deadline)
 
 
-def inspect_file(tool: str, arguments: dict, cwd: str, asks: list) -> None:
+def inspect_file(tool: str, arguments: dict, cwd: str, asks: list,
+                 deadline: float = None) -> None:
     """Normalize the named path and run the file gates without changing content."""
     normalized = dict(arguments)
     path = next((arguments[key] for key in PATH_KEYS if key in arguments), None)
@@ -206,12 +229,12 @@ def inspect_file(tool: str, arguments: dict, cwd: str, asks: list) -> None:
         normalized["content"] = arguments["Content"]
     if "ReplacementContent" in arguments:
         normalized["new_string"] = arguments["ReplacementContent"]
-    require_gate(INFRASTRUCTURE_GATE, tool, normalized, cwd, asks)
+    require_gate(INFRASTRUCTURE_GATE, tool, normalized, cwd, asks, deadline)
     if tool in WRITE_TOOLS:
-        require_gate(CONSENT_GATE, tool, normalized, cwd, asks)
+        require_gate(CONSENT_GATE, tool, normalized, cwd, asks, deadline)
 
 
-def inspect_many(arguments: dict, cwd: str, asks: list) -> None:
+def inspect_many(arguments: dict, cwd: str, asks: list, deadline: float = None) -> None:
     """Inspect every path and include entry of a multi-file read."""
     entries = []
     for key in MULTI_READ_KEYS:
@@ -227,7 +250,7 @@ def inspect_many(arguments: dict, cwd: str, asks: list) -> None:
     if len(entries) > MAX_MULTI_READ_ENTRIES:
         raise ValueError("multi-file read entries exceed the inspection bound")
     for entry in entries:
-        inspect_file("Read", {"file_path": entry}, cwd, asks)
+        inspect_file("Read", {"file_path": entry}, cwd, asks, deadline)
 
 
 def patch_targets(patch: object) -> list:
@@ -247,11 +270,11 @@ def patch_targets(patch: object) -> list:
     return paths
 
 
-def inspect_patch(arguments: dict, cwd: str, asks: list) -> None:
+def inspect_patch(arguments: dict, cwd: str, asks: list, deadline: float = None) -> None:
     """Run the write gates on every destination of one patch."""
     patch = arguments.get("command")
     for path in patch_targets(patch):
-        inspect_file("Write", {"file_path": path, "content": patch}, cwd, asks)
+        inspect_file("Write", {"file_path": path, "content": patch}, cwd, asks, deadline)
 
 
 def is_mcp_tool(name: str) -> bool:
@@ -259,17 +282,17 @@ def is_mcp_tool(name: str) -> bool:
     return name in MCP_TOOLS or name.startswith(MCP_PREFIXES)
 
 
-def inspect_call(name: str, arguments: dict, cwd: str) -> list:
+def inspect_call(name: str, arguments: dict, cwd: str, deadline: float = None) -> list:
     """Return the asks raised for one native call. A deny raises ValueError."""
     asks = []
     if name in SHELL_TOOLS:
-        inspect_shell(arguments, cwd, asks)
+        inspect_shell(arguments, cwd, asks, deadline)
     elif name == "apply_patch":
-        inspect_patch(arguments, cwd, asks)
+        inspect_patch(arguments, cwd, asks, deadline)
     elif name in FILE_TOOLS:
-        inspect_file(FILE_TOOLS[name], arguments, cwd, asks)
+        inspect_file(FILE_TOOLS[name], arguments, cwd, asks, deadline)
     elif name in MULTI_READ_TOOLS:
-        inspect_many(arguments, cwd, asks)
+        inspect_many(arguments, cwd, asks, deadline)
     elif name not in NON_FILE_TOOLS:
         raise ValueError("the native policy gate has no inspection path for the tool")
     return asks
@@ -280,11 +303,12 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--client", required=True, choices=CLIENTS)
     options = parser.parse_args()
+    deadline = time.monotonic() + CALL_DEADLINE_SECONDS
     try:
         name, arguments, cwd = read_call(options.client)
         if is_mcp_tool(name):
             return 0
-        asks = inspect_call(name, arguments, cwd)
+        asks = inspect_call(name, arguments, cwd, deadline)
     except (ValueError, OSError, subprocess.SubprocessError, UnicodeError) as error:
         return emit_decision(options.client, "deny", bounded_reason(str(error)))
     if asks:

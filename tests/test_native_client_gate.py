@@ -74,11 +74,22 @@ class ShellEnforcementTest(NativeGateCase):
                 self.assert_passed(client, tool, {key: "echo hello"})
 
     def test_shell_ask_follows_client(self):
-        for client, tool, key in SHELL_KEYS:
-            with self.subTest(client=client):
-                result = self.run_call(client, tool, {key: "git push --force-with-lease"})
-                expected = "force_ask" if client == "antigravity" else "deny"
-                self.assertEqual(native_decision(client, result), expected)
+        # A fixed repository keeps the verdict independent of the checkout
+        # that runs the test.
+        with tempfile.TemporaryDirectory() as temporary:
+            repository = Path(temporary).resolve()
+            subprocess.run(["git", "init", "-q", "-b", "feat/ask-fixture", str(repository)],
+                           check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repository), "-c", "user.name=Fixture",
+                            "-c", "user.email=fixture@example.test", "commit", "-q",
+                            "--allow-empty", "-m", "test: add fixture"],
+                           check=True, capture_output=True)
+            for client, tool, key in SHELL_KEYS:
+                with self.subTest(client=client):
+                    result = self.run_call(client, tool, {key: "git push --force-with-lease"},
+                                           repository)
+                    expected = "force_ask" if client == "antigravity" else "deny"
+                    self.assertEqual(native_decision(client, result), expected)
 
     def test_malformed_shell_denies(self):
         self.assert_denied("codex", "Bash", {"command": []})

@@ -27,6 +27,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
     passes.
   - A canonical ask denies on Codex and Gemini and becomes `force_ask` on
     Antigravity.
+  - Every call shares one 25 second deadline inside the 30 second hook
+    limit. Each gate gets the smaller of 20 seconds and the time left. A
+    spent deadline denies.
   - `.codex/hooks.json`, `.gemini/settings.json`, and `.agents/hooks.json`
     register it on every tool call.
   - `scripts/check_gate_adoption.py` requires each registration.
@@ -35,6 +38,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
     `scripts/check_hook_launchers.py` runs that check.
   - `tests/test_native_client_gate.py`,
     `tests/test_native_gate_boundaries.py`,
+    `tests/test_native_gate_deadline.py`,
     `tests/test_native_gate_registration.py`,
     `tests/test_native_launcher_check.py`,
     `tests/test_native_launcher_quoting.py`, and
