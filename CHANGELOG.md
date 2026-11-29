@@ -27,6 +27,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
     A nested call from either tool takes the complete set.
   - Edits map `oldText` and `newText` to the canonical fields.
   - A deny from any gate wins over an ask from an earlier gate.
+  - A session gate that asks leaves the session check as an ask. An ask
+    from a gate that exits nonzero counts as a failed gate and denies.
   - The broker accepts a session directory in any Git work tree and
     refuses a directory outside one.
   - The broker grants no consent. An ask stays an ask for the pi dialog.
@@ -46,8 +48,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `tests/test_pi_adapter_gaps.py`, `tests/test_pi_adapter_failures.py`,
   `tests/test_pi_client_gate.py`, `tests/test_pi_broker.py`,
   `tests/test_pi_broker_hardening.py`, and
-  `tests/test_pi_broker_snapshot.py`, and
-  `tests/test_pi_broker_request_audit.py` cover the chain. The seven
+  `tests/test_pi_broker_snapshot.py`,
+  `tests/test_pi_broker_request_audit.py`, and
+  `tests/test_pi_adapter_session_ask.py` cover the chain. The seven
   classes that run `pin` take the resource shard timeout in
   `scripts/check_hook_coverage.py`.
 - `scripts/check_gate_pr_integrity.py` reads an adopter list from

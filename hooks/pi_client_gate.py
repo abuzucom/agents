@@ -173,13 +173,17 @@ def read_decision(verdict: dict, filename: str, returncode: int, errors: str) ->
     The canonical gates report a PreToolUse decision in the Claude shape. A
     response in any other shape cannot be inspected, so the adapter refuses
     it instead of guessing. An ask stays an ask so a caller with a consent
-    channel can carry it to a human.
+    channel can carry it to a human. A canonical gate exits 0 for an allow
+    or an ask and exits nonzero only for a deny. An allow or an ask with a
+    nonzero exit therefore marks a failed gate.
     """
     details = verdict.get("hookSpecificOutput")
     if not isinstance(details, dict):
         raise ValueError(f"{filename} returned a decision that cannot be inspected")
     decision = details.get("permissionDecision")
     reason = details.get("permissionDecisionReason")
+    if decision == "ask" and returncode:
+        raise ValueError(errors.strip() or f"{filename} failed validation")
     if decision in ("deny", "ask"):
         return decision, reason if isinstance(reason, str) else f"{filename} denied the call", ""
     if decision == "allow":
@@ -265,11 +269,18 @@ def inspect_tool(tool: str, arguments: dict, cwd: str) -> tuple:
 
 
 def inspect_session(cwd: str) -> tuple:
-    """Return the decision, reason, context, and warning for one session start."""
+    """Return the decision, reason, context, and warning for one session start.
+
+    A deny ends the check at once. An ask waits until every later gate has
+    run. A later deny then still wins, as in `combine_gates`.
+    """
+    asks = []
     decision, reason, _context = run_gate(ADOPTION_GATE, "Bash", {}, cwd,
                                           event="SessionStart")
     if decision == "deny":
         return "deny", reason, "", ""
+    if decision == "ask":
+        asks.append(reason)
     decision, reason, context = run_gate(BRANCH_GATE, "Bash", {}, cwd, event="SessionStart")
     if decision == "deny":
         return "deny", reason, context, ""
@@ -278,10 +289,16 @@ def inspect_session(cwd: str) -> tuple:
                 "the branch preflight failed, so ordinary actions stay blocked "
                 "until a compliant branch is checked out",
                 context, "")
+    if decision == "ask":
+        asks.append(reason)
     decision, reason, context = run_gate(IDENTITY_GATE, "Bash", {}, cwd, event="SessionStart")
     if decision == "deny":
         return "deny", reason, context, ""
+    if decision == "ask":
+        asks.append(reason)
     warning = context if decision == "context" else ""
+    if asks:
+        return "ask", asks[0], "", warning
     return "allow", "", "", warning
 
 
