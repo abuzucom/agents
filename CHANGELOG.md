@@ -14,6 +14,18 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.56.0] (2026-11-29)
+
+### Added
+- `scripts/check_gate_pr_integrity.py` reads an adopter list from
+  `hooks/protected-paths.local.txt` on the base revision. Each entry adds
+  one protected path. An entry that ends in `/` adds a prefix. A change to
+  a listed path needs the `gate-change-approved` label. A head copy of the
+  list never counts. A missing list adds nothing. A list over 8 KiB, over
+  256 entries, outside ASCII, or with an absolute, backslash, or `..`
+  entry fails the check. `tests/test_gate_pr_local_paths.py` covers each
+  case.
+
 ## [2.55.2] (2026-11-28)
 
 ### Added

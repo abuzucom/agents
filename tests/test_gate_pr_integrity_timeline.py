@@ -106,7 +106,9 @@ class TimelineCliTest(unittest.TestCase):
 
     def run_main(self, paths: list, labels: list, extra: list) -> int:
         with patch.object(integrity, "_has_revision", return_value=True):
-            with patch.object(integrity, "_changed_paths", return_value=paths):
+            with patch.object(integrity, "_changed_paths", return_value=paths), \
+                    patch.object(integrity, "read_local_protected_paths",
+                                 return_value=((), frozenset())):
                 return integrity.main([
                     "--base", "a" * SHA_HEX_LENGTH,
                     "--head", "b" * SHA_HEX_LENGTH, "--pr-number", "1",
