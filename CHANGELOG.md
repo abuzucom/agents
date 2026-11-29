@@ -18,8 +18,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 - `hooks/pi_client_gate.py` and `broker/pi_broker.py` carry the pi gate
-  chain from the pi harness into the canonical set. Nothing loads them
-  yet. No pi gate is active.
+  chain from the pi harness into the canonical set. Nothing loads either
+  file yet. No pi gate is active.
   - The adapter runs the client-aware gates with `--client pi`.
   - The adoption check runs through `enforce_gate_adoption.py`.
   - MCP calls run `deny_mcp_github_writes.py` and `enforce_pr_base.py`.
