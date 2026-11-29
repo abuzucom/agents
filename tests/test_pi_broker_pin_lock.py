@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parent.parent
 BROKER = ROOT / "broker" / "pi_broker.py"
 CAPTURED_COMMIT = "a" * 40
 LATER_COMMIT = "b" * 40
-SHARED_MODE = 0o755
+# Group access alone is enough for the broker to refuse the directory.
+SHARED_MODE = 0o750
 
 
 def load_broker():
