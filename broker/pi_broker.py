@@ -66,7 +66,7 @@ LOCK_BACKOFF_SECONDS = 0.2
 GIT_TIMEOUT_SECONDS = 60
 PIN_VERSION = 2
 STATE_NAME = "agents-pi-broker"
-GIT_MARKER = ".git"
+GIT_VARIABLE_PREFIX = "GIT_"
 OWNER_ONLY_MODE = 0o700
 FOREIGN_MODE_BITS = 0o077
 DECISION_LOCK = "decisions.lock"
@@ -112,15 +112,23 @@ def state_directory() -> Path:
 
 
 def inside_work_tree(directory: Path) -> bool:
-    """Return whether the directory or one of its parents holds Git metadata.
+    """Return whether Git reports the directory as part of a work tree.
 
-    `Path.parents` ends at the filesystem root, so the search stays bounded
-    by the path depth.
+    A `.git` entry alone proves nothing, because any file can carry that
+    name. Git answers the query instead. The query runs without any `GIT_`
+    variable, so the caller environment cannot name another repository. A
+    failed or timed-out query counts as no work tree.
     """
-    for candidate in (directory, *directory.parents):
-        if (candidate / GIT_MARKER).exists():
-            return True
-    return False
+    environment = {key: value for key, value in os.environ.items()
+                   if not key.upper().startswith(GIT_VARIABLE_PREFIX)}
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(directory), "rev-parse", "--is-inside-work-tree"],
+            capture_output=True, text=True, timeout=GIT_TIMEOUT_SECONDS,
+            env=environment, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0 and result.stdout.strip() == "true"
 
 
 def pin_path(directory: Path) -> Path:

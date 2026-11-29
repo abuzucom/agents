@@ -54,7 +54,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
     read under the lock. The snapshot digests run once the lock is free.
   - The broker restricts only a state directory it creates. An existing
     directory with group or other access keeps its mode and stops the
-    broker. A `PI_BROKER_STATE` link stops the broker.
+    broker. A `PI_BROKER_STATE` path that is itself a link stops the
+    broker. Links in parent directories stay allowed.
+  - Git answers whether a session directory is a work tree. A `.git`
+    entry alone no longer passes. The query ignores every `GIT_` variable.
   - The pin and the audit chain detect only edits that keep the recorded
     digests. The agent's user can rewrite both and recompute every
     digest. Removal of the newest audit records leaves a valid chain.
@@ -66,8 +69,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_pi_broker_request_audit.py`,
   `tests/test_pi_adapter_session_ask.py`,
   `tests/test_pi_adapter_argument_shapes.py`,
-  `tests/test_pi_broker_request_bytes.py`, and
-  `tests/test_pi_broker_pin_lock.py` cover the chain. The seven
+  `tests/test_pi_broker_request_bytes.py`,
+  `tests/test_pi_broker_pin_lock.py`, and
+  `tests/test_pi_broker_work_tree.py` cover the chain. The seven
   classes that run `pin` and the client gate class take the resource
   shard timeout in
   `scripts/check_hook_coverage.py`.
