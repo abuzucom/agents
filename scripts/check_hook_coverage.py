@@ -84,6 +84,8 @@ PRIORITY_TEST_SHARDS = (
     "test_pi_broker_snapshot.py::SnapshotTest",
     "test_pi_broker_snapshot.py::ConsentTest",
     "test_pi_broker_request_audit.py::ValidationFailureAuditTest",
+    # Each case runs a complete chain of real gate processes.
+    "test_pi_client_gate.py::PiClientGateTest",
 )
 RESOURCE_HEAVY_TEST_SHARDS = frozenset(PRIORITY_TEST_SHARDS)
 # Shards listed here run alone, with no other shard active. The set ships empty.

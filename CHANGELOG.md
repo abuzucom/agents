@@ -44,8 +44,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
     snapshot edit that leaves the recorded digests in place denies. `pin`
     refuses uncommitted gate changes.
   - A lock covers each audit append. Parallel decisions keep one chain.
-  - A request that fails to parse or validate gets a deny record under
-    the digest of its raw text. A failed record still denies.
+  - A request that fails to read, decode, parse, or validate gets a deny
+    record under the digest of its raw bytes. A failed record still
+    denies. A request must be strict UTF-8.
+  - The pin and chain checks run under the decision lock. A concurrent
+    append cannot expose a partial line to the check.
   - The pin and the audit chain detect only edits that keep the recorded
     digests. The agent's user can rewrite both and recompute every
     digest. Removal of the newest audit records leaves a valid chain.
@@ -55,9 +58,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_pi_broker_hardening.py`, and
   `tests/test_pi_broker_snapshot.py`,
   `tests/test_pi_broker_request_audit.py`,
-  `tests/test_pi_adapter_session_ask.py`, and
-  `tests/test_pi_adapter_argument_shapes.py` cover the chain. The seven
-  classes that run `pin` take the resource shard timeout in
+  `tests/test_pi_adapter_session_ask.py`,
+  `tests/test_pi_adapter_argument_shapes.py`, and
+  `tests/test_pi_broker_request_bytes.py` cover the chain. The seven
+  classes that run `pin` and the client gate class take the resource
+  shard timeout in
   `scripts/check_hook_coverage.py`.
 - `scripts/check_gate_pr_integrity.py` reads an adopter list from
   `hooks/protected-paths.local.txt` on the base revision. Each entry adds

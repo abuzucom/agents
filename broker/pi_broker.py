@@ -17,8 +17,9 @@ uncommitted changes. A fresh snapshot therefore matches a reviewable commit.
 The audit log records every decision as an appended line. Each line carries
 the digest of the line before it. A changed, reordered, or interior removed
 record breaks the chain, and the broker reports the break. A lock covers
-each append. Parallel decisions keep one chain. A request that fails to
-parse or validate still gets a deny record under the digest of its raw text.
+each append and each chain check. Parallel decisions keep one chain. A
+request that fails to read, decode, parse, or validate still gets a deny
+record under the digest of its raw bytes. A request must be strict UTF-8.
 
 Both mechanisms detect only edits that leave the recorded digests unchanged.
 The agent's user can run `pin`, rewrite the snapshot and `pin.json`, rewrite
@@ -341,22 +342,30 @@ def verify_pin(directory: Path) -> str:
     return ""
 
 
-def read_raw_request() -> str:
-    """Return the bounded raw request text read from standard input."""
-    return sys.stdin.read(MAX_REQUEST_BYTES + 1)
+def read_raw_request() -> bytes:
+    """Return the bounded raw request bytes read from standard input."""
+    return sys.stdin.buffer.read(MAX_REQUEST_BYTES + 1)
 
 
-def raw_digest(raw: str) -> str:
-    """Return the digest of the raw request text that the broker read."""
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+def raw_digest(raw: bytes) -> str:
+    """Return the digest of the raw request bytes that the broker read."""
+    return hashlib.sha256(raw).hexdigest()
 
 
-def parse_request(raw: str) -> dict:
-    """Return the request object parsed from the raw request text."""
+def parse_request(raw: bytes) -> dict:
+    """Return the request object parsed from the raw request bytes.
+
+    The bytes must decode as strict UTF-8. No error handler may turn an
+    invalid byte into text that later reaches a gate or the audit log.
+    """
     if len(raw) > MAX_REQUEST_BYTES:
         raise ValueError("the request exceeds the inspection bound")
     try:
-        request = json.loads(raw)
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError("the request is not valid UTF-8") from error
+    try:
+        request = json.loads(text)
     except ValueError as error:
         raise ValueError("the request is not valid JSON") from error
     if not isinstance(request, dict):
@@ -484,7 +493,10 @@ def decide_command(request: dict) -> int:
     """Answer one request from the pinned snapshot and record the decision."""
     directory = state_directory()
     ensure_state_directory(directory)
-    failure = verify_pin(directory) or verify_audit_chain(directory)
+    # Appends hold the decision lock, so a check under it never reads a
+    # partial line. The lock releases before the gates run.
+    with state_lock(directory, DECISION_LOCK):
+        failure = verify_pin(directory) or verify_audit_chain(directory)
     if failure:
         # A broken pin or log decides the call before the request is read, so
         # the operator sees the integrity failure first.
@@ -523,7 +535,7 @@ def record_denial(directory: Path, request: dict, failure: str) -> int:
                            ("deny", failure, "", ""))
 
 
-def record_request_failure(raw: str, error: Exception) -> int:
+def record_request_failure(raw: bytes, error: Exception) -> int:
     """Record a deny for a request that failed before a decision.
 
     A failure to record still denies. The reason then states that the audit
@@ -546,8 +558,9 @@ def record_request_failure(raw: str, error: Exception) -> int:
 
 def decide_entry() -> int:
     """Answer one request from standard input and record every outcome."""
-    raw = read_raw_request()
+    raw = b""
     try:
+        raw = read_raw_request()
         return decide_command(parse_request(raw))
     except DECISION_FAILURES as error:
         return record_request_failure(raw, error)
