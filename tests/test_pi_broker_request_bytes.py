@@ -62,23 +62,33 @@ class LockedChainCheckTest(unittest.TestCase):
             yield
             events.append("exit")
 
-        def check_pin(directory):
-            events.append("pin")
+        def read_pin(directory):
+            events.append("read")
+            return {"commit": "a" * 40, "digests": {}}
+
+        def check_document(pin):
+            events.append("document")
             return ""
 
         def check_chain(directory):
             events.append("chain")
-            return "the audit log chain is broken"
+            return ""
+
+        def check_snapshot(directory, pin):
+            events.append("snapshot")
+            return "the pinned snapshot changed after the pin, so the decision fails closed"
 
         with tempfile.TemporaryDirectory() as temporary, \
                 mock.patch.dict(os.environ, {"PI_BROKER_STATE": temporary}), \
                 mock.patch.object(broker, "state_lock", recording_lock), \
-                mock.patch.object(broker, "verify_pin", check_pin), \
+                mock.patch.object(broker, "read_pin", read_pin), \
+                mock.patch.object(broker, "check_pin_document", check_document), \
                 mock.patch.object(broker, "verify_audit_chain", check_chain), \
+                mock.patch.object(broker, "verify_snapshot", check_snapshot), \
                 mock.patch("builtins.print"):
             code = broker.decide_command({"tool": "bash", "arguments": {}})
         self.assertEqual(code, DENY_EXIT_CODE)
-        self.assertEqual(events[:4], ["enter", "pin", "chain", "exit"])
+        self.assertEqual(events[:6], ["enter", "read", "document", "chain", "exit", "snapshot"])
 
 
 if __name__ == "__main__":

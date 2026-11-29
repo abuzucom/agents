@@ -47,8 +47,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   - A request that fails to read, decode, parse, or validate gets a deny
     record under the digest of its raw bytes. A failed record still
     denies. A request must be strict UTF-8.
-  - The pin and chain checks run under the decision lock. A concurrent
-    append cannot expose a partial line to the check.
+  - The pin read and the chain check run under the decision lock. `pin`
+    replaces its document under the same lock. A concurrent append or pin
+    cannot expose a partial line or pin. A decision runs from the pin
+    read under the lock. The snapshot digests run once the lock is free.
+  - The broker restricts only a state directory it creates. An existing
+    directory with group or other access keeps its mode and stops the
+    broker. A `PI_BROKER_STATE` link stops the broker.
   - The pin and the audit chain detect only edits that keep the recorded
     digests. The agent's user can rewrite both and recompute every
     digest. Removal of the newest audit records leaves a valid chain.
@@ -59,8 +64,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_pi_broker_snapshot.py`,
   `tests/test_pi_broker_request_audit.py`,
   `tests/test_pi_adapter_session_ask.py`,
-  `tests/test_pi_adapter_argument_shapes.py`, and
-  `tests/test_pi_broker_request_bytes.py` cover the chain. The seven
+  `tests/test_pi_adapter_argument_shapes.py`,
+  `tests/test_pi_broker_request_bytes.py`, and
+  `tests/test_pi_broker_pin_lock.py` cover the chain. The seven
   classes that run `pin` and the client gate class take the resource
   shard timeout in
   `scripts/check_hook_coverage.py`.

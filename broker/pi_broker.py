@@ -70,6 +70,7 @@ GIT_MARKER = ".git"
 OWNER_ONLY_MODE = 0o700
 FOREIGN_MODE_BITS = 0o077
 DECISION_LOCK = "decisions.lock"
+PIN_STAGING_NAME = "pin.json.staged"
 SNAPSHOT_DIRECTORY = "snapshot"
 ADAPTER_PATH = Path("hooks") / "pi_client_gate.py"
 COMMIT_LENGTH = 40
@@ -93,7 +94,10 @@ def state_directory() -> Path:
     """Return the state directory that holds the pin, the snapshot, and the log."""
     override = os.environ.get("PI_BROKER_STATE", "").strip()
     if override:
-        return Path(override).expanduser().resolve()
+        candidate = Path(override).expanduser()
+        if candidate.is_symlink():
+            raise ValueError("the PI_BROKER_STATE path is a link. Name the directory itself")
+        return candidate.resolve()
     if os.name == "nt":
         base = os.environ.get("LOCALAPPDATA", "").strip()
         if base:
@@ -188,16 +192,20 @@ def line_digest(record: dict, previous: str) -> str:
 def ensure_state_directory(directory: Path) -> None:
     """Create the state directory with owner-only permissions.
 
-    Another account on the host must not change the snapshot or the log, so
-    a directory that keeps group or other access stops the broker. Windows
-    ignores these mode bits. There the directory relies on the per-user ACL
-    of `LOCALAPPDATA`.
+    Another account on the host must not change the snapshot or the log. A
+    directory that keeps group or other access therefore stops the broker.
+    The broker restricts only a directory it creates. An existing directory
+    keeps its mode, and the broker refuses it when the mode is too wide.
+    Windows ignores these mode bits. There the directory relies on the
+    per-user ACL of `LOCALAPPDATA`.
     """
+    existed = directory.exists()
     directory.mkdir(parents=True, exist_ok=True)
     if os.name == "nt":
         return
     try:
-        os.chmod(directory, OWNER_ONLY_MODE)
+        if not existed:
+            os.chmod(directory, OWNER_ONLY_MODE)
         mode = directory.stat().st_mode
     except OSError as error:
         raise OSError(f"the broker could not restrict the state directory: "
@@ -313,15 +321,19 @@ def write_pin(directory: Path) -> int:
         "commit": commit,
         "digests": digests,
     }
-    pin_path(directory).write_text(
-        json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    staged = directory / PIN_STAGING_NAME
+    staged.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n",
+                      encoding="utf-8")
+    # A decision reads the pin under this lock, so it sees the old pin or
+    # the new one and never a partial document.
+    with state_lock(directory, DECISION_LOCK):
+        os.replace(staged, pin_path(directory))
     print(json.dumps({"pinned": len(digests), "commit": commit}))
     return 0
 
 
-def verify_pin(directory: Path) -> str:
-    """Return a reason when the snapshot no longer matches the pin."""
-    pin = read_pin(directory)
+def check_pin_document(pin: dict) -> str:
+    """Return a reason when a pin document is absent or malformed."""
     if not pin:
         return ("the broker holds no pin, so an operator must run the pin "
                 "command before the broker decides a call")
@@ -330,16 +342,27 @@ def verify_pin(directory: Path) -> str:
     if pin.get("version") != PIN_VERSION or not isinstance(commit, str) \
             or not isinstance(recorded, dict) or not recorded:
         return "the recorded pin is not a snapshot pin. Run the pin command again"
-    snapshot = snapshot_path(directory, commit)
+    return ""
+
+
+def verify_snapshot(directory: Path, pin: dict) -> str:
+    """Return a reason when the snapshot of a checked pin changed."""
+    snapshot = snapshot_path(directory, pin["commit"])
     if not snapshot.is_dir():
         return "the pinned snapshot is absent. Run the pin command again"
     try:
         current = snapshot_digests(snapshot)
     except OSError as error:
         return bounded_reason(str(error))
-    if current != recorded:
+    if current != pin["digests"]:
         return "the pinned snapshot changed after the pin, so the decision fails closed"
     return ""
+
+
+def verify_pin(directory: Path) -> str:
+    """Return a reason when the snapshot no longer matches the pin."""
+    pin = read_pin(directory)
+    return check_pin_document(pin) or verify_snapshot(directory, pin)
 
 
 def read_raw_request() -> bytes:
@@ -493,16 +516,20 @@ def decide_command(request: dict) -> int:
     """Answer one request from the pinned snapshot and record the decision."""
     directory = state_directory()
     ensure_state_directory(directory)
-    # Appends hold the decision lock, so a check under it never reads a
-    # partial line. The lock releases before the gates run.
+    # Appends and pin writes hold the decision lock, so the checks under it
+    # never read a partial line or pin. The lock covers only these cheap
+    # reads. The snapshot digests and the gates run once the lock is free.
     with state_lock(directory, DECISION_LOCK):
-        failure = verify_pin(directory) or verify_audit_chain(directory)
+        pin = read_pin(directory)
+        failure = check_pin_document(pin) or verify_audit_chain(directory)
+    if not failure:
+        failure = verify_snapshot(directory, pin)
     if failure:
         # A broken pin or log decides the call before the request is read, so
         # the operator sees the integrity failure first.
         return record_denial(directory, request, failure)
     validated = validate_request(request)
-    snapshot = snapshot_path(directory, read_pin(directory)["commit"])
+    snapshot = snapshot_path(directory, pin["commit"])
     outcome = decide(validated, snapshot)
     return report_decision(directory, request_digest(validated),
                            validated.get("tool", "session"), outcome)
