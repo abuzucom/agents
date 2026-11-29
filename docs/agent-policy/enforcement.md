@@ -46,6 +46,8 @@ Run `python scripts/complete_gate_adoption.py --candidate
 
 Protected gate changes require the `gate-change-approved` label from a
 person after the latest push. Case variants of protected paths also count.
+Adopters list extra protected paths in `hooks/protected-paths.local.txt` on
+the base branch.
 
 The gates refuse destructive commands, unsafe infrastructure access, direct
 GitHub CLI lookup, unsafe GitHub HTTP substitutes, credential manager access,

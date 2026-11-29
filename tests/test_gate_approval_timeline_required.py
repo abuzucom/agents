@@ -21,6 +21,8 @@ def run_main(paths: list, labels: list) -> tuple:
     stderr = io.StringIO()
     with patch.object(integrity, "_has_revision", return_value=True), \
             patch.object(integrity, "_changed_paths", return_value=paths), \
+            patch.object(integrity, "read_local_protected_paths",
+                         return_value=((), frozenset())), \
             contextlib.redirect_stderr(stderr):
         code = integrity.main([
             "--base", "a" * SHA_HEX_LENGTH, "--head", "b" * SHA_HEX_LENGTH,
