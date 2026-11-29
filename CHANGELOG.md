@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.56.0] (2026-11-29)
+## [2.57.0] (2026-11-29)
 
 ### Added
 - `hooks/pi_client_gate.py` and `broker/pi_broker.py` carry the pi gate
@@ -41,6 +41,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_pi_client_gate.py`, `tests/test_pi_broker.py`,
   `tests/test_pi_broker_hardening.py`, and
   `tests/test_pi_broker_snapshot.py` cover the chain.
+- `scripts/check_gate_pr_integrity.py` reads an adopter list from
+  `hooks/protected-paths.local.txt` on the base revision. Each entry adds
+  one protected path. An entry that ends in `/` adds a prefix. A change to
+  a listed path needs the `gate-change-approved` label. A head copy of the
+  list never counts. A missing list adds nothing. A list over 8 KiB, over
+  256 entries, outside ASCII, or with an absolute, backslash, or `..`
+  entry fails the check. The checker reads the object type and size with
+  `git ls-tree -l` before it reads any content. A directory or an oversized
+  object at that path fails the check. `tests/test_gate_pr_local_paths.py`
+  and `tests/test_gate_pr_local_paths_bounds.py` cover each case.
 
 ## [2.55.2] (2026-11-28)
 
