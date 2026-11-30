@@ -5,8 +5,9 @@ The adapter maps one native tool call onto the unchanged canonical shell,
 identity, infrastructure, and consent gates. It fails closed. A payload it
 cannot inspect, a gate it cannot run, and a decision it cannot read deny.
 
-MCP tool names pass untouched. `deny_mcp_github_writes.py` decides them under
-its own MCP matcher. Every other tool without an inspection path denies.
+An MCP tool name passes untouched only when that client's own MCP matcher
+catches it. `deny_mcp_github_writes.py` then decides it. Every other tool
+without an inspection path denies.
 
 A canonical ask denies on Codex and Gemini, which offer a hook no consent
 prompt. Antigravity receives `force_ask`, which a cached "Always Allow"
@@ -23,6 +24,7 @@ gates and output formats.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -48,6 +50,10 @@ CHECK_TIMEOUT_SECONDS = 20
 # at that limit could let the call run, so the gate decides before it.
 CALL_DEADLINE_SECONDS = 25
 MCP_PREFIXES = ("mcp__", "mcp_")
+# Each pattern equals the MCP gate matcher in that client's configuration. A
+# name the matcher misses never reaches the MCP gate, so it must not pass here.
+MCP_MATCHERS = {CODEX: re.compile("^mcp__.*"), GEMINI: re.compile("^mcp_.*"),
+                ANTIGRAVITY: re.compile("^(call_mcp_tool|mcp_.+)$")}
 MCP_TOOLS = frozenset({"call_mcp_tool"})
 SHELL_TOOLS = frozenset({"Bash", "PowerShell", "Cmd", "CMD", "CommandPrompt",
                          "run_shell_command", "run_command", "exec_command"})
@@ -320,6 +326,11 @@ def is_mcp_tool(name: str) -> bool:
     return name in MCP_TOOLS or name.startswith(MCP_PREFIXES)
 
 
+def owned_by_mcp_gate(client: str, name: str) -> bool:
+    """Return whether the client's own MCP matcher sends a name to the MCP gate."""
+    return MCP_MATCHERS[client].search(name) is not None
+
+
 def inspect_call(name: str, arguments: dict, cwd: str, deadline: float = None) -> list:
     """Return the asks raised for one native call. A deny raises ValueError."""
     asks = []
@@ -344,7 +355,7 @@ def main() -> int:
     deadline = time.monotonic() + CALL_DEADLINE_SECONDS
     try:
         name, arguments, cwd = read_call(options.client)
-        if is_mcp_tool(name):
+        if owned_by_mcp_gate(options.client, name):
             return 0
         asks = inspect_call(name, arguments, cwd, deadline)
     except (ValueError, OSError, subprocess.SubprocessError, UnicodeError) as error:
