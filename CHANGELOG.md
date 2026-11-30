@@ -36,6 +36,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   The fixed budget of five attempts covered about two seconds.
 - `AuditLockTest` prints every decision and reason on a failure.
 - A Windows test checks the explicit `msvcrt.LK_UNLCK` call.
+- A failed pi broker unlock after a failed locked step becomes a note on the
+  original error. A lone unlock failure still raises.
 
 ## [2.58.0] (2026-11-29)
 

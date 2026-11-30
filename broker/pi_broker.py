@@ -203,8 +203,22 @@ def state_lock(directory: Path, name: str):
         _wait_for_lock(stream, name)
         try:
             yield
-        finally:
-            _unlock_once(stream)
+        except BaseException as error:
+            _unlock_after_failure(stream, error)
+            raise
+        _unlock_once(stream)
+
+
+def _unlock_after_failure(stream, error: BaseException) -> None:
+    """Release the lock after the locked work failed, keeping that failure first.
+
+    A refused unlock becomes a note on the original error. The file close
+    that follows still ends the lock.
+    """
+    try:
+        _unlock_once(stream)
+    except OSError as unlock_error:
+        error.add_note(f"the lock release also failed: {bounded_reason(str(unlock_error))}")
 
 
 def request_digest(request: dict) -> str:
