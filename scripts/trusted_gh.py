@@ -476,8 +476,8 @@ class GitHubAccessError(OSError):
     """A GitHub CLI account check failed with a diagnosed category."""
 
     MESSAGES = {
-        "authentication": "GitHub CLI has no authenticated account; "
-                          "an active human must sign in",
+        "authentication": "GitHub CLI has no authenticated account here; "
+                          "rerun on the host before requesting sign-in",
         "network": "GitHub CLI could not reach GitHub; this is not an "
                    "authentication result",
         "installation_token": "GitHub CLI holds an app installation token, which "

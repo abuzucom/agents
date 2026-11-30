@@ -28,6 +28,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The DeepSeek V4 Flash ban in `AGENTS.md`, its synchronized copies,
   `scripts/banned_models.txt`, and `scripts/check_banned_agents.py`.
 
+### Fixed
+- Require a host rerun before a sign-in request.
+
 ## [2.58.0] (2026-11-29)
 
 ### Added
