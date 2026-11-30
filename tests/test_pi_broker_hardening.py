@@ -93,7 +93,8 @@ class AuditLockTest(BrokerFixture):
         with concurrent.futures.ThreadPoolExecutor(PARALLEL_DECISIONS) as pool:
             answers = list(pool.map(lambda _index: self.run_broker("decide", request),
                                     range(PARALLEL_DECISIONS)))
-        self.assertTrue(all(answer["decision"] == "allow" for answer in answers))
+        self.assertEqual([answer["decision"] for answer in answers],
+                         ["allow"] * PARALLEL_DECISIONS, answers)
         status = self.run_broker("status")
         self.assertEqual(status["chain_failure"], "")
         self.assertEqual(status["records"], PARALLEL_DECISIONS)

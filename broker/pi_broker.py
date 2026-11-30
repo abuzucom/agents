@@ -61,8 +61,8 @@ MAX_REASON_CHARACTERS = 512
 MAX_CONTEXT_CHARACTERS = 8192
 MAX_AUDIT_LINE_BYTES = 65536
 MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024
-LOCK_ATTEMPTS = 5
-LOCK_BACKOFF_SECONDS = 0.2
+LOCK_WAIT_SECONDS = 10
+LOCK_POLL_SECONDS = 0.05
 GIT_TIMEOUT_SECONDS = 60
 PIN_VERSION = 2
 STATE_NAME = "agents-pi-broker"
@@ -157,13 +157,41 @@ def _lock_once(stream) -> None:
         fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
+def _unlock_once(stream) -> None:
+    """Release the exclusive lock on one open file."""
+    stream.seek(0)
+    if os.name == "nt":
+        import msvcrt
+        msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+
+
+def _wait_for_lock(stream, name: str) -> None:
+    """Poll for the lock until it is free or the deadline passes."""
+    deadline = time.monotonic() + LOCK_WAIT_SECONDS
+    while True:
+        try:
+            _lock_once(stream)
+            return
+        except OSError as error:
+            if time.monotonic() >= deadline:
+                raise OSError(
+                    f"the {name} lock stayed held for {LOCK_WAIT_SECONDS} "
+                    f"seconds: {bounded_reason(str(error))}") from error
+        time.sleep(LOCK_POLL_SECONDS)
+
+
 @contextmanager
 def state_lock(directory: Path, name: str):
     """Keep one operating-system lock while a chained store changes.
 
-    The lock covers the read of the previous digest and the append, so two
-    brokers cannot fork the chain. A held lock is retried a bounded number of
-    times before the call fails closed.
+    The lock covers the read of the previous digest and the append. Two
+    brokers therefore cannot fork the chain. The broker polls a held lock
+    until a fixed deadline before the call fails closed. The broker unlocks
+    before it closes the file. Windows can free a lock at close only after a
+    delay. A waiting broker would then miss its deadline.
     """
     path = directory / name
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -172,17 +200,11 @@ def state_lock(directory: Path, name: str):
             stream.write(b"\0")
             stream.flush()
             os.fsync(stream.fileno())
-        for attempt in range(LOCK_ATTEMPTS):
-            try:
-                _lock_once(stream)
-                break
-            except OSError as error:
-                if attempt + 1 >= LOCK_ATTEMPTS:
-                    raise OSError(
-                        f"the {name} lock stayed held after {LOCK_ATTEMPTS} "
-                        f"attempts: {bounded_reason(str(error))}") from error
-                time.sleep(LOCK_BACKOFF_SECONDS * (attempt + 1))
-        yield
+        _wait_for_lock(stream, name)
+        try:
+            yield
+        finally:
+            _unlock_once(stream)
 
 
 def request_digest(request: dict) -> str:
