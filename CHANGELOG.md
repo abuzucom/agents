@@ -22,9 +22,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   The adapter comes from the pi harness at commit `65f441a`.
   - Native shell, file, patch, and multi-file read tools map onto the
     unchanged canonical gates. A multi-file read over 64 entries denies.
+  - Every path, command, and working directory alias a call carries
+    passes through the gates. A non-string alias denies.
   - MCP names pass untouched to `deny_mcp_github_writes.py`.
-  - Other unmapped tools deny. A fixed list of plan, todo, and web tools
-    passes.
+  - Other unmapped tools deny. A fixed list of plan, todo, web, and Codex
+    `spawn_agent` tools passes.
   - A canonical ask denies on Codex and Gemini and becomes `force_ask` on
     Antigravity.
   - Every call shares one 25 second deadline inside the 30 second hook
@@ -37,6 +39,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
     command and requires a destructive denial.
     `scripts/check_hook_launchers.py` runs that check.
   - `tests/test_native_client_gate.py`,
+    `tests/test_native_gate_aliases.py`,
     `tests/test_native_gate_boundaries.py`,
     `tests/test_native_gate_deadline.py`,
     `tests/test_native_gate_registration.py`,

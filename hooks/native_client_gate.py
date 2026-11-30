@@ -61,14 +61,19 @@ FILE_TOOLS = {"Read": "Read", "read_file": "Read", "view_file": "Read",
               "find_by_name": "Glob", "list_directory": "Glob", "list_dir": "Glob"}
 WRITE_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 SEARCH_TOOLS = frozenset({"Glob", "Grep"})
+# A native tool may read any of these aliases, so the gate inspects every
+# alias a call carries.
 PATH_KEYS = ("file_path", "TargetFile", "AbsolutePath", "DirectoryPath",
              "SearchDirectory", "path", "notebook_path")
+COMMAND_KEYS = ("command", "CommandLine")
+WORKDIR_KEYS = ("workdir", "Cwd")
 MULTI_READ_TOOLS = frozenset({"read_many_files"})
 MULTI_READ_KEYS = ("paths", "include")
 # Each entry runs a gate subprocess. The cap keeps a call inside the client hook budget.
 MAX_MULTI_READ_ENTRIES = 64
 # These tools reach no workspace file or shell.
-NON_FILE_TOOLS = frozenset({"update_plan", "write_todos", "TodoWrite", "WebFetch",
+# Codex runs the tool calls of a spawned subagent under the same hooks.
+NON_FILE_TOOLS = frozenset({"update_plan", "spawn_agent", "write_todos", "TodoWrite", "WebFetch",
                             "WebSearch", "web_fetch", "web_search", "google_web_search",
                             "search_web", "read_url_content"})
 SHELL_GATES = (("block_destructive_bash.py", "Bash"),
@@ -201,28 +206,61 @@ def require_gate(filename: str, tool: str, arguments: dict, cwd: str, asks: list
         asks.append(reason)
 
 
+def alias_values(arguments: dict, keys: tuple, reason: str) -> list:
+    """Return the distinct values of every present alias, in key order.
+
+    A present alias that is not a non-empty string raises, so no alias can
+    carry a value the gates never see.
+    """
+    values = []
+    for key in keys:
+        if key not in arguments:
+            continue
+        value = arguments[key]
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(reason)
+        if value not in values:
+            values.append(value)
+    return values
+
+
 def inspect_shell(arguments: dict, cwd: str, asks: list, deadline: float = None) -> None:
-    """Run every shell family gate and the identity gate on one native shell call."""
-    command = arguments.get("command", arguments.get("CommandLine"))
-    if not isinstance(command, str) or not command.strip():
+    """Run every shell family gate and the identity gate on each command alias."""
+    commands = alias_values(arguments, COMMAND_KEYS, "shell command cannot be inspected")
+    if not commands:
         raise ValueError("shell command cannot be inspected")
-    effective = arguments.get("workdir", arguments.get("Cwd", cwd))
-    if not isinstance(effective, str) or not Path(effective).is_dir():
+    workdirs = alias_values(arguments, WORKDIR_KEYS,
+                            "shell working directory cannot be inspected") or [cwd]
+    if not all(Path(workdir).is_dir() for workdir in workdirs):
         raise ValueError("shell working directory cannot be inspected")
+    for command in commands:
+        for workdir in workdirs:
+            inspect_command(command, workdir, asks, deadline)
+
+
+def inspect_command(command: str, workdir: str, asks: list, deadline: float = None) -> None:
+    """Run every shell family gate and the identity gate on one command."""
     for filename, tool in SHELL_GATES:
-        require_gate(filename, tool, {"command": command}, effective, asks, deadline)
-    require_gate(IDENTITY_GATE, "Bash", {"command": command}, effective, asks, deadline)
+        require_gate(filename, tool, {"command": command}, workdir, asks, deadline)
+    require_gate(IDENTITY_GATE, "Bash", {"command": command}, workdir, asks, deadline)
 
 
 def inspect_file(tool: str, arguments: dict, cwd: str, asks: list,
                  deadline: float = None) -> None:
-    """Normalize the named path and run the file gates without changing content."""
-    normalized = dict(arguments)
-    path = next((arguments[key] for key in PATH_KEYS if key in arguments), None)
-    if path is None and tool in SEARCH_TOOLS:
-        path = cwd
-    if not isinstance(path, str) or not path:
+    """Run the file gates on every path alias without changing content."""
+    paths = alias_values(arguments, PATH_KEYS, "file destination cannot be inspected")
+    if not paths and tool in SEARCH_TOOLS:
+        paths = [cwd]
+    if not paths:
         raise ValueError("file destination cannot be inspected")
+    for path in paths:
+        inspect_path(tool, arguments, path, cwd, asks, deadline)
+
+
+def inspect_path(tool: str, arguments: dict, path: str, cwd: str, asks: list,
+                 deadline: float = None) -> None:
+    """Run the file gates on one destination of one native file call."""
+    normalized = dict(arguments)
     normalized["file_path"] = path
     normalized["path"] = path
     if "Content" in arguments:
