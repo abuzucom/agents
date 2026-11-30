@@ -104,5 +104,20 @@ class ExplicitUnlockTest(unittest.TestCase):
         self.assertIn(fcntl.LOCK_UN, operations)
 
 
+@unittest.skipUnless(os.name == "nt", "msvcrt exists only on Windows")
+class WindowsExplicitUnlockTest(unittest.TestCase):
+    """The broker releases the Windows byte lock itself before the file closes."""
+
+    def test_windows_lock_released_explicitly(self):
+        import msvcrt
+        broker = load_broker()
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch("msvcrt.locking", wraps=msvcrt.locking) as recorded:
+            with broker.state_lock(Path(temporary), LOCK_NAME):
+                pass
+        operations = [call.args[1] for call in recorded.call_args_list]
+        self.assertEqual(operations, [msvcrt.LK_NBLCK, msvcrt.LK_UNLCK])
+
+
 if __name__ == "__main__":
     unittest.main()

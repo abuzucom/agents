@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.58.2] (2026-11-30)
+## [2.58.3] (2026-11-30)
 
 ### Fixed
 - Require a host rerun before a sign-in request.
@@ -23,6 +23,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The pi broker polls a held state lock every 50 ms for up to 10 seconds.
   The fixed budget of five attempts covered about two seconds.
 - `AuditLockTest` prints every decision and reason on a failure.
+- A Windows test checks the explicit `msvcrt.LK_UNLCK` call.
 
 ## [2.58.0] (2026-11-29)
 
