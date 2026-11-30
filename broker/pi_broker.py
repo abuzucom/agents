@@ -41,6 +41,7 @@ Commands:
     status   report the pin and the audit log
 """
 import argparse
+import errno
 import hashlib
 import importlib.util
 import io
@@ -63,6 +64,9 @@ MAX_AUDIT_LINE_BYTES = 65536
 MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024
 LOCK_WAIT_SECONDS = 10
 LOCK_POLL_SECONDS = 0.05
+# POSIX flock reports a held lock as EAGAIN or EWOULDBLOCK. Windows
+# msvcrt.locking reports it as EACCES or EDEADLK. Any other error is permanent.
+LOCK_CONTENTION_ERRNOS = frozenset({errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES, errno.EDEADLK})
 GIT_TIMEOUT_SECONDS = 60
 PIN_VERSION = 2
 STATE_NAME = "agents-pi-broker"
@@ -169,13 +173,19 @@ def _unlock_once(stream) -> None:
 
 
 def _wait_for_lock(stream, name: str) -> None:
-    """Poll for the lock until it is free or the deadline passes."""
+    """Poll for the lock until it is free or the deadline passes.
+
+    Only a contention error waits. Any other lock error raises at once with
+    its own cause.
+    """
     deadline = time.monotonic() + LOCK_WAIT_SECONDS
     while True:
         try:
             _lock_once(stream)
             return
         except OSError as error:
+            if error.errno not in LOCK_CONTENTION_ERRNOS:
+                raise
             if time.monotonic() >= deadline:
                 raise OSError(
                     f"the {name} lock stayed held for {LOCK_WAIT_SECONDS} "

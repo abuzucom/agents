@@ -38,6 +38,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A Windows test checks the explicit `msvcrt.LK_UNLCK` call.
 - A failed pi broker unlock after a failed locked step becomes a note on the
   original error. A lone unlock failure still raises.
+- The pi broker waits only on a lock contention error. Any other lock error
+  raises at once with its own cause.
 
 ## [2.58.0] (2026-11-29)
 
