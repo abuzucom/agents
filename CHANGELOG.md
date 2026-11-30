@@ -18,13 +18,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 - Every Codex, Gemini, and Antigravity hook command runs through one isolated
-  launcher: `python -I -c <launcher> <hook>.py [args]`. The launcher anchors
-  at the nearest ancestor that holds `.git` and runs that root's
-  `hooks/<hook>.py`. A missing root or hook exits 2. Harness drift entries
-  D013 and D028 describe the form.
+  launcher: `python -I -c <launcher> <root mode> <hook>.py [args]`.
+  - Gemini anchors at `"$GEMINI_PROJECT_DIR"`.
+  - Antigravity anchors at the parent of its `.agents/` start directory.
+  - Codex anchors at the nearest ancestor that holds `.git`.
+  - The launcher runs only a hook that resolves directly inside the root's
+    `hooks/` directory. That directory goes last on `sys.path`.
+  - A missing root or hook exits 2. Harness drift entries D013 and D028
+    describe the base form.
 - `scripts/check_native_hook_launchers.py` requires the exact isolated form
-  for every native command. It launches each native gate command from the
-  client start directory and from `hooks/`.
+  and each client's root mode for every native command. It launches each
+  native gate command from the client start directory. Codex and Gemini also
+  launch from `hooks/`.
 - The Banned agents section states that xAI and Grok bans cover every model,
   version, and tool by name and provenance. Every other ban covers only the
   named model version and type.
@@ -49,7 +54,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A Codex session started in a subdirectory launches every repository hook.
   The relative launcher failed there.
 - A module planted in the working directory no longer loads into a native
-  hook launch.
+  hook launch. A module planted in `hooks/` no longer replaces a standard
+  library module in the launched hook.
+- Gemini and Antigravity skip the `hooks/` of a nested repository and launch
+  only the trusted root's hooks.
 - The pi broker waits only on a lock contention error. Any other lock error
   raises at once with its own cause.
 

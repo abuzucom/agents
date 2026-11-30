@@ -3,15 +3,18 @@
 
 The check reads the Codex, Gemini, and Antigravity configurations. Every
 configured command must use the isolated launcher form
-`python -I -c ISOLATED_LAUNCHER_CODE <hook>.py [args]`. The check then finds
-the registered `native_client_gate.py --client <client>` commands and runs
-each one as an argument array from the directory the client uses and from a
-nested directory. A destructive shell payload must come back as a deny in the
-client format.
+`python -I -c ISOLATED_LAUNCHER_CODE <root mode> <hook>.py [args]` with the
+client's root mode. The check then finds the registered
+`native_client_gate.py --client <client>` commands and runs each one as an
+argument array from the directory the client uses. Codex and Gemini also run
+from a nested directory. A destructive shell payload must come back as a deny
+in the client format.
 
 Source: `scripts/check_native_hook_launchers.py` of the pi-neapple-pizza
 harness at commit 65f441a5f3f872fddaee7dd72d06fe15bdcfc17b (drift entries
-D013 and D028).
+D013 and D028). The harness launcher anchors every client at the nearest
+`.git` and puts `hooks/` first on sys.path. Canonical root modes and the
+appended path close a nested repository and a standard library shadow.
 """
 import json
 import os
@@ -35,23 +38,36 @@ NESTED_START = "hooks"
 LAUNCH_KEYS = ("command", "commandWindows")
 ISOLATED_PREFIX = ("python", "-I", "-c")
 FORM_ERROR = "native hook launcher lacks the isolated python form"
+# The root mode each client passes ahead of the hook name. Gemini names its
+# trusted project root in GEMINI_PROJECT_DIR. Antigravity starts every hook in
+# the project's `.agents/` directory. Codex supplies no trusted root, so its
+# launcher takes the nearest ancestor that holds `.git`.
+ROOT_MODES = {"codex": "search", "gemini": GEMINI_ROOT_VARIABLE, "antigravity": "parent"}
+# Clients whose launcher must find the root from any nested working directory.
+NESTED_LAUNCH_CLIENTS = frozenset({"codex", "gemini"})
 # The client runs each registration through a shell. The code therefore holds
 # no double quote, dollar sign, backtick, or backslash. Isolated mode keeps the
-# working directory and user site out of sys.path. The launcher anchors at the
-# nearest ancestor that holds `.git` and runs only a bare hook file name from
-# its `hooks/` directory. That directory goes first on sys.path for the
-# shared gate modules. Any launch failure exits 2.
+# working directory and user site out of sys.path. The root comes from the
+# root mode argument. The launcher runs only a bare hook file name that
+# resolves directly inside the root's `hooks/` directory. That directory goes
+# last on sys.path, so a module planted there never replaces a standard
+# library module in the launched hook. Any launch failure exits 2.
 ISOLATED_LAUNCHER_CODE = "\n".join((
     "import pathlib,runpy,sys",
     "try:",
+    " mode=sys.argv[1] if len(sys.argv)>1 else ''",
+    " name=sys.argv[2] if len(sys.argv)>2 else ''",
     " here=pathlib.Path.cwd()",
-    " root=next((p for p in (here,*here.parents) if (p/'.git').exists()),None)",
-    " name=sys.argv[1] if len(sys.argv)>1 else ''",
+    " if mode=='search': root=next((p for p in (here,*here.parents) if (p/'.git').exists()),None)",
+    " elif mode=='parent': root=here.parent if here.name=='.agents' else None",
+    " elif mode and pathlib.Path(mode).is_absolute(): root=pathlib.Path(mode)",
+    " else: root=None",
     " if root is None or not name or pathlib.Path(name).name!=name: raise LookupError(name)",
-    " target=root/'hooks'/name",
-    " if not target.is_file(): raise LookupError(name)",
-    " sys.path.insert(0,str(target.parent))",
-    " sys.argv=[str(target),*sys.argv[2:]]",
+    " hooks=(root/'hooks').resolve()",
+    " target=(hooks/name).resolve()",
+    " if target.parent!=hooks or not target.is_file(): raise LookupError(name)",
+    " sys.path.append(str(hooks))",
+    " sys.argv=[str(target),*sys.argv[3:]]",
     " runpy.run_path(str(target),run_name='__main__')",
     "except SystemExit:",
     " raise",
@@ -147,24 +163,30 @@ def launch_texts(value: object) -> list:
     return found
 
 
-def has_isolated_form(command: str) -> bool:
-    """Return whether one command uses the exact isolated launcher form."""
+def has_isolated_form(command: str, root_mode: str) -> bool:
+    """Return whether one command uses the exact isolated launcher form.
+
+    The form is the isolated prefix, the launcher code, the client root mode,
+    and a bare hook file name, in that order.
+    """
     try:
         arguments = shlex.split(command, posix=True)
     except ValueError:
         return False
-    if len(arguments) < len(ISOLATED_PREFIX) + 2:
+    code_index = len(ISOLATED_PREFIX)
+    if len(arguments) < code_index + 3:
         return False
-    hook_name = arguments[len(ISOLATED_PREFIX) + 1]
-    return (tuple(arguments[:len(ISOLATED_PREFIX)]) == ISOLATED_PREFIX
-            and arguments[len(ISOLATED_PREFIX)] == ISOLATED_LAUNCHER_CODE
+    hook_name = arguments[code_index + 2]
+    return (tuple(arguments[:code_index]) == ISOLATED_PREFIX
+            and arguments[code_index] == ISOLATED_LAUNCHER_CODE
+            and arguments[code_index + 1] == root_mode
             and Path(hook_name).name == hook_name)
 
 
 def check_isolated_form(client: str, path: Path) -> None:
     """Raise ValueError when any command of one client lacks the isolated form."""
     for command in launch_texts(read_document(client, path)):
-        if not has_isolated_form(command):
+        if not has_isolated_form(command, ROOT_MODES[client]):
             raise ValueError(f"{client} {FORM_ERROR}")
 
 
@@ -190,8 +212,11 @@ def check_native_launchers(root: Path) -> None:
             continue
         commands = native_commands(client, path)
         check_isolated_form(client, path)
+        directories = [root / start]
+        if client in NESTED_LAUNCH_CLIENTS:
+            directories.append(root / NESTED_START)
         for command in commands:
-            for directory in (root / start, root / NESTED_START):
+            for directory in directories:
                 require_denial(client, command, root, directory, environment)
 
 

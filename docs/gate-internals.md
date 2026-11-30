@@ -47,12 +47,18 @@ tools onto the canonical shell, identity, infrastructure, and consent gates.
 MCP names pass to `deny_mcp_github_writes.py`. Other unmapped tools deny. A
 canonical ask denies on Codex and Gemini and becomes `force_ask` on
 Antigravity. Every Codex, Gemini, and Antigravity command runs as
-`python -I -c <launcher> <hook>.py [args]`. The launcher finds the nearest
-ancestor that holds `.git` and runs that root's `hooks/<hook>.py`. Isolated
-mode keeps the working directory and user site out of `sys.path`. A missing
-root or hook exits 2. `scripts/check_native_hook_launchers.py` requires that
-exact form. It launches each native gate command from the client start
-directory and from `hooks/` and requires a destructive denial.
+`python -I -c <launcher> <root mode> <hook>.py [args]`. Gemini passes
+`"$GEMINI_PROJECT_DIR"` as its trusted root. Antigravity passes `parent`
+and must start in the project's `.agents/` directory. Codex supplies no
+trusted root. Its `search` mode takes the nearest ancestor that holds `.git`.
+A nested repository with its own `hooks/` therefore stays a Codex gap. The
+launcher runs only a hook that resolves directly inside the root's `hooks/`
+directory. That directory goes last on `sys.path`. Isolated mode keeps the
+working directory and user site out of `sys.path`. A missing root or hook
+exits 2. `scripts/check_native_hook_launchers.py` requires that exact form
+with each client's root mode. It launches each native gate command from the
+client start directory and requires a destructive denial. Codex and Gemini
+also launch from `hooks/`.
 
 Claude Code, Codex, and Gemini pass `session_id` to hooks. Their
 `SessionStart` creates `.scratch/<id>/` and `.worktrees/<id>/`. Codex has

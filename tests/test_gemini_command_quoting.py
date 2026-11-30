@@ -11,6 +11,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GEMINI_SETTINGS = REPO_ROOT / ".gemini" / "settings.json"
+PROJECT_VARIABLE = "$GEMINI_PROJECT_DIR"
 # A space splits an unquoted path. The semicolons run the middle word as a command.
 HOSTILE_DIRECTORY = "project dir;touch injected;x"
 SHELL_TIMEOUT_SECONDS = 15
@@ -65,7 +66,11 @@ class GeminiCommandQuotingTest(unittest.TestCase):
                 subprocess.run(["bash", "-c", command], cwd=self.project, env=self.environment,
                                check=False, capture_output=True, timeout=SHELL_TIMEOUT_SECONDS)
                 recorded = self.log.read_text(encoding="utf-8").split("\0")[:-1]
-                self.assertEqual(recorded, shlex.split(command, posix=True)[1:])
+                configured = shlex.split(command, posix=True)[1:]
+                self.assertIn(PROJECT_VARIABLE, configured)
+                expected = [str(self.project) if item == PROJECT_VARIABLE else item
+                            for item in configured]
+                self.assertEqual(recorded, expected)
                 self.assertFalse((self.work / "injected").exists())
                 self.assertFalse((self.project / "injected").exists())
 

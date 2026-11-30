@@ -23,9 +23,9 @@ GIT_TIMEOUT_SECONDS = 30
 
 
 def configured_commands(root: Path) -> list:
-    """Return every configured command string of the three native clients."""
+    """Return every configured (client, command) pair of the three native clients."""
     commands = []
-    for _client, relative, _start in launchers.CONFIGS:
+    for client, relative, _start in launchers.CONFIGS:
         document = json.loads((root / relative).read_text(encoding="utf-8"))
         pending = [document]
         while pending:
@@ -33,7 +33,7 @@ def configured_commands(root: Path) -> list:
             if isinstance(current, dict):
                 for key, child in current.items():
                     if key in ("command", "commandWindows") and isinstance(child, str):
-                        commands.append(child)
+                        commands.append((client, child))
                     else:
                         pending.append(child)
             elif isinstance(current, list):
@@ -76,12 +76,13 @@ class IsolatedFormTest(unittest.TestCase):
     """Every native registration uses the one isolated launcher text."""
 
     def test_registrations_use_isolated_form(self):
-        expected_prefix = ["python", "-I", "-c", launchers.ISOLATED_LAUNCHER_CODE]
-        for command in configured_commands(ROOT):
-            with self.subTest(command=command[-60:]):
+        for client, command in configured_commands(ROOT):
+            with self.subTest(client=client, command=command[-60:]):
+                expected_prefix = ["python", "-I", "-c", launchers.ISOLATED_LAUNCHER_CODE,
+                                   launchers.ROOT_MODES[client]]
                 arguments = shlex.split(command, posix=True)
-                self.assertEqual(arguments[:4], expected_prefix)
-                hook_name = arguments[4]
+                self.assertEqual(arguments[:5], expected_prefix)
+                hook_name = arguments[5]
                 self.assertEqual(Path(hook_name).name, hook_name)
                 self.assertTrue(hook_name.endswith(".py"))
 
@@ -95,6 +96,10 @@ class NestedLaunchTest(IsolatedFixture):
     def test_nested_launch_denies(self):
         root = self.make_repository()
         for client, relative, _start in launchers.CONFIGS:
+            # Antigravity starts every hook in `.agents/`. A nested start fails closed
+            # and tests/test_native_launcher_roots.py covers it.
+            if client not in launchers.NESTED_LAUNCH_CLIENTS:
+                continue
             with self.subTest(client=client):
                 command = native_gate_command(root, client, relative)
                 result = self.launch(command, root, client, root / NESTED_DIRECTORY)
@@ -116,8 +121,8 @@ class LaunchFailureTest(IsolatedFixture):
     def run_code(self, hook_name: str, cwd: Path) -> subprocess.CompletedProcess:
         """Run the launcher code directly for one hook name."""
         return subprocess.run(
-            [sys.executable, "-I", "-c", launchers.ISOLATED_LAUNCHER_CODE, hook_name,
-             "--client", "codex"],
+            [sys.executable, "-I", "-c", launchers.ISOLATED_LAUNCHER_CODE,
+             launchers.ROOT_MODES["codex"], hook_name, "--client", "codex"],
             input="{}", cwd=cwd, capture_output=True, text=True,
             timeout=LAUNCH_TIMEOUT_SECONDS, check=False)
 
