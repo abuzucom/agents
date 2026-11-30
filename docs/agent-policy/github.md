@@ -42,6 +42,7 @@ Exit code 1 marks a runtime, timeout, proxy placeholder, or network failure.
 Exit code 1 never proves an authentication failure. On a network or
 unclassified failure, report proxy variable names and retry the wrapper once
 before the Git fallback. Do not change user proxy settings to bypass policy.
+Sandboxes may hide host credentials.
 
 ## Comments
 Read and post issue and pull request comments over REST through these
