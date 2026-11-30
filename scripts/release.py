@@ -33,7 +33,7 @@ import stat
 import sys
 import tarfile
 from pathlib import Path
-from types import MappingProxyType, ModuleType
+from types import ModuleType
 
 ROOT = Path(__file__).resolve().parent.parent
 TAG_PREFIX = "v"
@@ -51,15 +51,6 @@ ARCHIVE_FILE_MODE = 0o644
 # Release files carry a zero timestamp and owner. Two builds of one commit
 # then produce identical archive bytes.
 ARCHIVE_TIMESTAMP = 0
-# The permissions of the release job, the only job that writes. The
-# workflow test compares release.yml against this mapping. The proxy keeps a
-# caller from widening the expected set in place.
-RELEASE_JOB_PERMISSIONS = MappingProxyType({
-    "contents": "write",
-    "id-token": "write",
-    "attestations": "write",
-    "artifact-metadata": "write",
-})
 # Three decimal parts without leading zeros and without a suffix. Every
 # part is one bounded token. The pattern holds no nested quantifier.
 VERSION_PATTERN = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")

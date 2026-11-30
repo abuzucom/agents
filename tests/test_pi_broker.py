@@ -59,12 +59,10 @@ class BrokerStateTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.state = Path(temporary.name).resolve()
-        # The broker answers calls for a session directory inside the
-        # repository. The fixture keeps its own Git context in a staged
-        # directory, so the branch preflight reads the fixture branch.
-        staging = ROOT / ".gate-staging"
-        staging.mkdir(parents=True, exist_ok=True)
-        self.repository = Path(tempfile.mkdtemp(dir=str(staging))).resolve()
+        # The fixture keeps its own Git context in a private temporary
+        # directory, so the branch preflight reads the fixture branch and
+        # concurrent shards never share a path inside the checkout.
+        self.repository = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, self.repository, True)
         for arguments in (["init", "-q", "-b", "main"],
                           ["config", "user.name", "Test User"],
@@ -149,14 +147,22 @@ class BrokerStateTest(unittest.TestCase):
         self.assertEqual(lines[1]["previous"], lines[0]["digest"])
 
     def test_state_directory_outside_repository(self):
+        # A private home keeps the broker away from the operator's real state.
+        home_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(home_directory.cleanup)
+        home = Path(home_directory.name).resolve()
         environment = dict(os.environ)
-        environment.pop("PI_BROKER_STATE", None)
+        for name in ("PI_BROKER_STATE", "XDG_STATE_HOME", "LOCALAPPDATA"):
+            environment.pop(name, None)
+        environment["HOME"] = str(home)
+        environment["USERPROFILE"] = str(home)
         result = subprocess.run(
             [sys.executable, str(BROKER), "status"], capture_output=True,
             text=True, encoding="utf-8", timeout=TIMEOUT_SECONDS,
             env=environment, cwd=str(ROOT), check=False)
-        answer = json.loads(result.stdout)
-        self.assertFalse(str(Path(answer["state"]).resolve()).startswith(str(ROOT)))
+        state = Path(json.loads(result.stdout)["state"]).resolve()
+        self.assertTrue(state.is_relative_to(home), state)
+        self.assertFalse(state.is_relative_to(ROOT), state)
 
     def test_the_state_directory_is_private(self):
         if os.name == "nt":
@@ -183,13 +189,22 @@ class BrokerStateTest(unittest.TestCase):
 class ChangedGateTest(unittest.TestCase):
     """A snapshot gate that changed after the pin loses the decision."""
 
+    @classmethod
+    def setUpClass(cls):
+        # Each test edits only its own pinned snapshot in its own state
+        # directory, so one copied gate root serves the whole class.
+        cls.tree_directory = tempfile.TemporaryDirectory()
+        cls.tree = Path(cls.tree_directory.name).resolve()
+        copy_gate_root(cls.tree)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tree_directory.cleanup()
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.state = Path(temporary.name).resolve()
-        self.tree = Path(tempfile.mkdtemp()).resolve()
-        self.addCleanup(shutil.rmtree, self.tree, True)
-        copy_gate_root(self.tree)
 
     def snapshot_hooks(self, pinned: dict) -> Path:
         """Return the hooks directory of the pinned snapshot."""
