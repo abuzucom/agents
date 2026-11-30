@@ -142,6 +142,7 @@ SHARED_FILES = [
     "tests/test_native_gate_registration.py",
     "tests/test_native_isolated_launchers.py",
     "tests/test_native_launcher_check.py",
+    "tests/test_native_launcher_containment.py",
     "tests/test_native_launcher_quoting.py",
     "tests/test_native_launcher_roots.py",
     "tests/test_native_launcher_wiring.py",

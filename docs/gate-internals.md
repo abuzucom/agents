@@ -50,10 +50,12 @@ Antigravity. Every Codex, Gemini, and Antigravity command runs as
 `python -I -c <launcher> <root mode> <hook>.py [args]`. Gemini passes
 `"$GEMINI_PROJECT_DIR"` as its trusted root. Antigravity passes `parent`
 and must start in the project's `.agents/` directory. Codex supplies no
-trusted root. Its `search` mode takes the nearest ancestor that holds `.git`.
-A nested repository with its own `hooks/` therefore stays a Codex gap. The
-launcher runs only a hook that resolves directly inside the root's `hooks/`
-directory. That directory goes last on `sys.path`. Isolated mode keeps the
+trusted root. Its `search` mode takes the outermost ancestor that holds both
+`.git` and `.codex/hooks.json`. A nested checkout with its own Codex hooks
+cannot replace the outer project. The root's `hooks` entry must be a real
+directory directly inside the resolved root. The launcher runs only a hook
+that resolves directly inside that directory. That directory goes last on
+`sys.path`. Isolated mode keeps the
 working directory and user site out of `sys.path`. A missing root or hook
 exits 2. `scripts/check_native_hook_launchers.py` requires that exact form
 with each client's root mode. It launches each native gate command from the
