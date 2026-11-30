@@ -27,7 +27,8 @@ CHOICE_PHRASES = frozenset({"would you like me to", "do you want me to", "which 
                             "option 1", "or would you rather", "which approach"})
 # Approval wording also appears in status text such as "Approved by CI". It
 # counts only inside a question sentence, at the start or as whole words.
-APPROVAL_STARTS = ("approve ",)
+APPROVAL_WORD = "approve"
+APPROVAL_STARTS = ("approve ", "approve,")
 APPROVAL_PHRASES = ("do you approve", "shall i", "should i proceed", "ok to proceed")
 # A period inside a version such as 0.99.3 is not a sentence end.
 SENTENCE_ENDS = (". ", "! ")
@@ -120,7 +121,9 @@ def _question_sentences(line: str) -> list:
 def _asks_approval(sentence: str) -> bool:
     """Return whether one question sentence asks the human to approve an act."""
     padded = f" {sentence} "
-    return sentence.startswith(APPROVAL_STARTS) or any(
+    if sentence == APPROVAL_WORD or sentence.startswith(APPROVAL_STARTS):
+        return True
+    return any(
         f" {phrase} " in padded for phrase in APPROVAL_PHRASES)
 
 
