@@ -14,9 +14,76 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.56.1] (2026-11-29)
+## [2.57.1] (2026-11-30)
+
+### Fixed
+- Require a host rerun before a sign-in request.
+
+## [2.57.0] (2026-11-29)
 
 ### Added
+- `hooks/pi_client_gate.py` and `broker/pi_broker.py` carry the pi gate
+  chain from the pi harness into the canonical set. Nothing loads either
+  file yet. No pi gate is active.
+  - The adapter runs the client-aware gates with `--client pi`.
+  - The adoption check runs through `enforce_gate_adoption.py`.
+  - MCP calls run `deny_mcp_github_writes.py` and `enforce_pr_base.py`.
+  - `codemode` and `tool_search` take the adoption and branch gates.
+    A nested call from either tool takes the complete set.
+  - Edits map `oldText` and `newText` to the canonical fields.
+  - Gates run in order until one denies. An ask waits for the later
+    gates. A later deny still wins.
+  - Malformed arguments deny before any gate runs. A shell call needs a
+    string `command`. A `read`, `write`, or `edit` call needs a string
+    `path`. An `edit` call needs a list of entries with string `oldText`
+    and `newText`.
+  - A session gate that asks leaves the session check as an ask. An ask
+    from a gate that exits nonzero counts as a failed gate and denies.
+  - The broker accepts a session directory in any Git work tree and
+    refuses a directory outside one.
+  - The broker grants no consent. An ask stays an ask for the pi dialog.
+    The harness `approve` command and approval store are gone.
+  - `pin` extracts the committed gate root into a precompiled snapshot
+    and records every file digest. Decisions run the gates from that
+    snapshot. A working tree edit after the pin changes no decision. A
+    snapshot edit that leaves the recorded digests in place denies. `pin`
+    refuses uncommitted gate changes.
+  - A lock covers each audit append. Parallel decisions keep one chain.
+  - A request that fails to read, decode, parse, or validate gets a deny
+    record under the digest of its raw bytes. A failed record still
+    denies. A request must be strict UTF-8.
+  - The pin read and the chain check run under the decision lock. `pin`
+    replaces its document under the same lock. A pin lock covers every
+    `pin` step, and each run stages its document under a unique name. A concurrent append or pin
+    cannot expose a partial line or pin. A decision runs from the pin
+    read under the lock. The snapshot digests run once the lock is free.
+  - The broker restricts only a state directory it creates. An existing
+    directory with group or other access keeps its mode and stops the
+    broker. A `PI_BROKER_STATE` path that is itself a link stops the
+    broker. Links in parent directories stay allowed.
+  - Each audit append syncs the record to disk before the broker prints
+    a decision. A new log also syncs its directory on POSIX. A failed
+    sync denies.
+  - Git answers whether a session directory is a work tree. A `.git`
+    entry alone no longer passes. The query ignores every `GIT_` variable.
+  - The pin and the audit chain detect only edits that keep the recorded
+    digests. The agent's user can rewrite both and recompute every
+    digest. Removal of the newest audit records leaves a valid chain.
+  - A state directory that keeps group or other access stops the broker.
+- `tests/test_pi_adapter_gaps.py`, `tests/test_pi_adapter_failures.py`,
+  `tests/test_pi_client_gate.py`, `tests/test_pi_broker.py`,
+  `tests/test_pi_broker_hardening.py`, and
+  `tests/test_pi_broker_snapshot.py`,
+  `tests/test_pi_broker_request_audit.py`,
+  `tests/test_pi_adapter_session_ask.py`,
+  `tests/test_pi_adapter_argument_shapes.py`,
+  `tests/test_pi_broker_request_bytes.py`,
+  `tests/test_pi_broker_pin_lock.py`,
+  `tests/test_pi_broker_work_tree.py`, and
+  `tests/test_pi_broker_audit_durability.py` cover the chain. The seven
+  classes that run `pin` and the client gate class take the resource
+  shard timeout in
+  `scripts/check_hook_coverage.py`.
 - `scripts/check_gate_pr_integrity.py` reads an adopter list from
   `hooks/protected-paths.local.txt` on the base revision. Each entry adds
   one protected path. An entry that ends in `/` adds a prefix. A change to
@@ -27,9 +94,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `git ls-tree -l` before it reads any content. A directory or an oversized
   object at that path fails the check. `tests/test_gate_pr_local_paths.py`
   and `tests/test_gate_pr_local_paths_bounds.py` cover each case.
-
-### Fixed
-- Require a host rerun before a sign-in request.
 
 ## [2.55.2] (2026-11-28)
 

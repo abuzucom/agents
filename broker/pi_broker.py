@@ -1,0 +1,689 @@
+#!/usr/bin/env python3
+"""Decide pi tool calls from a pinned gate snapshot and record every decision.
+
+The broker grants no consent. A gate that asks stays an ask. The pi
+extension carries the ask to a person through the pi dialog, which a tool
+call cannot answer. The broker runs as the same user as the agent, so no
+check inside the broker can prove that a person approved an act.
+
+The pin records one committed revision of the gate root. `pin` extracts that
+revision into the state directory as a snapshot and records the digest of
+every snapshot file. Decisions load the adapter and run every gate from the
+snapshot. An edit to a working tree gate after the pin changes no decision.
+A snapshot file edit that leaves the recorded digests in place fails every
+decision. `pin` refuses while gate paths in the working tree hold
+uncommitted changes. A fresh snapshot therefore matches a reviewable commit.
+
+The audit log records every decision as an appended line. Each line carries
+the digest of the line before it. A changed, reordered, or interior removed
+record breaks the chain, and the broker reports the break. A lock covers
+each append and each chain check. Parallel decisions keep one chain. A
+request that fails to read, decode, parse, or validate still gets a deny
+record under the digest of its raw bytes. A request must be strict UTF-8.
+
+Both mechanisms detect only edits that leave the recorded digests unchanged.
+The agent's user can run `pin`, rewrite the snapshot and `pin.json`, rewrite
+the log, and recompute every digest. Removal of the newest records leaves a
+valid chain. Neither mechanism proves integrity against that user. A
+separate broker account or an external digest anchor would close the gap.
+Neither exists yet. `status` prints the pinned commit for review.
+
+The session directory may be any Git work tree. The branch, identity, and
+consent gates judge that work tree.
+
+Source: broker of the pi-neapple-pizza harness at commit
+65f441a5f3f872fddaee7dd72d06fe15bdcfc17b, adapted for the canonical gates.
+
+Commands:
+
+    pin      snapshot the committed gate root and record its digests
+    decide   read one request on standard input and answer it
+    status   report the pin and the audit log
+"""
+import argparse
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MAX_REQUEST_BYTES = 65536
+MAX_REASON_CHARACTERS = 512
+MAX_CONTEXT_CHARACTERS = 8192
+MAX_AUDIT_LINE_BYTES = 65536
+MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024
+LOCK_ATTEMPTS = 5
+LOCK_BACKOFF_SECONDS = 0.2
+GIT_TIMEOUT_SECONDS = 60
+PIN_VERSION = 2
+STATE_NAME = "agents-pi-broker"
+GIT_VARIABLE_PREFIX = "GIT_"
+OWNER_ONLY_MODE = 0o700
+FOREIGN_MODE_BITS = 0o077
+DECISION_LOCK = "decisions.lock"
+PIN_LOCK = "pin.lock"
+PIN_STAGING_PREFIX = "pin.json."
+PIN_STAGING_SUFFIX = ".staged"
+SNAPSHOT_DIRECTORY = "snapshot"
+ADAPTER_PATH = Path("hooks") / "pi_client_gate.py"
+COMMIT_LENGTH = 40
+REQUEST_LABEL = "request"
+DECISION_FAILURES = (ValueError, OSError, subprocess.SubprocessError, tarfile.TarError)
+HEX_DIGITS = frozenset("0123456789abcdef")
+# Uncommitted changes below these paths would make the snapshot differ from
+# the commit a reviewer reads.
+GATE_PATHS = ("hooks", "scripts", "broker", "integrations/pi", ".claude",
+              ".codex", ".gemini", ".agents", "AGENTS.md", "shared-files.json")
+
+
+def bounded_reason(text: str) -> str:
+    """Return one printable reason bounded for a decision payload."""
+    collapsed = " ".join(str(text).splitlines())
+    printable = "".join(character for character in collapsed if 32 <= ord(character) < 127)
+    return printable[:MAX_REASON_CHARACTERS]
+
+
+def state_directory() -> Path:
+    """Return the state directory that holds the pin, the snapshot, and the log."""
+    override = os.environ.get("PI_BROKER_STATE", "").strip()
+    if override:
+        candidate = Path(override).expanduser()
+        if candidate.is_symlink():
+            raise ValueError("the PI_BROKER_STATE path is a link. Name the directory itself")
+        return candidate.resolve()
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA", "").strip()
+        if base:
+            return Path(base) / STATE_NAME
+        return Path.home() / "AppData" / "Local" / STATE_NAME
+    base = os.environ.get("XDG_STATE_HOME", "").strip()
+    if base:
+        return Path(base) / STATE_NAME
+    return Path.home() / ".local" / "state" / STATE_NAME
+
+
+def inside_work_tree(directory: Path) -> bool:
+    """Return whether Git reports the directory as part of a work tree.
+
+    A `.git` entry alone proves nothing, because any file can carry that
+    name. Git answers the query instead. The query runs without any `GIT_`
+    variable, so the caller environment cannot name another repository. A
+    failed or timed-out query counts as no work tree.
+    """
+    environment = {key: value for key, value in os.environ.items()
+                   if not key.upper().startswith(GIT_VARIABLE_PREFIX)}
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(directory), "rev-parse", "--is-inside-work-tree"],
+            capture_output=True, text=True, timeout=GIT_TIMEOUT_SECONDS,
+            env=environment, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0 and result.stdout.strip() == "true"
+
+
+def pin_path(directory: Path) -> Path:
+    """Return the path of the pin file."""
+    return directory / "pin.json"
+
+
+def log_path(directory: Path) -> Path:
+    """Return the path of the audit log."""
+    return directory / "decisions.jsonl"
+
+
+def snapshot_path(directory: Path, commit: str) -> Path:
+    """Return the snapshot directory of one pinned commit."""
+    return directory / SNAPSHOT_DIRECTORY / commit
+
+
+def _lock_once(stream) -> None:
+    """Take the exclusive lock on one open file."""
+    stream.seek(0)
+    if os.name == "nt":
+        import msvcrt
+        msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+@contextmanager
+def state_lock(directory: Path, name: str):
+    """Keep one operating-system lock while a chained store changes.
+
+    The lock covers the read of the previous digest and the append, so two
+    brokers cannot fork the chain. A held lock is retried a bounded number of
+    times before the call fails closed.
+    """
+    path = directory / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as stream:
+        if os.fstat(stream.fileno()).st_size == 0:
+            stream.write(b"\0")
+            stream.flush()
+            os.fsync(stream.fileno())
+        for attempt in range(LOCK_ATTEMPTS):
+            try:
+                _lock_once(stream)
+                break
+            except OSError as error:
+                if attempt + 1 >= LOCK_ATTEMPTS:
+                    raise OSError(
+                        f"the {name} lock stayed held after {LOCK_ATTEMPTS} "
+                        f"attempts: {bounded_reason(str(error))}") from error
+                time.sleep(LOCK_BACKOFF_SECONDS * (attempt + 1))
+        yield
+
+
+def request_digest(request: dict) -> str:
+    """Return the digest of one request."""
+    canonical = json.dumps(request, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def line_digest(record: dict, previous: str) -> str:
+    """Return the digest of one audit line and the line before it."""
+    body = dict(record)
+    body["previous"] = previous
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def ensure_state_directory(directory: Path) -> None:
+    """Create the state directory with owner-only permissions.
+
+    Another account on the host must not change the snapshot or the log. A
+    directory that keeps group or other access therefore stops the broker.
+    The broker restricts only a directory it creates. An existing directory
+    keeps its mode, and the broker refuses it when the mode is too wide.
+    Windows ignores these mode bits. There the directory relies on the
+    per-user ACL of `LOCALAPPDATA`.
+    """
+    existed = directory.exists()
+    directory.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        return
+    try:
+        if not existed:
+            os.chmod(directory, OWNER_ONLY_MODE)
+        mode = directory.stat().st_mode
+    except OSError as error:
+        raise OSError(f"the broker could not restrict the state directory: "
+                      f"{bounded_reason(str(error))}. Fix the directory permissions "
+                      "and run the command again") from error
+    if mode & FOREIGN_MODE_BITS:
+        raise OSError("the broker could not restrict the state directory to its owner. "
+                      "Fix the directory permissions and run the command again")
+
+
+def _git(arguments: list, binary: bool = False) -> subprocess.CompletedProcess:
+    """Run one fixed Git command in the gate root."""
+    return subprocess.run(["git", *arguments], cwd=str(ROOT), capture_output=True,
+                          timeout=GIT_TIMEOUT_SECONDS, check=False, text=not binary)
+
+
+def gate_root_commit() -> str:
+    """Return the validated `HEAD` commit of the gate root."""
+    result = _git(["rev-parse", "--verify", "HEAD^{commit}"])
+    commit = result.stdout.strip()
+    if result.returncode != 0 or len(commit) != COMMIT_LENGTH or not set(commit) <= HEX_DIGITS:
+        raise OSError("the gate root has no readable HEAD commit, so the broker cannot pin it")
+    return commit
+
+
+def require_clean_gate_paths() -> None:
+    """Raise OSError while gate paths hold uncommitted or untracked changes."""
+    result = _git(["status", "--porcelain", "--untracked-files=all", "--", *GATE_PATHS])
+    if result.returncode != 0:
+        raise OSError("Git could not read the gate root status, so the broker cannot pin it")
+    if result.stdout.strip():
+        raise OSError("the gate root holds uncommitted gate changes. Commit or discard "
+                      "them, then run pin again")
+
+
+def extract_snapshot(archive: bytes, target: Path) -> None:
+    """Extract one tar archive into a new directory with the data filter.
+
+    The filter refuses absolute paths, parent references, links that leave
+    the target, and special files. A failed extraction leaves no target.
+    """
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=".extract-", dir=str(target.parent)))
+    try:
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as bundle:
+            bundle.extractall(staging, filter="data")
+        if target.exists():
+            shutil.rmtree(target)
+        staging.rename(target)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+
+def precompile_snapshot(snapshot: Path) -> None:
+    """Write the bytecode of every snapshot module before the digests.
+
+    Gates start child interpreters with `-E`, so no flag or variable stops
+    them from writing `__pycache__`. Precompiled files leave them nothing to
+    write. The digests then cover every `.pyc`, and a planted or rewritten
+    one fails the decision. `decide` must run under the interpreter that ran
+    `pin`, because another interpreter writes its own bytecode.
+    """
+    result = subprocess.run(
+        [sys.executable, "-E", "-s", "-m", "compileall", "-q", str(snapshot)],
+        capture_output=True, text=True, timeout=GIT_TIMEOUT_SECONDS, check=False)
+    if result.returncode != 0:
+        raise OSError("the broker could not precompile the snapshot. Check that every "
+                      "pinned module compiles, then run pin again")
+
+
+def snapshot_digests(snapshot: Path) -> dict:
+    """Return the digest of every regular file below one snapshot."""
+    digests = {}
+    for path in sorted(snapshot.rglob("*")):
+        if path.is_symlink():
+            raise OSError("the snapshot holds a link, so the broker cannot trust it")
+        if path.is_file():
+            relative = path.relative_to(snapshot).as_posix()
+            digests[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return digests
+
+
+def read_pin(directory: Path) -> dict:
+    """Return the recorded pin, or an empty mapping when none exists."""
+    path = pin_path(directory)
+    if not path.is_file():
+        return {}
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return document if isinstance(document, dict) else {}
+
+
+def build_pin(directory: Path) -> dict:
+    """Extract the committed gate root as a snapshot and return its pin document."""
+    require_clean_gate_paths()
+    commit = gate_root_commit()
+    archive = _git(["archive", "--format=tar", commit], binary=True)
+    if archive.returncode != 0:
+        raise OSError("Git could not archive the gate root commit")
+    if len(archive.stdout) > MAX_SNAPSHOT_BYTES:
+        raise OSError(f"the gate root archive exceeds {MAX_SNAPSHOT_BYTES} bytes")
+    snapshot = snapshot_path(directory, commit)
+    extract_snapshot(archive.stdout, snapshot)
+    precompile_snapshot(snapshot)
+    return {
+        "version": PIN_VERSION,
+        "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "commit": commit,
+        "digests": snapshot_digests(snapshot),
+    }
+
+
+def publish_pin(directory: Path, document: dict) -> None:
+    """Replace the pin document through a staged file with a unique name."""
+    descriptor, staged_name = tempfile.mkstemp(dir=str(directory), prefix=PIN_STAGING_PREFIX,
+                                               suffix=PIN_STAGING_SUFFIX)
+    staged = Path(staged_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(document, indent=2, sort_keys=True) + "\n")
+        # A decision reads the pin under this lock. It sees the old pin or
+        # the new one and never a partial document.
+        with state_lock(directory, DECISION_LOCK):
+            os.replace(staged, pin_path(directory))
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def write_pin(directory: Path) -> int:
+    """Snapshot the committed gate root and record its digests.
+
+    The pin lock covers every step, so two pin runs never share a snapshot
+    or a staged document. The lock order is always the pin lock, then the
+    decision lock. Decisions never take the pin lock. A decision that meets
+    a snapshot under re-extraction for the same commit fails closed.
+    """
+    ensure_state_directory(directory)
+    with state_lock(directory, PIN_LOCK):
+        document = build_pin(directory)
+        publish_pin(directory, document)
+    print(json.dumps({"pinned": len(document["digests"]), "commit": document["commit"]}))
+    return 0
+
+
+def check_pin_document(pin: dict) -> str:
+    """Return a reason when a pin document is absent or malformed."""
+    if not pin:
+        return ("the broker holds no pin, so an operator must run the pin "
+                "command before the broker decides a call")
+    commit = pin.get("commit")
+    recorded = pin.get("digests")
+    if pin.get("version") != PIN_VERSION or not isinstance(commit, str) \
+            or not isinstance(recorded, dict) or not recorded:
+        return "the recorded pin is not a snapshot pin. Run the pin command again"
+    return ""
+
+
+def verify_snapshot(directory: Path, pin: dict) -> str:
+    """Return a reason when the snapshot of a checked pin changed."""
+    snapshot = snapshot_path(directory, pin["commit"])
+    if not snapshot.is_dir():
+        return "the pinned snapshot is absent. Run the pin command again"
+    try:
+        current = snapshot_digests(snapshot)
+    except OSError as error:
+        return bounded_reason(str(error))
+    if current != pin["digests"]:
+        return "the pinned snapshot changed after the pin, so the decision fails closed"
+    return ""
+
+
+def verify_pin(directory: Path) -> str:
+    """Return a reason when the snapshot no longer matches the pin."""
+    pin = read_pin(directory)
+    return check_pin_document(pin) or verify_snapshot(directory, pin)
+
+
+def read_raw_request() -> bytes:
+    """Return the bounded raw request bytes read from standard input."""
+    return sys.stdin.buffer.read(MAX_REQUEST_BYTES + 1)
+
+
+def raw_digest(raw: bytes) -> str:
+    """Return the digest of the raw request bytes that the broker read."""
+    return hashlib.sha256(raw).hexdigest()
+
+
+def parse_request(raw: bytes) -> dict:
+    """Return the request object parsed from the raw request bytes.
+
+    The bytes must decode as strict UTF-8. No error handler may turn an
+    invalid byte into text that later reaches a gate or the audit log.
+    """
+    if len(raw) > MAX_REQUEST_BYTES:
+        raise ValueError("the request exceeds the inspection bound")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError("the request is not valid UTF-8") from error
+    try:
+        request = json.loads(text)
+    except ValueError as error:
+        raise ValueError("the request is not valid JSON") from error
+    if not isinstance(request, dict):
+        raise ValueError("the request is not an object")
+    return request
+
+
+def validate_request(request: dict) -> dict:
+    """Return the request with the fields the decision path needs.
+
+    The session directory must exist inside a Git work tree. The branch,
+    identity, and consent gates read that work tree, and a directory without
+    one gives them no repository context to judge.
+    """
+    tool = request.get("tool")
+    arguments = request.get("arguments")
+    cwd = request.get("cwd")
+    if not isinstance(cwd, str) or not cwd:
+        raise ValueError("the request names no session directory")
+    resolved = Path(os.path.realpath(cwd))
+    if not resolved.is_dir():
+        raise ValueError("the session directory cannot be inspected")
+    if not inside_work_tree(resolved):
+        raise ValueError("the session directory sits outside any Git work tree")
+    if tool is None:
+        return {"cwd": str(resolved)}
+    if not isinstance(tool, str) or not tool.strip():
+        raise ValueError("the request names no tool")
+    if not isinstance(arguments, dict):
+        raise ValueError("the request carries no tool arguments")
+    validated = {"tool": tool, "arguments": arguments, "cwd": str(resolved)}
+    parent = request.get("parentToolCallId")
+    if parent is not None:
+        validated["parentToolCallId"] = parent
+    return validated
+
+
+def load_adapter(snapshot: Path):
+    """Return the adapter module loaded from one verified snapshot."""
+    adapter = snapshot / ADAPTER_PATH
+    spec = importlib.util.spec_from_file_location("pi_client_gate_snapshot", adapter)
+    if spec is None or spec.loader is None:
+        raise OSError("the pinned snapshot holds no pi adapter")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def decide(request: dict, snapshot: Path) -> tuple:
+    """Return the decision, reason, context, and warning for one request.
+
+    An ask stays an ask. The broker never turns it into an allow.
+    """
+    adapter = load_adapter(snapshot)
+    if "tool" not in request:
+        return adapter.inspect_session(request["cwd"])
+    decision, reason = adapter.decide_tool_request(request, request["cwd"])
+    return decision, reason, "", ""
+
+
+def append_record(path: Path, record: dict) -> str:
+    """Append one record to a file and return the digest of the line."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    previous = ""
+    if path.is_file():
+        with open(path, "r", encoding="utf-8") as handle:
+            for line in handle:
+                if line.strip():
+                    previous = json.loads(line).get("digest", "")
+    body = dict(record)
+    body["previous"] = previous
+    body["digest"] = line_digest(body, previous)
+    line = json.dumps(body, sort_keys=True, separators=(",", ":"))
+    if len(line) > MAX_AUDIT_LINE_BYTES:
+        body = {"time": body.get("time"), "decision": "deny",
+                "reason": "the audit record exceeds the line bound",
+                "previous": previous}
+        body["digest"] = line_digest(body, previous)
+        line = json.dumps(body, sort_keys=True, separators=(",", ":"))
+    digest = body["digest"]
+    created = not path.exists()
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(descriptor, "a", encoding="utf-8", newline="\n") as handle:
+        handle.write(line + "\n")
+        # The record must reach the disk before the caller prints a decision.
+        # A failed sync raises, and the request then denies.
+        handle.flush()
+        os.fsync(handle.fileno())
+    if created:
+        sync_directory(path.parent)
+    return digest
+
+
+def sync_directory(directory: Path) -> None:
+    """Sync one directory entry list so a new file survives a crash.
+
+    Windows cannot open a directory for a sync, so the call does nothing
+    there.
+    """
+    if os.name == "nt":
+        return
+    descriptor = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def verify_audit_chain(directory: Path) -> str:
+    """Return a reason when the audit log chain is broken.
+
+    Every line carries the digest of the line before it and its own digest.
+    A changed, reordered, or interior removed record breaks the chain. A log
+    that lost its first lines breaks it as well. A log that lost its newest
+    lines still verifies. A writer that recomputes every digest also passes.
+    """
+    path = log_path(directory)
+    if not path.is_file():
+        return ""
+    previous = ""
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            for line in handle:
+                if not line.strip():
+                    continue
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    return "the audit log holds a record that cannot be read"
+                if not isinstance(record, dict):
+                    return "the audit log holds a record that is not an object"
+                if record.get("previous") != previous:
+                    return "the audit log chain is broken"
+                digest = record.get("digest")
+                if not isinstance(digest, str) or not digest:
+                    return "the audit log holds a record without a digest"
+                body = {key: value for key, value in record.items() if key != "digest"}
+                if line_digest(body, previous) != digest:
+                    return "the audit log holds a record that does not match its digest"
+                previous = digest
+    except OSError as error:
+        return f"the audit log cannot be read: {bounded_reason(str(error))}"
+    return ""
+
+
+def decide_command(request: dict) -> int:
+    """Answer one request from the pinned snapshot and record the decision."""
+    directory = state_directory()
+    ensure_state_directory(directory)
+    # Appends and pin writes hold the decision lock, so the checks under it
+    # never read a partial line or pin. The lock covers only these cheap
+    # reads. The snapshot digests and the gates run once the lock is free.
+    with state_lock(directory, DECISION_LOCK):
+        pin = read_pin(directory)
+        failure = check_pin_document(pin) or verify_audit_chain(directory)
+    if not failure:
+        failure = verify_snapshot(directory, pin)
+    if failure:
+        # A broken pin or log decides the call before the request is read, so
+        # the operator sees the integrity failure first.
+        return record_denial(directory, request, failure)
+    validated = validate_request(request)
+    snapshot = snapshot_path(directory, pin["commit"])
+    outcome = decide(validated, snapshot)
+    return report_decision(directory, request_digest(validated),
+                           validated.get("tool", "session"), outcome)
+
+
+def report_decision(directory: Path, digest: str, tool: str, outcome: tuple) -> int:
+    """Record one decision in the audit log, print it, and return the exit code."""
+    decision, reason, context, warning = outcome
+    record = {
+        "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "request": digest,
+        "tool": tool,
+        "decision": decision,
+        "reason": reason[:MAX_REASON_CHARACTERS],
+    }
+    with state_lock(directory, DECISION_LOCK):
+        append_record(log_path(directory), record)
+    print(json.dumps({"decision": decision, "reason": reason[:MAX_REASON_CHARACTERS],
+                      "context": context[:MAX_CONTEXT_CHARACTERS],
+                      "warning": warning[:MAX_CONTEXT_CHARACTERS],
+                      "record": record["request"]}))
+    return 0 if decision in ("allow", "ask") else 2
+
+
+def record_denial(directory: Path, request: dict, failure: str) -> int:
+    """Record an integrity denial for a request the broker did not inspect."""
+    tool = request.get("tool")
+    label = tool if isinstance(tool, str) and tool else "session"
+    return report_decision(directory, request_digest(request), label,
+                           ("deny", failure, "", ""))
+
+
+def record_request_failure(raw: bytes, error: Exception) -> int:
+    """Record a deny for a request that failed before a decision.
+
+    A failure to record still denies. The reason then states that the audit
+    log holds no record of the denial.
+    """
+    reason = bounded_reason(str(error))
+    try:
+        directory = state_directory()
+        ensure_state_directory(directory)
+        return report_decision(directory, raw_digest(raw), REQUEST_LABEL,
+                               ("deny", reason, "", ""))
+    except (OSError, ValueError) as record_error:
+        detail = bounded_reason(str(record_error))
+        unrecorded = (f"{reason}. The audit log could not record this denial: "
+                      f"{detail}")
+        print(json.dumps({"decision": "deny",
+                          "reason": unrecorded[:MAX_REASON_CHARACTERS]}))
+        return 2
+
+
+def decide_entry() -> int:
+    """Answer one request from standard input and record every outcome."""
+    raw = b""
+    try:
+        raw = read_raw_request()
+        return decide_command(parse_request(raw))
+    except DECISION_FAILURES as error:
+        return record_request_failure(raw, error)
+
+
+def status_command() -> int:
+    """Report the pin and the audit log."""
+    directory = state_directory()
+    pin = read_pin(directory)
+    lines = 0
+    if log_path(directory).is_file():
+        with open(log_path(directory), "r", encoding="utf-8") as handle:
+            lines = sum(1 for line in handle if line.strip())
+    print(json.dumps({
+        "state": str(directory),
+        "pinned": bool(pin),
+        "commit": pin.get("commit", ""),
+        "pin_failure": verify_pin(directory),
+        "chain_failure": verify_audit_chain(directory),
+        "records": lines,
+    }))
+    return 0
+
+
+def main() -> int:
+    """Run one broker command."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("pin")
+    commands.add_parser("decide")
+    commands.add_parser("status")
+    options = parser.parse_args()
+    try:
+        if options.command == "pin":
+            return write_pin(state_directory())
+        if options.command == "status":
+            return status_command()
+        return decide_entry()
+    except DECISION_FAILURES as error:
+        reason = " ".join(str(error).splitlines())
+        print(json.dumps({"decision": "deny", "reason": reason[:MAX_REASON_CHARACTERS]}))
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

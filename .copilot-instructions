@@ -970,7 +970,8 @@ The protected inventory covers:
 - Denylist configuration:
   `scripts/banned_models.txt`.
 - Pi gate chain:
-  the `broker/` directory and the `pi/` directory below `integrations/`.
+  `hooks/pi_client_gate.py`, the `broker/` directory, and the `pi/`
+  directory below `integrations/`.
 
 Claude Code's consent hook reads paths. New test files do not prompt. Existing
 test edits prompt. A final `ExistingTest = None` assignment can disable a
