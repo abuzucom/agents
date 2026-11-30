@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.62.0] (2026-11-30)
+## [2.62.1] (2026-11-30)
 
 ### Added
 - Codex question buttons. `.codex/config.toml` enables
@@ -25,8 +25,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `hooks/detect_prose_options.py --client codex` reads the Codex Stop
   payload `last_assistant_message`. `.codex/hooks.json` registers it on
   Stop. It blocks one stop when the final message offers choices in prose.
-- Approval phrases such as `approve` and `ok to proceed` count as prose
-  choices for every client.
+- Approval questions count as prose choices for every client. A question
+  sentence must start with `approve` or hold a phrase such as
+  `ok to proceed`. Status text such as "Approved by CI" passes.
 - A test discipline rule in the `AGENTS.md` Workflow section. Agents read CI
   logs before a local rerun and rerun only failing modules. The full suite
   runs at most once per push with the parallel runner. No mechanical check

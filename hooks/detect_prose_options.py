@@ -24,8 +24,13 @@ MAX_LINE_CHARACTERS = 2000
 QUESTION_TOOLS = frozenset({"AskUserQuestion", "ask_question"})
 CHOICE_PHRASES = frozenset({"would you like me to", "do you want me to", "which option",
                             "which would you prefer", "let me know which", "option a",
-                            "option 1", "or would you rather", "which approach",
-                            "approve", "shall i", "should i proceed", "ok to proceed"})
+                            "option 1", "or would you rather", "which approach"})
+# Approval wording also appears in status text such as "Approved by CI". It
+# counts only inside a question sentence, at the start or as whole words.
+APPROVAL_STARTS = ("approve ",)
+APPROVAL_PHRASES = ("do you approve", "shall i", "should i proceed", "ok to proceed")
+# A period inside a version such as 0.99.3 is not a sentence end.
+SENTENCE_ENDS = (". ", "! ")
 CLAUDE = "claude"
 CODEX = "codex"
 QUESTION_TOOL_NAMES = {CLAUDE: "AskUserQuestion", CODEX: "request_user_input"}
@@ -103,13 +108,32 @@ def _current_turn(records: list) -> list:
     return turn
 
 
+def _question_sentences(line: str) -> list:
+    """Return the text of each sentence in one line that ends with a question mark."""
+    sentences = []
+    for part in line.split("?")[:-1]:
+        start = max(part.rfind(end) for end in SENTENCE_ENDS)
+        sentences.append(part[start + 1:].strip() if start >= 0 else part.strip())
+    return sentences
+
+
+def _asks_approval(sentence: str) -> bool:
+    """Return whether one question sentence asks the human to approve an act."""
+    padded = f" {sentence} "
+    return sentence.startswith(APPROVAL_STARTS) or any(
+        f" {phrase} " in padded for phrase in APPROVAL_PHRASES)
+
+
 def _offers_prose_choice(text: str) -> bool:
     """Return whether one message asks a question and names a choice phrase."""
     lowered = text.lower()
     if "?" not in lowered:
         return False
-    lines = (line[:MAX_LINE_CHARACTERS] for line in lowered.splitlines())
-    return any(phrase in line for line in lines for phrase in CHOICE_PHRASES)
+    lines = [line[:MAX_LINE_CHARACTERS] for line in lowered.splitlines()]
+    if any(phrase in line for line in lines for phrase in CHOICE_PHRASES):
+        return True
+    return any(_asks_approval(sentence) for line in lines
+               for sentence in _question_sentences(line))
 
 
 def needs_question_tool(records: list) -> bool:
