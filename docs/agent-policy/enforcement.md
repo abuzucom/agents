@@ -120,7 +120,7 @@ The protected inventory covers:
   `hooks/_test_runners.py`, `hooks/workflow-scripts.local.txt`,
   `hooks/_git_probe.py`, `hooks/_zones.py`, `hooks/prepare_session_workspace.py`,
   `hooks/enforce_single_question.py`, `hooks/deny_mcp_github_writes.py`,
-  `hooks/detect_prose_options.py`, and
+  `hooks/detect_prose_options.py`, `hooks/native_client_gate.py`, and
   `hooks/claude-code-settings.example.json`.
 - Hook configurations:
   `.claude/settings.json`, `.agents/`, `.codex/hooks.json`,

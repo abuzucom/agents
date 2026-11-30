@@ -59,6 +59,7 @@ PROTECTED_FILES = frozenset({
     "scripts/check_git_identity.py",
     "scripts/check_hook_coverage.py",
     "scripts/check_hook_launchers.py",
+    "scripts/check_native_hook_launchers.py",
     "scripts/check_local_paths.py",
     "scripts/complete_gate_adoption.py",
     "scripts/read_git_state.py",

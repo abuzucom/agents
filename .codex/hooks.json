@@ -61,6 +61,12 @@
             "command": "python hooks/enforce_anti_delegation.py --client codex",
             "commandWindows": "python hooks/enforce_anti_delegation.py --client codex",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "python hooks/native_client_gate.py --client codex",
+            "commandWindows": "python hooks/native_client_gate.py --client codex",
+            "timeout": 30
           }
         ]
       },
