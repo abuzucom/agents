@@ -9,9 +9,10 @@ Match the validation path to the change:
 - Policy, documentation, or comments. Run static validation before and after
   editing. Do not create an artificial behavioral test.
 
-Run the focused test after implementation. Run related tests. Run the full
-suite. Run lint and static policy checks. Verify hook and CI wiring. Review the
-complete diff.
+Run the focused test and related modules after implementation. Run the full
+suite once before the push. After a CI failure, read the logs and rerun only
+failing modules. Run lint and static policy checks. Verify hook and CI wiring.
+Review the complete diff.
 
 Run:
 
