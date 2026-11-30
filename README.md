@@ -650,8 +650,9 @@ still applies to the handoff template.
 
 ## Banned Agents
 
-`AGENTS.md` currently bans xAI and Grok agents, along with specific disallowed
-models starting with DeepSeek V4 Flash. Do not create pointer or copy files for
+`AGENTS.md` bans every xAI and Grok model, version, and tool by name and
+provenance. Any other ban covers only the named model version and type. Do not
+create pointer or copy files for
 banned tools. Exclude banned tools from `scripts/sync.py`.
 
 `scripts/check_banned_agents.py` matches commit author, committer,

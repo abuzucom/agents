@@ -7887,9 +7887,9 @@
         "tests/test_worktree_zone_paths.py": "d91839fea1c77be72b290eca66b6741c320e5407eb6ada96315b42e0300c463b"
       }
     },
-    "2.58.2": {
+    "2.59.0": {
       "policy": {
-        "AGENTS.md": "a31eefec0f21acd05c7796d54c490fb50f1d1039dd47bf4c61dc00944ba456e3",
+        "AGENTS.md": "5af09046cce625eac41e556681e69e24fb166298960fd1bb01c7e931b2b44e50",
         "docs/agent-policy/adoption.md": "b40ef66e951f13904d4d96b6dc9429009627bbed9aa36053cbd646cd5de904e0",
         "docs/agent-policy/clients.md": "7211d3e3e3d6d190cd68f2edbfb6a9a20a125720a35040b02f394b3410664028",
         "docs/agent-policy/enforcement.md": "ae3123f16895737eae182d147baea4eff3ab00a597ea537101af56dd8f4357c6",
@@ -7999,9 +7999,9 @@
         "tests/test_worktree_zone_paths.py": "d91839fea1c77be72b290eca66b6741c320e5407eb6ada96315b42e0300c463b"
       }
     },
-    "2.58.3": {
+    "2.59.1": {
       "policy": {
-        "AGENTS.md": "a31eefec0f21acd05c7796d54c490fb50f1d1039dd47bf4c61dc00944ba456e3",
+        "AGENTS.md": "5af09046cce625eac41e556681e69e24fb166298960fd1bb01c7e931b2b44e50",
         "docs/agent-policy/adoption.md": "b40ef66e951f13904d4d96b6dc9429009627bbed9aa36053cbd646cd5de904e0",
         "docs/agent-policy/clients.md": "7211d3e3e3d6d190cd68f2edbfb6a9a20a125720a35040b02f394b3410664028",
         "docs/agent-policy/enforcement.md": "ae3123f16895737eae182d147baea4eff3ab00a597ea537101af56dd8f4357c6",

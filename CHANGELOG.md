@@ -14,7 +14,19 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.58.3] (2026-11-30)
+## [2.59.1] (2026-11-30)
+
+### Changed
+- The Banned agents section states that xAI and Grok bans cover every model,
+  version, and tool by name and provenance. Every other ban covers only the
+  named model version and type.
+- `scripts/check_banned_agents.py` matches entries outside xAI and Grok on the
+  full normalized name. A dot between digits stays in the normalized name.
+  `v1.10` and `v11.0` stay distinct.
+
+### Removed
+- The DeepSeek V4 Flash ban in `AGENTS.md`, its synchronized copies,
+  `scripts/banned_models.txt`, and `scripts/check_banned_agents.py`.
 
 ### Fixed
 - Require a host rerun before a sign-in request.

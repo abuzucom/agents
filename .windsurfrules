@@ -105,11 +105,12 @@ policy and remain binding.
 - Grok
 - Grok Code
 - every xAI-derived model or tool
-- DeepSeek V4 Flash
 
 A banned agent must stop before reading, editing, committing, or creating a PR.
-The ban covers named vendors, tools, and models. CI enforces the denylist in
-`scripts/banned_models.txt`.
+The xAI and Grok bans cover every model, version, and tool by name and
+provenance. Every other ban covers only the named model version and type. A
+`model-v4` ban excludes `model-v4.1` and `model-v4-lite`. CI enforces the
+denylist in `scripts/banned_models.txt`.
 
 ## Critical rules
 
