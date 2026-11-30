@@ -462,8 +462,9 @@ An unlicensed target remains unlicensed unless that approval changes its status.
     `hooks/reinject_agents_policy.py`. Copy the applicable `.claude/`,
     `.codex/`, `.gemini/`, or `.agents/` configuration. Preserve client wiring
     assertions in `tests/test_reinject_agents_policy.py`. Project hooks require
-    client trust and remain writable inside the repository. Antigravity resolves
-    command paths from `.agents/`. Keep the `../hooks/` path prefix.
+    client trust and remain writable inside the repository. Codex, Gemini, and
+    Antigravity commands keep the isolated launcher form that
+    `scripts/check_native_hook_launchers.py` requires.
 
 ## Local path Gate
 

@@ -14,9 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.59.1] (2026-11-30)
+## [2.60.0] (2026-11-30)
 
 ### Changed
+- Every Codex, Gemini, and Antigravity hook command runs through one isolated
+  launcher: `python -I -c <launcher> <hook>.py [args]`. The launcher anchors
+  at the nearest ancestor that holds `.git` and runs that root's
+  `hooks/<hook>.py`. A missing root or hook exits 2. Harness drift entries
+  D013 and D028 describe the form.
+- `scripts/check_native_hook_launchers.py` requires the exact isolated form
+  for every native command. It launches each native gate command from the
+  client start directory and from `hooks/`.
 - The Banned agents section states that xAI and Grok bans cover every model,
   version, and tool by name and provenance. Every other ban covers only the
   named model version and type.
@@ -38,6 +46,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A Windows test checks the explicit `msvcrt.LK_UNLCK` call.
 - A failed pi broker unlock after a failed locked step becomes a note on the
   original error. A lone unlock failure still raises.
+- A Codex session started in a subdirectory launches every repository hook.
+  The relative launcher failed there.
+- A module planted in the working directory no longer loads into a native
+  hook launch.
 - The pi broker waits only on a lock contention error. Any other lock error
   raises at once with its own cause.
 

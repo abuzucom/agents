@@ -7,19 +7,19 @@
           {
             "name": "agents-policy-session",
             "type": "command",
-            "command": "python \"$GEMINI_PROJECT_DIR\"/hooks/reinject_agents_policy.py --client gemini",
+            "command": "python -I -c \"import pathlib,runpy,sys\ntry:\n here=pathlib.Path.cwd()\n root=next((p for p in (here,*here.parents) if (p/'.git').exists()),None)\n name=sys.argv[1] if len(sys.argv)>1 else ''\n if root is None or not name or pathlib.Path(name).name!=name: raise LookupError(name)\n target=root/'hooks'/name\n if not target.is_file(): raise LookupError(name)\n sys.path.insert(0,str(target.parent))\n sys.argv=[str(target),*sys.argv[2:]]\n runpy.run_path(str(target),run_name='__main__')\nexcept SystemExit:\n raise\nexcept BaseException:\n print('Hook launch failed. Restore the complete verified gate set.',file=sys.stderr)\n sys.exit(2)\" reinject_agents_policy.py --client gemini",
             "timeout": 30000
           },
           {
             "name": "anti-delegation-session",
             "type": "command",
-            "command": "python \"$GEMINI_PROJECT_DIR\"/hooks/enforce_anti_delegation.py --client gemini",
+            "command": "python -I -c \"import pathlib,runpy,sys\ntry:\n here=pathlib.Path.cwd()\n root=next((p for p in (here,*here.parents) if (p/'.git').exists()),None)\n name=sys.argv[1] if len(sys.argv)>1 else ''\n if root is None or not name or pathlib.Path(name).name!=name: raise LookupError(name)\n target=root/'hooks'/name\n if not target.is_file(): raise LookupError(name)\n sys.path.insert(0,str(target.parent))\n sys.argv=[str(target),*sys.argv[2:]]\n runpy.run_path(str(target),run_name='__main__')\nexcept SystemExit:\n raise\nexcept BaseException:\n print('Hook launch failed. Restore the complete verified gate set.',file=sys.stderr)\n sys.exit(2)\" enforce_anti_delegation.py --client gemini",
             "timeout": 30000
           },
           {
             "name": "session-workspace",
             "type": "command",
-            "command": "python \"$GEMINI_PROJECT_DIR\"/hooks/prepare_session_workspace.py",
+            "command": "python -I -c \"import pathlib,runpy,sys\ntry:\n here=pathlib.Path.cwd()\n root=next((p for p in (here,*here.parents) if (p/'.git').exists()),None)\n name=sys.argv[1] if len(sys.argv)>1 else ''\n if root is None or not name or pathlib.Path(name).name!=name: raise LookupError(name)\n target=root/'hooks'/name\n if not target.is_file(): raise LookupError(name)\n sys.path.insert(0,str(target.parent))\n sys.argv=[str(target),*sys.argv[2:]]\n runpy.run_path(str(target),run_name='__main__')\nexcept SystemExit:\n raise\nexcept BaseException:\n print('Hook launch failed. Restore the complete verified gate set.',file=sys.stderr)\n sys.exit(2)\" prepare_session_workspace.py",
             "timeout": 30000
           }
         ]
@@ -31,7 +31,7 @@
           {
             "name": "agents-policy-model",
             "type": "command",
-            "command": "python \"$GEMINI_PROJECT_DIR\"/hooks/reinject_agents_policy.py --client gemini",
+            "command": "python -I -c \"import pathlib,runpy,sys\ntry:\n here=pathlib.Path.cwd()\n root=next((p for p in (here,*here.parents) if (p/'.git').exists()),None)\n name=sys.argv[1] if len(sys.argv)>1 else ''\n if root is None or not name or pathlib.Path(name).name!=name: raise LookupError(name)\n target=root/'hooks'/name\n if not target.is_file(): raise LookupError(name)\n sys.path.insert(0,str(target.parent))\n sys.argv=[str(target),*sys.argv[2:]]\n runpy.run_path(str(target),run_name='__main__')\nexcept SystemExit:\n raise\nexcept BaseException:\n print('Hook launch failed. Restore the complete verified gate set.',file=sys.stderr)\n sys.exit(2)\" reinject_agents_policy.py --client gemini",
             "timeout": 30000
           }
         ]
@@ -44,25 +44,25 @@
           {
             "name": "complete-gate-adoption",
             "type": "command",
-            "command": "python \"$GEMINI_PROJECT_DIR\"/hooks/enforce_gate_adoption.py --client gemini",
+            "command": "python -I -c \"import pathlib,runpy,sys\ntry:\n here=pathlib.Path.cwd()\n root=next((p for p in (here,*here.parents) if (p/'.git').exists()),None)\n name=sys.argv[1] if len(sys.argv)>1 else ''\n if root is None or not name or pathlib.Path(name).name!=name: raise LookupError(name)\n target=root/'hooks'/name\n if not target.is_file(): raise LookupError(name)\n sys.path.insert(0,str(target.parent))\n sys.argv=[str(target),*sys.argv[2:]]\n runpy.run_path(str(target),run_name='__main__')\nexcept SystemExit:\n raise\nexcept BaseException:\n print('Hook launch failed. Restore the complete verified gate set.',file=sys.stderr)\n sys.exit(2)\" enforce_gate_adoption.py --client gemini",
             "timeout": 30000
           },
           {
             "name": "strict-branch-preflight",
             "type": "command",
-            "command": "python \"$GEMINI_PROJECT_DIR\"/hooks/enforce_branch_name.py --client gemini",
+            "command": "python -I -c \"import pathlib,runpy,sys\ntry:\n here=pathlib.Path.cwd()\n root=next((p for p in (here,*here.parents) if (p/'.git').exists()),None)\n name=sys.argv[1] if len(sys.argv)>1 else ''\n if root is None or not name or pathlib.Path(name).name!=name: raise LookupError(name)\n target=root/'hooks'/name\n if not target.is_file(): raise LookupError(name)\n sys.path.insert(0,str(target.parent))\n sys.argv=[str(target),*sys.argv[2:]]\n runpy.run_path(str(target),run_name='__main__')\nexcept SystemExit:\n raise\nexcept BaseException:\n print('Hook launch failed. Restore the complete verified gate set.',file=sys.stderr)\n sys.exit(2)\" enforce_branch_name.py --client gemini",
             "timeout": 30000
           },
           {
             "name": "anti-delegation-tool",
             "type": "command",
-            "command": "python \"$GEMINI_PROJECT_DIR\"/hooks/enforce_anti_delegation.py --client gemini",
+            "command": "python -I -c \"import pathlib,runpy,sys\ntry:\n here=pathlib.Path.cwd()\n root=next((p for p in (here,*here.parents) if (p/'.git').exists()),None)\n name=sys.argv[1] if len(sys.argv)>1 else ''\n if root is None or not name or pathlib.Path(name).name!=name: raise LookupError(name)\n target=root/'hooks'/name\n if not target.is_file(): raise LookupError(name)\n sys.path.insert(0,str(target.parent))\n sys.argv=[str(target),*sys.argv[2:]]\n runpy.run_path(str(target),run_name='__main__')\nexcept SystemExit:\n raise\nexcept BaseException:\n print('Hook launch failed. Restore the complete verified gate set.',file=sys.stderr)\n sys.exit(2)\" enforce_anti_delegation.py --client gemini",
             "timeout": 30000
           },
           {
             "name": "native-client-enforcement",
             "type": "command",
-            "command": "python \"$GEMINI_PROJECT_DIR\"/hooks/native_client_gate.py --client gemini",
+            "command": "python -I -c \"import pathlib,runpy,sys\ntry:\n here=pathlib.Path.cwd()\n root=next((p for p in (here,*here.parents) if (p/'.git').exists()),None)\n name=sys.argv[1] if len(sys.argv)>1 else ''\n if root is None or not name or pathlib.Path(name).name!=name: raise LookupError(name)\n target=root/'hooks'/name\n if not target.is_file(): raise LookupError(name)\n sys.path.insert(0,str(target.parent))\n sys.argv=[str(target),*sys.argv[2:]]\n runpy.run_path(str(target),run_name='__main__')\nexcept SystemExit:\n raise\nexcept BaseException:\n print('Hook launch failed. Restore the complete verified gate set.',file=sys.stderr)\n sys.exit(2)\" native_client_gate.py --client gemini",
             "timeout": 30000
           }
         ]
@@ -73,7 +73,7 @@
           {
             "name": "mcp-write-gate",
             "type": "command",
-            "command": "python \"$GEMINI_PROJECT_DIR\"/hooks/deny_mcp_github_writes.py --client gemini",
+            "command": "python -I -c \"import pathlib,runpy,sys\ntry:\n here=pathlib.Path.cwd()\n root=next((p for p in (here,*here.parents) if (p/'.git').exists()),None)\n name=sys.argv[1] if len(sys.argv)>1 else ''\n if root is None or not name or pathlib.Path(name).name!=name: raise LookupError(name)\n target=root/'hooks'/name\n if not target.is_file(): raise LookupError(name)\n sys.path.insert(0,str(target.parent))\n sys.argv=[str(target),*sys.argv[2:]]\n runpy.run_path(str(target),run_name='__main__')\nexcept SystemExit:\n raise\nexcept BaseException:\n print('Hook launch failed. Restore the complete verified gate set.',file=sys.stderr)\n sys.exit(2)\" deny_mcp_github_writes.py --client gemini",
             "timeout": 30000
           }
         ]
