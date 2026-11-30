@@ -41,6 +41,15 @@ from `PreToolUse`.
 The reinjection hook states external hook precedence on every lifecycle
 event.
 
+Codex, Gemini, and Antigravity register `hooks/native_client_gate.py` on
+every tool call. It maps native shell, file, patch, and multi-file read
+tools onto the canonical shell, identity, infrastructure, and consent gates.
+MCP names pass to `deny_mcp_github_writes.py`. Other unmapped tools deny. A
+canonical ask denies on Codex and Gemini and becomes `force_ask` on
+Antigravity. `scripts/check_native_hook_launchers.py` launches each
+registered command and requires a destructive denial. Relative launchers
+still fail from a Codex subdirectory.
+
 Claude Code, Codex, and Gemini pass `session_id` to hooks. Their
 `SessionStart` creates `.scratch/<id>/` and `.worktrees/<id>/`. Codex has
 no native consent prompt. Its zone deletes still deny. Antigravity

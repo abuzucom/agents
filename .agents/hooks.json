@@ -30,6 +30,11 @@
             "type": "command",
             "command": "python ../hooks/enforce_anti_delegation.py --client antigravity",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "python ../hooks/native_client_gate.py --client antigravity",
+            "timeout": 30
           }
         ]
       },
