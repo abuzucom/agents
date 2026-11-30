@@ -82,6 +82,10 @@ MAX_MULTI_READ_ENTRIES = 64
 NON_FILE_TOOLS = frozenset({"update_plan", "spawn_agent", "write_todos", "TodoWrite", "WebFetch",
                             "WebSearch", "web_fetch", "web_search", "google_web_search",
                             "search_web", "read_url_content"})
+# Codex renders option buttons only for this tool. The Claude question gate
+# checks the same one-question, one-recommendation shape.
+QUESTION_TOOLS = {"request_user_input": "AskUserQuestion"}
+QUESTION_GATE = "enforce_single_question.py"
 SHELL_GATES = (("block_destructive_bash.py", "Bash"),
                ("block_destructive_powershell.py", "PowerShell"),
                ("block_destructive_cmd.py", "Cmd"))
@@ -342,6 +346,8 @@ def inspect_call(name: str, arguments: dict, cwd: str, deadline: float = None) -
         inspect_file(FILE_TOOLS[name], arguments, cwd, asks, deadline)
     elif name in MULTI_READ_TOOLS:
         inspect_many(arguments, cwd, asks, deadline)
+    elif name in QUESTION_TOOLS:
+        require_gate(QUESTION_GATE, QUESTION_TOOLS[name], arguments, cwd, asks, deadline)
     elif name not in NON_FILE_TOOLS:
         raise ValueError("the native policy gate has no inspection path for the tool")
     return asks

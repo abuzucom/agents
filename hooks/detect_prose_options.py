@@ -24,10 +24,15 @@ MAX_LINE_CHARACTERS = 2000
 QUESTION_TOOLS = frozenset({"AskUserQuestion", "ask_question"})
 CHOICE_PHRASES = frozenset({"would you like me to", "do you want me to", "which option",
                             "which would you prefer", "let me know which", "option a",
-                            "option 1", "or would you rather", "which approach"})
-BLOCK_REASON = ("The final message asks the active human to choose in prose. Ask through "
-                "AskUserQuestion instead. Use one question with two to four options and "
-                "mark the recommended option with (Recommended).")
+                            "option 1", "or would you rather", "which approach",
+                            "approve", "shall i", "should i proceed", "ok to proceed"})
+CLAUDE = "claude"
+CODEX = "codex"
+QUESTION_TOOL_NAMES = {CLAUDE: "AskUserQuestion", CODEX: "request_user_input"}
+BLOCK_TEMPLATE = ("The final message asks the active human to choose in prose. Ask through "
+                  "{tool} instead. Use one question with two to four options and "
+                  "mark the recommended option with (Recommended).")
+BLOCK_REASON = BLOCK_TEMPLATE.format(tool=QUESTION_TOOL_NAMES[CLAUDE])
 
 
 def _read_tail(path: str) -> str:
@@ -119,11 +124,36 @@ def needs_question_tool(records: list) -> bool:
     return bool(texts) and _offers_prose_choice(texts[-1])
 
 
+def _read_client() -> str:
+    """Return the client named by `--client`, or Claude when the flag is absent."""
+    arguments = sys.argv[1:]
+    if len(arguments) == 2 and arguments[0] == "--client" and arguments[1] in QUESTION_TOOL_NAMES:
+        return arguments[1]
+    return CLAUDE
+
+
+def check_codex(payload: dict) -> int:
+    """Block one Codex stop when the final message offers choices in prose.
+
+    Codex passes the final text in `last_assistant_message`. A turn that
+    reaches Stop has already resolved any question call, so a final prose
+    question never showed the user option buttons.
+    """
+    message = payload.get("last_assistant_message")
+    if isinstance(message, str) and _offers_prose_choice(message):
+        reason = BLOCK_TEMPLATE.format(tool=QUESTION_TOOL_NAMES[CODEX])
+        print(json.dumps({"decision": "block", "reason": reason}))
+    return 0
+
+
 def main() -> int:
     """Read one Stop payload and block the stop once when prose offers choices."""
+    client = _read_client()
     payload = core.read_payload()
     if not isinstance(payload, dict) or payload.get("stop_hook_active") is True:
         return 0
+    if client == CODEX:
+        return check_codex(payload)
     path = payload.get("transcript_path")
     if not isinstance(path, str) or not path:
         return 0

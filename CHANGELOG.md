@@ -14,9 +14,19 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.61.0] (2026-11-30)
+## [2.62.0] (2026-11-30)
 
 ### Added
+- Codex question buttons. `.codex/config.toml` enables
+  `default_mode_request_user_input`. `request_user_input` then works
+  outside Plan mode. `hooks/native_client_gate.py` routes that tool to the
+  `hooks/enforce_single_question.py` shape check. It no longer denies the
+  tool as unmapped.
+- `hooks/detect_prose_options.py --client codex` reads the Codex Stop
+  payload `last_assistant_message`. `.codex/hooks.json` registers it on
+  Stop. It blocks one stop when the final message offers choices in prose.
+- Approval phrases such as `approve` and `ok to proceed` count as prose
+  choices for every client.
 - A test discipline rule in the `AGENTS.md` Workflow section. Agents read CI
   logs before a local rerun and rerun only failing modules. The full suite
   runs at most once per push with the parallel runner. No mechanical check

@@ -27,6 +27,8 @@ calling a tier 1 checker.
 | One question with one recommendation per call | `hooks/enforce_single_question.py` |
 | GitHub MCP review comments, merges, labels, and non-draft PRs deny. Issue comments ask | `hooks/deny_mcp_github_writes.py` |
 | Prose choices without a question call block one stop (advisory) | `hooks/detect_prose_options.py` |
+| Codex `request_user_input` calls follow the same question shape | `hooks/native_client_gate.py`, `hooks/enforce_single_question.py` |
+| Codex prose choices block one stop (advisory) | `hooks/detect_prose_options.py --client codex` |
 
 Multi-repository cloud sessions load no repository hooks.
 
