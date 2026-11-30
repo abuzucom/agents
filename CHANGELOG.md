@@ -14,14 +14,52 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.57.1] (2026-11-30)
+## [2.58.1] (2026-11-30)
 
 ### Fixed
 - Require a host rerun before a sign-in request.
 
-## [2.57.0] (2026-11-29)
+## [2.58.0] (2026-11-29)
 
 ### Added
+- `hooks/native_client_gate.py` carries the shell, identity,
+  infrastructure, and consent gates to Codex, Gemini, and Antigravity.
+  The adapter comes from the pi harness at commit `65f441a`.
+  - Native shell, file, patch, and multi-file read tools map onto the
+    unchanged canonical gates. A multi-file read over 64 entries denies.
+  - Every path, command, and working directory alias a call carries
+    passes through the gates. A non-string alias denies.
+  - A payload nested too deep to parse denies. The launcher check walks
+    each configuration with an explicit stack.
+  - An MCP name passes untouched to `deny_mcp_github_writes.py` only when
+    the client's own MCP matcher catches it.
+  - Other unmapped tools deny. A fixed list of plan, todo, web, and Codex
+    `spawn_agent` tools passes.
+  - A canonical ask denies on Codex and Gemini and becomes `force_ask` on
+    Antigravity.
+  - Every call shares one 25 second deadline inside the 30 second hook
+    limit. Each gate gets the smaller of 20 seconds and the time left. A
+    spent deadline denies.
+  - `.codex/hooks.json`, `.gemini/settings.json`, and `.agents/hooks.json`
+    register it on every tool call.
+  - `scripts/check_gate_adoption.py` requires each registration.
+    `scripts/check_native_hook_launchers.py` launches each registered
+    command and requires a destructive denial.
+    `scripts/check_hook_launchers.py` runs that check.
+  - `tests/test_native_client_gate.py`,
+    `tests/test_native_gate_aliases.py`,
+    `tests/test_native_gate_boundaries.py`,
+    `tests/test_native_gate_deadline.py`,
+    `tests/test_native_gate_mcp_matchers.py`,
+    `tests/test_native_gate_nesting.py`,
+    `tests/test_native_gate_registration.py`,
+    `tests/test_native_launcher_check.py`,
+    `tests/test_native_launcher_quoting.py`, and
+    `tests/test_native_launcher_wiring.py` cover the adapter and wiring.
+    The launcher check splits every configured command with POSIX quoting
+    on every platform.
+- `AGENTS.md` Rules 15 and 16 name the native gate coverage. The protected
+  inventory lists the hook.
 - `hooks/pi_client_gate.py` and `broker/pi_broker.py` carry the pi gate
   chain from the pi harness into the canonical set. Nothing loads either
   file yet. No pi gate is active.

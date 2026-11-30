@@ -303,8 +303,10 @@ Cloudflare operations. Require a visible `build` or `dist` path inside the works
 `.env`, or
 credentials.
 
-Shell gates deny protected commands and shell paths. Some clients lack this
-coverage. The instruction remains binding without mechanical coverage.
+Shell gates deny protected commands and shell paths. Codex, Gemini, and
+Antigravity reach those gates through `hooks/native_client_gate.py`. Some clients
+lack this coverage. The instruction remains binding without mechanical
+coverage.
 
 ### 16. Route hosted GitHub operations through trusted authenticated gh
 
@@ -343,8 +345,9 @@ authentication failure proves nothing. Rerun the wrapper on the host first.
 Only a host authentication failure supports a sign-in request. Urgency never
 permits direct `gh`.
 
-The Claude shell gates enforce direct routing and mutation decisions. Other
-client hook APIs lack equivalent shell coverage. The rule remains binding
+The Claude shell gates enforce direct routing and mutation decisions.
+`hooks/native_client_gate.py` carries those decisions to Codex, Gemini, and
+Antigravity shell calls. Hosted tools lack shell coverage. The rule remains binding
 without mechanical coverage.
 
 ### 17. Require consent before outbound acts on external repositories
