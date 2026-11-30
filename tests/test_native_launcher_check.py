@@ -2,6 +2,7 @@
 """The configured native gate commands launch and deny a destructive call."""
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import check_native_hook_launchers as launchers
 
 NATIVE_GATE = "native_client_gate.py"
+GIT_TIMEOUT_SECONDS = 30
 
 
 class NativeLauncherCheckTest(unittest.TestCase):
@@ -25,6 +27,9 @@ class NativeLauncherCheckTest(unittest.TestCase):
         root.mkdir()
         for relative in ("hooks", "scripts", ".codex", ".gemini", ".agents"):
             shutil.copytree(ROOT / relative, root / relative)
+        # The isolated launcher anchors at the nearest ancestor with `.git`.
+        subprocess.run(["git", "init", "--quiet", str(root)], check=True,
+                       capture_output=True, timeout=GIT_TIMEOUT_SECONDS)
         return root
 
     def test_repository_launchers_deny(self):

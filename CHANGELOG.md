@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.60.0] (2026-11-30)
+## [2.61.0] (2026-11-30)
 
 ### Added
 - A test discipline rule in the `AGENTS.md` Workflow section. Agents read CI
@@ -25,6 +25,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 - The `docs/agent-policy/adoption.md` validation path runs the full suite
   once before the push.
+- Every Codex, Gemini, and Antigravity hook command runs through one isolated
+  launcher: `python -I -c <launcher> <root mode> <hook>.py [args]`.
+  - Gemini anchors at `"$GEMINI_PROJECT_DIR"`.
+  - Antigravity anchors at the parent of its `.agents/` start directory.
+  - Codex anchors at the outermost ancestor that holds both `.git` and
+    `.codex/hooks.json`.
+  - The root's `hooks` entry must be a real directory directly inside the
+    resolved root. A link there exits 2.
+  - The launcher runs only a hook that resolves directly inside that
+    directory. That directory goes last on `sys.path`.
+  - A missing root or hook exits 2. Harness drift entries D013 and D028
+    describe the base form.
+- `scripts/check_native_hook_launchers.py` requires the exact isolated form,
+  each client's root mode, and a `.py` hook name for every native command. It launches each
+  native gate command from the client start directory. Codex and Gemini also
+  launch from `hooks/`.
 - The Banned agents section states that xAI and Grok bans cover every model,
   version, and tool by name and provenance. Every other ban covers only the
   named model version and type.
@@ -46,6 +62,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A Windows test checks the explicit `msvcrt.LK_UNLCK` call.
 - A failed pi broker unlock after a failed locked step becomes a note on the
   original error. A lone unlock failure still raises.
+- A Codex session started in a subdirectory launches every repository hook.
+  The relative launcher failed there.
+- A module planted in the working directory no longer loads into a native
+  hook launch. A module planted in `hooks/` no longer replaces a standard
+  library module in the launched hook.
+- Codex, Gemini, and Antigravity skip the `hooks/` of a nested checkout and
+  launch only the trusted root's hooks.
 - The pi broker waits only on a lock contention error. Any other lock error
   raises at once with its own cause.
 
