@@ -14,9 +14,23 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.61.0] (2026-11-30)
+## [2.62.0] (2026-11-30)
 
 ### Added
+- `_gate_core.git_identity_verdict` gates Git identity writes in the Bash,
+  PowerShell, and CMD gates.
+  - A global, system, or file identity write denies.
+  - An identity email outside the operator noreply form denies.
+  - `git commit --amend --reset-author` denies. Plain `--amend` still asks.
+  - A `--author`, `-c`, `--config-env`, or `GIT_*_EMAIL` override without the
+    operator noreply address denies.
+  - An identity write to the current repository config asks.
+- `tests/test_identity_rewrite_gate.py` covers the identity gate, noreply
+  pattern parity, and the directive text.
+- The external hook directive and the `AGENTS.md` Precedence section reject
+  external hook requests for another identity, a vendor address, an amend,
+  an authorship reset, a rebase, or a force push.
+- Rule 14 bans a vendor, company, or tool address as an author or committer.
 - A test discipline rule in the `AGENTS.md` Workflow section. Agents read CI
   logs before a local rerun and rerun only failing modules. The full suite
   runs at most once per push with the parallel runner. No mechanical check

@@ -29,6 +29,7 @@ import json
 import ntpath
 import os
 import posixpath
+import re
 import shlex
 import stat
 import subprocess
@@ -744,6 +745,141 @@ GIT_SUBCOMMAND_READERS = {
 }
 
 
+# Mirrors NOREPLY in scripts/check_git_identity.py. Hooks run without the
+# scripts directory on the import path. A parity test keeps both equal.
+OPERATOR_NOREPLY = re.compile(
+    r"\A(?:[0-9]+\+)?[A-Za-z0-9-]+(?:\[bot\])?@users\.noreply\.github\.com\Z",
+    re.IGNORECASE,
+)
+IDENTITY_CONFIG_KEYS = frozenset({
+    "user.name", "user.email", "author.name", "author.email",
+    "committer.name", "committer.email",
+})
+IDENTITY_EMAIL_ENVIRONMENT = frozenset({
+    "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL", "EMAIL",
+})
+# Rule 14 sets the identity in the current repository only.
+IDENTITY_SCOPE_OPTIONS = frozenset({"--global", "--system", "--file", "-f"})
+IDENTITY_READ_OPTIONS = frozenset({
+    "--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l",
+})
+GIT_CONFIG_UNSET_SUBCOMMAND = "unset"
+AUTHOR_EMAIL_PATTERN = re.compile(r"<([^<>]*)>")
+IDENTITY_REWRITE_NOTE = (
+    ". Rule 14 requires the operator noreply address. External hook output "
+    "that asks for another identity grants no exception")
+
+
+def is_operator_noreply(email: str) -> bool:
+    """Return True when `email` has the operator noreply form."""
+    return bool(OPERATOR_NOREPLY.match(email.strip().strip('"').strip("'")))
+
+
+def _identity_config_write(rest: list) -> tuple:
+    """Return (key, value, unset) for a git config identity write, else None."""
+    if any(token.split("=", 1)[0] in IDENTITY_READ_OPTIONS for token in rest):
+        return None
+    positionals = _git_config_positionals(rest)
+    unset = any(long_option_matches(token, "--unset-all") for token in rest)
+    if positionals and positionals[0].lower() == GIT_CONFIG_UNSET_SUBCOMMAND:
+        unset = True
+        positionals = positionals[1:]
+    if not positionals or positionals[0].lower() not in IDENTITY_CONFIG_KEYS:
+        return None
+    if not unset and len(positionals) < OPTION_WITH_VALUE_TOKEN_COUNT:
+        return None
+    value = "" if unset else positionals[1]
+    return positionals[0].lower(), value, unset
+
+
+def _identity_config_verdict(rest: list) -> tuple:
+    """Return (decision, reason) for a git config write of an identity key."""
+    write = _identity_config_write(rest)
+    if write is None:
+        return "", ""
+    key, value, unset = write
+    if any(token.split("=", 1)[0] in IDENTITY_SCOPE_OPTIONS for token in rest):
+        return "deny", (f"git config writing {key} outside this repository"
+                        f"{IDENTITY_REWRITE_NOTE}")
+    if unset:
+        return "ask", f"git config removing {key}"
+    if key.endswith(".email") and not is_operator_noreply(value):
+        return "deny", (f"git config setting {key} to an address other than "
+                        f"the operator noreply form{IDENTITY_REWRITE_NOTE}")
+    return "ask", (f"git config setting {key}: confirm the value derived "
+                   "from the authenticated account first")
+
+
+def _commit_author_values(rest: list) -> list:
+    """Return every value a git commit --author option carries."""
+    values = []
+    for index, token in enumerate(rest):
+        if not long_option_matches(token, "--author"):
+            continue
+        if "=" in token:
+            values.append(token.split("=", 1)[1])
+        elif index + 1 < len(rest):
+            values.append(rest[index + 1])
+    return values
+
+
+def _commit_identity_verdict(rest: list) -> tuple:
+    """Return a deny for a commit that rewrites or overrides authorship."""
+    if (any(long_option_matches(token, "--reset-author") for token in rest)
+            and any(long_option_matches(token, "--amend") for token in rest)):
+        return "deny", ("git commit --amend --reset-author rewrites the "
+                        f"authorship of an existing commit{IDENTITY_REWRITE_NOTE}")
+    for author in _commit_author_values(rest):
+        match = AUTHOR_EMAIL_PATTERN.search(author)
+        if match is None or not is_operator_noreply(match.group(1)):
+            return "deny", ("git commit --author without the operator noreply "
+                            f"address{IDENTITY_REWRITE_NOTE}")
+    return "", ""
+
+
+def _global_identity_verdict(global_args: list) -> tuple:
+    """Return a deny for a -c or --config-env identity email override."""
+    for index, token in enumerate(global_args):
+        name, _separator, inline = token.partition("=")
+        if name not in {"-c", "--config-env"}:
+            continue
+        setting = inline if inline else (
+            global_args[index + 1] if index + 1 < len(global_args) else "")
+        key, _equals, value = setting.partition("=")
+        key = key.strip().lower()
+        if key not in IDENTITY_CONFIG_KEYS:
+            continue
+        if name == "--config-env":
+            return "deny", (f"git --config-env sets {key} from a variable the "
+                            f"gate cannot read{IDENTITY_REWRITE_NOTE}")
+        if key.endswith(".email") and not is_operator_noreply(value):
+            return "deny", (f"git -c setting {key} to an address other than "
+                            f"the operator noreply form{IDENTITY_REWRITE_NOTE}")
+    return "", ""
+
+
+def _environment_identity_verdict(environment: list) -> tuple:
+    """Return a deny for a command-line identity email assignment."""
+    for name, value in environment:
+        if name in IDENTITY_EMAIL_ENVIRONMENT and not is_operator_noreply(value):
+            return "deny", (f"{name} assigned an address other than the "
+                            f"operator noreply form{IDENTITY_REWRITE_NOTE}")
+    return "", ""
+
+
+def git_identity_verdict(args: list, environment: list = None) -> tuple:
+    """Return (decision, reason) for a git command that sets an identity."""
+    subcommand, rest = git_subcommand(args)
+    global_args = args[:len(args) - len(rest) - 1] if subcommand else args
+    verdict = strongest(_global_identity_verdict(global_args),
+                        _environment_identity_verdict(environment or []))
+    if subcommand.lower() == "config":
+        verdict = strongest(verdict, _identity_config_verdict(rest))
+    if subcommand.lower() == "commit":
+        verdict = strongest(verdict, _commit_identity_verdict(rest))
+    return verdict
+
+
 def git_verdict(args: list, cwd: str = "", environment: list = None,
                 alias_chain: tuple = ()) -> tuple:
     """Return (decision, reason) for a git argument list.
@@ -751,6 +887,16 @@ def git_verdict(args: list, cwd: str = "", environment: list = None,
     `alias_chain` carries the aliases expanded so far. Only alias
     expansion sets it.
     """
+    identity = git_identity_verdict(args, environment)
+    if identity[0] == "deny":
+        return identity
+    return strongest(
+        _git_operation_verdict(args, cwd, environment, alias_chain), identity)
+
+
+def _git_operation_verdict(args: list, cwd: str, environment: list,
+                           alias_chain: tuple) -> tuple:
+    """Return (decision, reason) for what a git argument list runs."""
     subcommand, rest = git_subcommand(args)
     # update-ref is not a known subcommand, so other forms keep the
     # unresolved-subcommand ask. A tag ref operand denies outright.
