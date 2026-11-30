@@ -422,10 +422,12 @@ reason.
   representative fail-closed classes and executable settings. Equivalent arms
   remain outside coverage.
 - The commit and push context helpers, `git_checker_environment`,
-  `_alias_write_label`, `_shell_alias_write_label`, and both enforcement
-  handlers retain malformed global options. The same functions retain
-  alias-depth variants and shell-alias variants. Absent config sources and
-  error-reporting arms also remain.
+  `_alias_write_label`, and both enforcement handlers retain malformed global
+  options. The same functions retain alias-cycle and alias-depth variants.
+  Absent config sources and error-reporting arms also remain.
+  `tests/test_gate_core_unreached_branches.py` reaches every statement of
+  `_shell_alias_write_label`, `_account_delete_command`, and
+  `_github_command_args`.
 - `_is_system_root`, `_mentions_device`,
   `device_write_verdict`, `forge_verdict`,
   `logging_verdict`, `mass_operation_verdict`, `posix_delete_verdict`,
