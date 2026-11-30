@@ -358,7 +358,10 @@ def main() -> int:
         if owned_by_mcp_gate(options.client, name):
             return 0
         asks = inspect_call(name, arguments, cwd, deadline)
-    except (ValueError, OSError, subprocess.SubprocessError, UnicodeError) as error:
+    # A payload nested too deep to parse raises RecursionError. It denies
+    # like any other payload the gate cannot inspect.
+    except (ValueError, OSError, subprocess.SubprocessError, UnicodeError,
+            RecursionError) as error:
         return emit_decision(options.client, "deny", bounded_reason(str(error)))
     if asks:
         return emit_decision(options.client, "ask", bounded_reason(asks[0]))

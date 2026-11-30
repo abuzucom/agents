@@ -29,18 +29,32 @@ TIMEOUT_SECONDS = 60
 
 
 def collect_commands(value: object) -> list:
-    """Return every configured command string in one client document."""
-    if isinstance(value, dict):
-        found = []
-        for key, child in value.items():
-            if key == "command" and isinstance(child, str):
-                found.append(child)
+    """Return every configured command string in one client document.
+
+    An explicit stack keeps a deeply nested document from exhausting the
+    interpreter stack. Commands come back in order of appearance.
+    """
+    found = []
+    pending = [value]
+    while pending:
+        current = pending.pop()
+        if isinstance(current, dict):
+            children = []
+            for key, child in current.items():
+                if key == "command" and isinstance(child, str):
+                    children.append(("command", child))
+                else:
+                    children.append(("node", child))
+            pending.extend(reversed(children))
+        elif isinstance(current, list):
+            pending.extend(("node", child) for child in reversed(current))
+        elif isinstance(current, tuple):
+            kind, item = current
+            if kind == "command":
+                found.append(item)
             else:
-                found.extend(collect_commands(child))
-        return found
-    if isinstance(value, list):
-        return [command for child in value for command in collect_commands(child)]
-    return []
+                pending.append(item)
+    return found
 
 
 def destructive_payload(client: str, root: Path) -> str:

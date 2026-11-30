@@ -24,6 +24,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
     unchanged canonical gates. A multi-file read over 64 entries denies.
   - Every path, command, and working directory alias a call carries
     passes through the gates. A non-string alias denies.
+  - A payload nested too deep to parse denies. The launcher check walks
+    each configuration with an explicit stack.
   - An MCP name passes untouched to `deny_mcp_github_writes.py` only when
     the client's own MCP matcher catches it.
   - Other unmapped tools deny. A fixed list of plan, todo, web, and Codex
@@ -44,6 +46,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
     `tests/test_native_gate_boundaries.py`,
     `tests/test_native_gate_deadline.py`,
     `tests/test_native_gate_mcp_matchers.py`,
+    `tests/test_native_gate_nesting.py`,
     `tests/test_native_gate_registration.py`,
     `tests/test_native_launcher_check.py`,
     `tests/test_native_launcher_quoting.py`, and
