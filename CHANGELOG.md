@@ -14,9 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.60.0] (2026-11-30)
+## [2.61.0] (2026-11-30)
+
+### Added
+- A test discipline rule in the `AGENTS.md` Workflow section. Agents read CI
+  logs before a local rerun and rerun only failing modules. The full suite
+  runs at most once per push with the parallel runner. No mechanical check
+  enforces the rule.
 
 ### Changed
+- The `docs/agent-policy/adoption.md` validation path runs the full suite
+  once before the push.
 - Every Codex, Gemini, and Antigravity hook command runs through one isolated
   launcher: `python -I -c <launcher> <root mode> <hook>.py [args]`.
   - Gemini anchors at `"$GEMINI_PROJECT_DIR"`.

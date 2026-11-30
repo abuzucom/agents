@@ -486,6 +486,11 @@ after all applicable tests pass.
 
 **Lint clean.** Run the project lint command when defined. Fix every error.
 
+**Test discipline.** Read CI failure logs before rerunning tests locally.
+Rerun only failing modules and modules covering changed code. Run the full
+suite at most once per push with the parallel runner. Never run it serially or
+twice at once.
+
 **Merge gate.** Run `scripts/check_merge_safety.py`.
 
 **Keep checks active.** Never silence a linter, type checker, or CI check to

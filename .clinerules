@@ -486,6 +486,11 @@ after all applicable tests pass.
 
 **Lint clean.** Run the project lint command when defined. Fix every error.
 
+**Test discipline.** Read CI failure logs before rerunning tests locally.
+Rerun only failing modules and modules covering changed code. Run the full
+suite at most once per push with the parallel runner. Never run it serially or
+twice at once.
+
 **Merge gate.** Run `scripts/check_merge_safety.py`.
 
 **Keep checks active.** Never silence a linter, type checker, or CI check to
@@ -707,9 +712,10 @@ Match the validation path to the change:
 - Policy, documentation, or comments. Run static validation before and after
   editing. Do not create an artificial behavioral test.
 
-Run the focused test after implementation. Run related tests. Run the full
-suite. Run lint and static policy checks. Verify hook and CI wiring. Review the
-complete diff.
+Run the focused test and related modules after implementation. Run the full
+suite once before the push. After a CI failure, read the logs and rerun only
+failing modules. Run lint and static policy checks. Verify hook and CI wiring.
+Review the complete diff.
 
 Run:
 
