@@ -14,11 +14,11 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.64.0] (2026-12-01)
+## [2.64.1] (2026-12-01)
 
 ### Added
-- `.gitattributes` unsets the merge attribute for the protected gate
-  inventory. A conflicting merge keeps the current version in the working
+- `.gitattributes` sets the built-in `merge=binary` driver for the protected
+  gate inventory. A conflicting merge keeps the current version in the working
   tree and records the path as unmerged. Git writes no conflict markers
   into a hook, a hook registration, or `scripts/banned_models.txt`.
   `tests/test_protected_merge_attributes.py` covers the rule.

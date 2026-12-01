@@ -15,15 +15,16 @@ docs/agent-policy/*.md text eol=lf
 
 # Protected gate files never receive conflict markers. A marker makes a hook
 # fail to parse. The client then locks every tool or runs without the gate.
-# An unset merge attribute keeps the current version in the working tree and
-# records the path as unmerged. A human resolves each such conflict.
+# The built-in binary merge driver keeps the current version in the working
+# tree and records the path as unmerged. A human resolves each such conflict.
+# The driver needs no merge configuration.
 # The list mirrors the protected inventory in docs/agent-policy/enforcement.md.
-hooks/** -merge
-.claude/settings.json -merge
-.agents/** -merge
-.codex/hooks.json -merge
-.gemini/settings.json -merge
-scripts/banned_models.txt -merge
-integrations/pi/** -merge
-integrations/broker/** -merge
-.gitattributes -merge
+hooks/** merge=binary
+.claude/settings.json merge=binary
+.agents/** merge=binary
+.codex/hooks.json merge=binary
+.gemini/settings.json merge=binary
+scripts/banned_models.txt merge=binary
+integrations/pi/** merge=binary
+integrations/broker/** merge=binary
+.gitattributes merge=binary
