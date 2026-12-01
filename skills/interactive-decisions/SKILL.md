@@ -27,12 +27,17 @@ asked once. The agent makes no independent decision on an open choice.
   one question, fewer than two or more than four options, or no option
   marked `(Recommended)`. An advisory Stop hook blocks one stop when the
   final message offers choices in prose without a question call.
-- Codex, Gemini, and Antigravity expose no question tool to hooks. Ask in
-  chat with the same shape. Number the options and mark the recommended one.
+- Codex asks through `request_user_input`. `.codex/config.toml` enables
+  `default_mode_request_user_input` so the tool works outside Plan mode.
+  The native gate denies a call that breaks the Claude Code shape rules.
+  An advisory Stop hook blocks one stop when the final message offers
+  choices in prose.
+- Gemini and Antigravity expose no question tool to hooks. Ask in chat with
+  the same shape. Number the options and mark the recommended one.
 
 ## Enforcement
 
-Tier 2 for the Claude Code question shape. The prose Stop hook is advisory.
-Tier 3 guidance for every other client.
+Tier 2 for the Claude Code and Codex question shape. The prose Stop hooks
+are advisory. Tier 3 guidance for Gemini and Antigravity.
 
 Tiers: `docs/enforcement-matrix.md`.

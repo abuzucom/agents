@@ -36,6 +36,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   more statements there.
 - `shared-files.json` records the new digests of `hooks/_gate_core.py` and
   `hooks/reinject_agents_policy.py`.
+- Codex question buttons. `.codex/config.toml` enables
+  `default_mode_request_user_input`. `request_user_input` then works
+  outside Plan mode. `hooks/native_client_gate.py` routes that tool to the
+  `hooks/enforce_single_question.py` shape check. It no longer denies the
+  tool as unmapped.
+- `hooks/detect_prose_options.py --client codex` reads the Codex Stop
+  payload `last_assistant_message`. `.codex/hooks.json` registers it on
+  Stop. It blocks one stop when the final message offers choices in prose.
+- Approval questions count as prose choices for every client. A question
+  sentence must hold the whole word `approve` or a phrase such as
+  `ok to proceed`. "Approve?" and "Please approve the push?" count. Status
+  text such as "Approved by CI" passes.
+- `hooks/detect_prose_options.py` prints a note and passes when its
+  arguments name no known `--client` value. It also prints a note and
+  passes when a Codex Stop payload lacks `last_assistant_message`. A null
+  value passes without a note.
 - A rule in the `AGENTS.md` Authorization section. Agents never offer an
   option that weakens a security control. A stated risk or a consent
   requirement does not permit the option. No mechanical check enforces the

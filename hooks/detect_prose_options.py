@@ -13,6 +13,7 @@ false block on every stop would trap the session.
 """
 import json
 import os
+import re
 import stat
 import sys
 
@@ -25,9 +26,21 @@ QUESTION_TOOLS = frozenset({"AskUserQuestion", "ask_question"})
 CHOICE_PHRASES = frozenset({"would you like me to", "do you want me to", "which option",
                             "which would you prefer", "let me know which", "option a",
                             "option 1", "or would you rather", "which approach"})
-BLOCK_REASON = ("The final message asks the active human to choose in prose. Ask through "
-                "AskUserQuestion instead. Use one question with two to four options and "
-                "mark the recommended option with (Recommended).")
+# Approval wording also appears in status text such as "Approved by CI". It
+# counts only inside a question sentence and only as whole words.
+APPROVAL_WORD = "approve"
+APPROVAL_PHRASES = ("shall i", "should i proceed", "ok to proceed")
+WORD_PATTERN = re.compile(r"[a-z]+")
+# A period inside a version such as 0.99.3 is not a sentence end.
+SENTENCE_ENDS = (". ", "! ")
+CLAUDE = "claude"
+CODEX = "codex"
+CODEX_MESSAGE_FIELD = "last_assistant_message"
+QUESTION_TOOL_NAMES = {CLAUDE: "AskUserQuestion", CODEX: "request_user_input"}
+BLOCK_TEMPLATE = ("The final message asks the active human to choose in prose. Ask through "
+                  "{tool} instead. Use one question with two to four options and "
+                  "mark the recommended option with (Recommended).")
+BLOCK_REASON = BLOCK_TEMPLATE.format(tool=QUESTION_TOOL_NAMES[CLAUDE])
 
 
 def _read_tail(path: str) -> str:
@@ -98,13 +111,34 @@ def _current_turn(records: list) -> list:
     return turn
 
 
+def _question_sentences(line: str) -> list:
+    """Return the text of each sentence in one line that ends with a question mark."""
+    sentences = []
+    for part in line.split("?")[:-1]:
+        start = max(part.rfind(end) for end in SENTENCE_ENDS)
+        sentences.append(part[start + 1:].strip() if start >= 0 else part.strip())
+    return sentences
+
+
+def _asks_approval(sentence: str) -> bool:
+    """Return whether one question sentence asks the human to approve an act."""
+    if APPROVAL_WORD in WORD_PATTERN.findall(sentence):
+        return True
+    padded = f" {sentence} "
+    return any(
+        f" {phrase} " in padded for phrase in APPROVAL_PHRASES)
+
+
 def _offers_prose_choice(text: str) -> bool:
     """Return whether one message asks a question and names a choice phrase."""
     lowered = text.lower()
     if "?" not in lowered:
         return False
-    lines = (line[:MAX_LINE_CHARACTERS] for line in lowered.splitlines())
-    return any(phrase in line for line in lines for phrase in CHOICE_PHRASES)
+    lines = [line[:MAX_LINE_CHARACTERS] for line in lowered.splitlines()]
+    if any(phrase in line for line in lines for phrase in CHOICE_PHRASES):
+        return True
+    return any(_asks_approval(sentence) for line in lines
+               for sentence in _question_sentences(line))
 
 
 def needs_question_tool(records: list) -> bool:
@@ -119,11 +153,57 @@ def needs_question_tool(records: list) -> bool:
     return bool(texts) and _offers_prose_choice(texts[-1])
 
 
+def _read_client() -> str:
+    """Return the client named by `--client`, Claude without arguments, or an empty string.
+
+    An empty string marks arguments the hook cannot read. Running the Claude
+    transcript path on another client's payload would pass every stop
+    without a scan, so the caller reports the fault.
+    """
+    arguments = sys.argv[1:]
+    if not arguments:
+        return CLAUDE
+    if len(arguments) == 2 and arguments[0] == "--client" and arguments[1] in QUESTION_TOOL_NAMES:
+        return arguments[1]
+    return ""
+
+
+def check_codex(payload: dict) -> int:
+    """Block one Codex stop when the final message offers choices in prose.
+
+    Codex passes the final text in `last_assistant_message`. A turn that
+    reaches Stop has already resolved any question call, so a final prose
+    question never showed the user option buttons.
+    """
+    if CODEX_MESSAGE_FIELD not in payload:
+        # Codex declares the field required and nullable. An absent field
+        # marks a changed payload contract, which would pass every stop.
+        print(f"{GATE}: the Codex Stop payload has no {CODEX_MESSAGE_FIELD} "
+              "field. Check the Codex hook schema. The check passed without a "
+              "scan.", file=sys.stderr)
+        return 0
+    message = payload.get(CODEX_MESSAGE_FIELD)
+    if isinstance(message, str) and _offers_prose_choice(message):
+        reason = BLOCK_TEMPLATE.format(tool=QUESTION_TOOL_NAMES[CODEX])
+        print(json.dumps({"decision": "block", "reason": reason}))
+    return 0
+
+
 def main() -> int:
     """Read one Stop payload and block the stop once when prose offers choices."""
+    client = _read_client()
+    if not client:
+        # A Stop hook that exits 2 blocks every stop on Codex. The advisory
+        # check passes with a note so a registration fault stays visible.
+        print(f"{GATE}: the hook arguments name no known --client value. Use "
+              f"--client {CLAUDE} or --client {CODEX}. The check passed without a "
+              "scan.", file=sys.stderr)
+        return 0
     payload = core.read_payload()
     if not isinstance(payload, dict) or payload.get("stop_hook_active") is True:
         return 0
+    if client == CODEX:
+        return check_codex(payload)
     path = payload.get("transcript_path")
     if not isinstance(path, str) or not path:
         return 0
