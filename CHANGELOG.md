@@ -34,6 +34,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Nine hook entry points treated a `SyntaxError` in a shared module as an
   unhandled error. Exit code 1 let the tool call through in Claude Code.
   The import guards now deny with exit code 2 for `SyntaxError` too.
+- `hooks/detect_prose_options.py` skips closed fenced code blocks,
+  blockquote lines, inline code spans, and double-quoted text before the
+  prose scan. A final message that quotes a reviewer finding or an example
+  question no longer blocks the stop. A question outside those regions still
+  blocks. A fence without a closing marker hides nothing. The scan keeps the
+  lines after the unmatched opening marker.
+- A fence closes only on the opening character at the opening length or
+  longer, followed by whitespace alone. A shorter or different marker stays
+  fence content. The scan skips inline code spans of any backtick width.
 
 ## [2.62.4] (2026-11-30)
 
