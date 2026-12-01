@@ -140,6 +140,19 @@ UNITTEST_VERBOSITY_OPTIONS = ("-v", "-q")
 UNITTEST_DIRECTORY_OPTIONS = frozenset({"-s", "--start-directory", "-t", "--top-level-directory"})
 UNITTEST_PATTERN_OPTIONS = frozenset({"-p", "--pattern"})
 UNITTEST_PATTERN = re.compile(r"[A-Za-z0-9._*][A-Za-z0-9._*-]{0,127}")
+# Discovery from the project root or this directory loads every test module unless the pattern
+# narrows it. The gate compares file identity. Case variants and links to the same directory count.
+TEST_DIRECTORY_NAME = "tests"
+# A list of broad globs always misses one, so only a literal after this prefix counts as narrowing.
+NARROWING_PATTERN_PREFIX = "test_"
+GLOB_WILDCARD = "*"
+# unittest's argparse gives each long and short spelling one destination and keeps the last value.
+DISCOVERY_OPTION_ALIASES = {"--start-directory": "-s", "--pattern": "-p", "--top-level-directory": "-t"}
+# The parallel runner shards the same discovery. Its presence marks a serial run as redundant.
+PARALLEL_RUNNER_SCRIPT = os.path.join("scripts", "run_tests.py")
+SERIAL_SUITE_REASON = ("Serial full-suite run. Run python scripts/run_tests.py once before the push, "
+                       "or python -m unittest tests.<module> for focused runs. Narrow discovery "
+                       "with -p test_<name>*.py.")
 OPAQUE_REASON = "Opaque command execution requires an inspectable operation"
 CHAIN_HINT = "Run one accepted form per command, or join accepted forms with &&."
 RUFF_HINT = ("Accepted Ruff forms: ruff check [--fix|--no-fix|--diff|--statistics|--show-fixes|--no-cache|-q] "
@@ -444,6 +457,65 @@ def _unittest_accepted(arguments: list, project_dir: str) -> bool:
     return _unittest_modules_accepted(arguments)
 
 
+def _parallel_runner_present(project_dir: str) -> bool:
+    """Return whether the parallel runner is a regular file, not a link, in the project."""
+    try:
+        details = os.lstat(os.path.join(project_dir, PARALLEL_RUNNER_SCRIPT))
+    except OSError:
+        return False
+    return stat.S_ISREG(details.st_mode)
+
+
+def _discovery_options(arguments: list) -> dict:
+    """Return the effective value of each accepted discovery option under its short spelling."""
+    options = {}
+    index = 0
+    while index < len(arguments):
+        option = arguments[index]
+        index += 1
+        if option in UNITTEST_VERBOSITY_OPTIONS or index >= len(arguments):
+            continue
+        options[DISCOVERY_OPTION_ALIASES.get(option, option)] = arguments[index]
+        index += 1
+    return options
+
+
+def _pattern_narrows(pattern: str) -> bool:
+    """Return whether a discovery pattern holds a literal after the test_ prefix."""
+    remainder = pattern.removeprefix(NARROWING_PATTERN_PREFIX)
+    if remainder == pattern or not remainder:
+        return False
+    return not remainder.startswith(GLOB_WILDCARD)
+
+
+def _same_directory(candidate: str, reference: str) -> bool:
+    """Return whether two paths name one existing directory entry."""
+    try:
+        return os.path.samefile(candidate, reference)
+    except OSError:
+        # A missing path matches nothing. unittest fails on a missing start directory.
+        return False
+
+
+def _full_suite_directory(start: str, project_dir: str) -> bool:
+    """Return whether a start directory is the project root or its tests directory."""
+    resolved = core.resolved_under(project_dir, start)
+    if resolved is None:
+        return False
+    roots = (project_dir, os.path.join(project_dir, TEST_DIRECTORY_NAME))
+    return any(_same_directory(resolved, root) for root in roots)
+
+
+def _serial_full_suite(arguments: list, project_dir: str) -> bool:
+    """Return whether accepted unittest arguments discover the whole suite serially."""
+    if arguments[:1] != ["discover"] or not _parallel_runner_present(project_dir):
+        return False
+    options = _discovery_options(arguments[1:])
+    start = options.get("-s", ".")
+    pattern = options.get("-p", "test*.py")
+    return _full_suite_directory(start, project_dir) and not _pattern_narrows(pattern)
+
+
 def _program_lookup_error(program: str, shadow_names: tuple, launcher: str,
                           project_dir: str) -> str:
     """Deny a tool launch that repository content can replace."""
@@ -621,7 +693,10 @@ def _trusted_api_read_accepted(arguments: tuple, project_dir: str) -> bool:
 def _python_verdict(tokens: list, project_dir: str, session_id: str = "") -> tuple:
     """Return (decision, reason, read-only) for one Python interpreter command."""
     if tokens[1:MODULE_LAUNCH_END] == ["-m", "unittest"]:
-        accepted = _unittest_accepted(tokens[MODULE_LAUNCH_END:], project_dir)
+        arguments = tokens[MODULE_LAUNCH_END:]
+        accepted = _unittest_accepted(arguments, project_dir)
+        if accepted and _serial_full_suite(arguments, project_dir):
+            return DENY, SERIAL_SUITE_REASON, False
         return (ALLOW if accepted else ""), "", accepted
     if tokens[1:MODULE_LAUNCH_END] == ["-m", RUFF_PROGRAM]:
         return _ruff_verdict(tokens[MODULE_LAUNCH_END:], project_dir, RUFF_MODULE_LAUNCHER)

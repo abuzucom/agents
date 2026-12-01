@@ -53,6 +53,12 @@ The gates refuse destructive commands, unsafe infrastructure access, direct
 GitHub CLI lookup, unsafe GitHub HTTP substitutes, credential manager access,
 browser token recovery, and incomplete policy loading.
 
+The command gate denies serial full-suite unittest discovery when
+`scripts/run_tests.py` exists. A start directory that is the project root or
+its `tests` directory, under any spelling or link, counts as the full suite
+unless its `-p` pattern holds a literal character after a `test_` prefix. No
+check covers the rest of the `AGENTS.md` test discipline rule.
+
 The gates route acts that need consent to the active human. Unattended sessions
 refuse those acts.
 Delete inside the session's own `.scratch/<id>/` or `.worktrees/<id>/` only
