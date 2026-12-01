@@ -140,8 +140,9 @@ UNITTEST_VERBOSITY_OPTIONS = ("-v", "-q")
 UNITTEST_DIRECTORY_OPTIONS = frozenset({"-s", "--start-directory", "-t", "--top-level-directory"})
 UNITTEST_PATTERN_OPTIONS = frozenset({"-p", "--pattern"})
 UNITTEST_PATTERN = re.compile(r"[A-Za-z0-9._*][A-Za-z0-9._*-]{0,127}")
-# Discovery from these start directories loads every test module unless the pattern narrows it.
-FULL_SUITE_START_DIRECTORIES = frozenset({".", "tests"})
+# Discovery from the project root or this directory loads every test module unless the pattern
+# narrows it. The gate compares file identity. Case variants and links to the same directory count.
+TEST_DIRECTORY_NAME = "tests"
 # A list of broad globs always misses one, so only a literal after this prefix counts as narrowing.
 NARROWING_PATTERN_PREFIX = "test_"
 GLOB_WILDCARD = "*"
@@ -487,6 +488,24 @@ def _pattern_narrows(pattern: str) -> bool:
     return not remainder.startswith(GLOB_WILDCARD)
 
 
+def _same_directory(candidate: str, reference: str) -> bool:
+    """Return whether two paths name one existing directory entry."""
+    try:
+        return os.path.samefile(candidate, reference)
+    except OSError:
+        # A missing path matches nothing. unittest fails on a missing start directory.
+        return False
+
+
+def _full_suite_directory(start: str, project_dir: str) -> bool:
+    """Return whether a start directory is the project root or its tests directory."""
+    resolved = core.resolved_under(project_dir, start)
+    if resolved is None:
+        return False
+    roots = (project_dir, os.path.join(project_dir, TEST_DIRECTORY_NAME))
+    return any(_same_directory(resolved, root) for root in roots)
+
+
 def _serial_full_suite(arguments: list, project_dir: str) -> bool:
     """Return whether accepted unittest arguments discover the whole suite serially."""
     if arguments[:1] != ["discover"] or not _parallel_runner_present(project_dir):
@@ -494,7 +513,7 @@ def _serial_full_suite(arguments: list, project_dir: str) -> bool:
     options = _discovery_options(arguments[1:])
     start = options.get("-s", ".")
     pattern = options.get("-p", "test*.py")
-    return os.path.normpath(start) in FULL_SUITE_START_DIRECTORIES and not _pattern_narrows(pattern)
+    return _full_suite_directory(start, project_dir) and not _pattern_narrows(pattern)
 
 
 def _program_lookup_error(program: str, shadow_names: tuple, launcher: str,
