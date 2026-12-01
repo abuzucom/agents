@@ -14,6 +14,14 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.62.5] (2026-12-01)
+
+### Fixed
+- `hooks/detect_prose_options.py` skips fenced code blocks, blockquote
+  lines, inline code spans, and double-quoted text before the prose scan. A
+  final message that quotes a reviewer finding or an example question no
+  longer blocks the stop. A question outside those regions still blocks.
+
 ## [2.62.4] (2026-11-30)
 
 ### Added

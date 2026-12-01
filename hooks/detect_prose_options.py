@@ -33,6 +33,16 @@ APPROVAL_PHRASES = ("shall i", "should i proceed", "ok to proceed")
 WORD_PATTERN = re.compile(r"[a-z]+")
 # A period inside a version such as 0.99.3 is not a sentence end.
 SENTENCE_ENDS = (". ", "! ")
+# A report that quotes a finding or an example question asks the active
+# human nothing. The scan skips fenced blocks, blockquote lines, inline code,
+# and double-quoted text.
+FENCE_MARKERS = ("```", "~~~")
+BLOCKQUOTE_MARKER = ">"
+INLINE_CODE_PATTERN = re.compile(r"`[^`\n]*`")
+STRAIGHT_QUOTE_PATTERN = re.compile(r'"[^"\n]*"')
+# The escapes keep this file ASCII. They match left and right curly quotes.
+CURLY_QUOTE_PATTERN = re.compile("“[^”\n]*”")
+QUOTED_PATTERNS = (INLINE_CODE_PATTERN, STRAIGHT_QUOTE_PATTERN, CURLY_QUOTE_PATTERN)
 CLAUDE = "claude"
 CODEX = "codex"
 CODEX_MESSAGE_FIELD = "last_assistant_message"
@@ -129,9 +139,26 @@ def _asks_approval(sentence: str) -> bool:
         f" {phrase} " in padded for phrase in APPROVAL_PHRASES)
 
 
+def _strip_quoted(text: str) -> str:
+    """Return the message text without fenced, blockquoted, code, or quoted regions."""
+    kept = []
+    in_fence = False
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith(FENCE_MARKERS):
+            in_fence = not in_fence
+            continue
+        if in_fence or stripped.startswith(BLOCKQUOTE_MARKER):
+            continue
+        for pattern in QUOTED_PATTERNS:
+            line = pattern.sub(" ", line)
+        kept.append(line)
+    return "\n".join(kept)
+
+
 def _offers_prose_choice(text: str) -> bool:
     """Return whether one message asks a question and names a choice phrase."""
-    lowered = text.lower()
+    lowered = _strip_quoted(text).lower()
     if "?" not in lowered:
         return False
     lines = [line[:MAX_LINE_CHARACTERS] for line in lowered.splitlines()]
