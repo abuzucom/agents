@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.63.0] (2026-12-01)
+## [2.63.1] (2026-12-01)
 
 ### Changed
 - `hooks/_command_execution_gate.py` denies serial full-suite
@@ -27,7 +27,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the parallel runner and the narrowing form. Module runs and narrowed
   discovery stay allowed. Projects without the parallel runner keep the
   earlier verdict. Repeated long and short spellings of `-s` and `-p`
-  resolve to the last value, as in unittest.
+  resolve to the last value, as in unittest. A start directory that
+  resolves outside the project matches neither full-suite directory.
 - `docs/agent-policy/enforcement.md` names the gate. No check covers the rest
   of the `AGENTS.md` test discipline rule.
 
