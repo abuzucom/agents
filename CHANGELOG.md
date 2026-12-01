@@ -14,9 +14,18 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.63.2] (2026-12-01)
+## [2.63.3] (2026-12-01)
 
 ### Fixed
+- Config includes on a subcommand that records an identity deny. The gate
+  cannot read the identity an included file sets. The rule covers
+  `include.path` and `includeIf.*.path` through `-c`, `--config-env`, and
+  `GIT_CONFIG_COUNT`.
+- `git config` writes of an include key ask. A global, system, or file
+  include write denies.
+- A repository config with an include supplies no operator identity. Every
+  per-command identity override then denies.
+- `tests/test_identity_include_sources.py` covers each include source.
 - `tests/test_identity_override_edges.py` covers a `--author` value without
   an email and an unreadable `GIT_CONFIG_COUNT` vector on a commit. Both
   deny.

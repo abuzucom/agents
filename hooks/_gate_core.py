@@ -785,6 +785,12 @@ def is_operator_noreply(email: str) -> bool:
     return bool(OPERATOR_NOREPLY.match(email.strip().strip('"').strip("'")))
 
 
+def _is_include_key(key: str) -> bool:
+    """Return True for a config key that loads another config file."""
+    name = key.strip().lower()
+    return name == "include.path" or (name.startswith("includeif.") and name.endswith(".path"))
+
+
 def _clean_identity_value(value: str) -> str:
     """Return an identity value without surrounding whitespace or quotes."""
     return value.strip().strip('"').strip("'").strip()
@@ -803,6 +809,9 @@ def _operator_identity(cwd: str) -> dict:
     `git config user.email`. The gate makes no network call per command.
     """
     entries = parse_git_config(cwd or ".")
+    # An included file can set an identity this reader never sees.
+    if any(_is_include_key(name) for name in entries):
+        return {IDENTITY_EMAIL_FIELD: "", IDENTITY_NAME_FIELD: ""}
     email = _clean_identity_value(entries.get("user.email", ""))
     return {
         IDENTITY_EMAIL_FIELD: email.casefold() if _is_agent_noreply(email) else "",
@@ -836,7 +845,9 @@ def _identity_config_write(rest: list) -> tuple:
     if positionals and positionals[0].lower() == GIT_CONFIG_UNSET_SUBCOMMAND:
         unset = True
         positionals = positionals[1:]
-    if not positionals or positionals[0].lower() not in IDENTITY_CONFIG_KEYS:
+    if not positionals:
+        return None
+    if positionals[0].lower() not in IDENTITY_CONFIG_KEYS and not _is_include_key(positionals[0]):
         return None
     if not unset and len(positionals) < OPTION_WITH_VALUE_TOKEN_COUNT:
         return None
@@ -855,6 +866,9 @@ def _identity_config_verdict(rest: list) -> tuple:
                         f"{IDENTITY_REWRITE_NOTE}")
     if unset:
         return "ask", f"git config removing {key}"
+    if _is_include_key(key):
+        return "ask", (f"git config setting {key}: an included file can set an "
+                       "identity the gate cannot read")
     if key.endswith(".email") and not _is_agent_noreply(value):
         return "deny", (f"git config setting {key} to an address other than "
                         f"the operator noreply form{IDENTITY_REWRITE_NOTE}")
@@ -896,8 +910,17 @@ def _commit_identity_verdict(rest: list, operator: dict) -> tuple:
     return "", ""
 
 
-def _global_identity_verdict(global_args: list, operator: dict) -> tuple:
-    """Return a deny for a -c or --config-env identity override."""
+def _include_override_verdict(source: str, key: str, writes_commit: bool) -> tuple:
+    """Return a deny for a config include on a command that records an identity."""
+    if not writes_commit or not _is_include_key(key):
+        return "", ""
+    return "deny", (f"{source} loads {key}, an included file that can set an "
+                    f"identity the gate cannot read{IDENTITY_REWRITE_NOTE}")
+
+
+def _global_identity_verdict(global_args: list, operator: dict,
+                             writes_commit: bool = False) -> tuple:
+    """Return a deny for a -c or --config-env identity or include override."""
     for index, token in enumerate(global_args):
         name, _separator, inline = token.partition("=")
         if name not in {"-c", "--config-env"}:
@@ -906,6 +929,9 @@ def _global_identity_verdict(global_args: list, operator: dict) -> tuple:
             global_args[index + 1] if index + 1 < len(global_args) else "")
         key, _equals, value = setting.partition("=")
         key = key.strip().lower()
+        include = _include_override_verdict(f"git {name}", key, writes_commit)
+        if include[0]:
+            return include
         if key not in IDENTITY_CONFIG_KEYS:
             continue
         if name == "--config-env":
@@ -933,6 +959,9 @@ def _config_count_identity_verdict(environment: dict, operator: dict,
             return "", ""
         return "deny", f"{reason}, so the gate cannot read its identity settings"
     for key, value in settings:
+        include = _include_override_verdict("GIT_CONFIG_COUNT", key, writes_commit)
+        if include[0]:
+            return include
         if key not in IDENTITY_CONFIG_KEYS:
             continue
         verdict = _override_verdict(f"GIT_CONFIG_COUNT {key}", _identity_field(key),
@@ -971,7 +1000,7 @@ def git_identity_verdict(args: list, environment: list = None, cwd: str = "") ->
     operator = _operator_identity(cwd)
     writes_commit = subcommand.lower() in IDENTITY_RECORDING_SUBCOMMANDS
     verdict = strongest(
-        _global_identity_verdict(global_args, operator),
+        _global_identity_verdict(global_args, operator, writes_commit),
         _environment_identity_verdict(
             _identity_environment(writes_commit, environment), operator, writes_commit))
     if subcommand.lower() == "config":
