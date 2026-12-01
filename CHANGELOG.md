@@ -14,9 +14,12 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.63.1] (2026-12-01)
+## [2.63.2] (2026-12-01)
 
 ### Fixed
+- `tests/test_identity_override_edges.py` covers a `--author` value without
+  an email and an unreadable `GIT_CONFIG_COUNT` vector on a commit. Both
+  deny.
 - Every per-command identity override must equal the operator identity in
   the repository config. A `-c`, `--author`, `GIT_*_EMAIL`, `EMAIL`, or
   `GIT_*_NAME` override with another value denies. An override without an
