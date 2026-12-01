@@ -931,8 +931,9 @@ These forms also run without a prompt:
 - a literal `rg` search with operands inside the repository
 
 The gate denies `python -m unittest discover` over the whole suite when
-`scripts/run_tests.py` exists. A start directory of `.` or `tests` with no
-narrowing `-p` pattern counts as the whole suite.
+`scripts/run_tests.py` exists. A start directory of `.` or `tests` counts as
+the whole suite unless its `-p` pattern holds a literal character after a
+`test_` prefix.
 
 `ruff format` and `ruff check --fix` rewrite files and request consent. Other
 `rg` searches, listed Makefile targets, `scripts/run_tests.py`, synchronization,

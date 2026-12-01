@@ -140,13 +140,16 @@ UNITTEST_VERBOSITY_OPTIONS = ("-v", "-q")
 UNITTEST_DIRECTORY_OPTIONS = frozenset({"-s", "--start-directory", "-t", "--top-level-directory"})
 UNITTEST_PATTERN_OPTIONS = frozenset({"-p", "--pattern"})
 UNITTEST_PATTERN = re.compile(r"[A-Za-z0-9._*][A-Za-z0-9._*-]{0,127}")
-# Discovery from these start directories with these patterns loads every test module.
+# Discovery from these start directories loads every test module unless the pattern narrows it.
 FULL_SUITE_START_DIRECTORIES = frozenset({".", "tests"})
-FULL_SUITE_PATTERNS = frozenset({"test*.py", "test_*.py", "*.py", "*"})
+# A list of broad globs always misses one, so only a literal after this prefix counts as narrowing.
+NARROWING_PATTERN_PREFIX = "test_"
+GLOB_WILDCARD = "*"
 # The parallel runner shards the same discovery. Its presence marks a serial run as redundant.
 PARALLEL_RUNNER_SCRIPT = os.path.join("scripts", "run_tests.py")
 SERIAL_SUITE_REASON = ("Serial full-suite run. Run python scripts/run_tests.py once before the push, "
-                       "or python -m unittest tests.<module> for focused runs.")
+                       "or python -m unittest tests.<module> for focused runs. Narrow discovery "
+                       "with -p test_<name>*.py.")
 OPAQUE_REASON = "Opaque command execution requires an inspectable operation"
 CHAIN_HINT = "Run one accepted form per command, or join accepted forms with &&."
 RUFF_HINT = ("Accepted Ruff forms: ruff check [--fix|--no-fix|--diff|--statistics|--show-fixes|--no-cache|-q] "
@@ -474,6 +477,14 @@ def _discovery_options(arguments: list) -> dict:
     return options
 
 
+def _pattern_narrows(pattern: str) -> bool:
+    """Return whether a discovery pattern holds a literal after the test_ prefix."""
+    remainder = pattern.removeprefix(NARROWING_PATTERN_PREFIX)
+    if remainder == pattern or not remainder:
+        return False
+    return not remainder.startswith(GLOB_WILDCARD)
+
+
 def _serial_full_suite(arguments: list, project_dir: str) -> bool:
     """Return whether accepted unittest arguments discover the whole suite serially."""
     if arguments[:1] != ["discover"] or not _parallel_runner_present(project_dir):
@@ -481,7 +492,7 @@ def _serial_full_suite(arguments: list, project_dir: str) -> bool:
     options = _discovery_options(arguments[1:])
     start = options.get("-s", options.get("--start-directory", "."))
     pattern = options.get("-p", options.get("--pattern", "test*.py"))
-    return os.path.normpath(start) in FULL_SUITE_START_DIRECTORIES and pattern in FULL_SUITE_PATTERNS
+    return os.path.normpath(start) in FULL_SUITE_START_DIRECTORIES and not _pattern_narrows(pattern)
 
 
 def _program_lookup_error(program: str, shadow_names: tuple, launcher: str,

@@ -19,8 +19,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 - `hooks/_command_execution_gate.py` denies serial full-suite
   `python -m unittest discover` when `scripts/run_tests.py` exists. A start
-  directory of `.` or `tests` with no narrowing `-p` pattern counts as the
-  full suite. The denial names the parallel runner. Module runs and narrowed
+  directory of `.` or `tests` counts as the full suite unless its `-p`
+  pattern holds a literal character after a `test_` prefix. Broad patterns
+  such as `t*.py` and `*test*.py` count as the full suite. The denial names
+  the parallel runner and the narrowing form. Module runs and narrowed
   discovery stay allowed. Projects without the parallel runner keep the
   earlier verdict.
 - `docs/agent-policy/enforcement.md` names the gate. No check covers the rest
