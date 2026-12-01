@@ -139,20 +139,36 @@ def _asks_approval(sentence: str) -> bool:
         f" {phrase} " in padded for phrase in APPROVAL_PHRASES)
 
 
+def _strip_inline(line: str) -> str:
+    """Return one line without inline code spans or double-quoted text."""
+    for pattern in QUOTED_PATTERNS:
+        line = pattern.sub(" ", line)
+    return line
+
+
 def _strip_quoted(text: str) -> str:
-    """Return the message text without fenced, blockquoted, code, or quoted regions."""
+    """Return the message text without closed fences, blockquotes, code, or quoted regions.
+
+    Only a closed fence hides its lines. A message that ends inside a fence
+    keeps the lines after the unmatched opening marker in the scan. An
+    unclosed fence would otherwise hide a real question.
+    """
     kept = []
+    fenced = []
     in_fence = False
     for line in text.splitlines():
         stripped = line.lstrip()
         if stripped.startswith(FENCE_MARKERS):
             in_fence = not in_fence
+            fenced = []
             continue
-        if in_fence or stripped.startswith(BLOCKQUOTE_MARKER):
-            continue
-        for pattern in QUOTED_PATTERNS:
-            line = pattern.sub(" ", line)
-        kept.append(line)
+        if in_fence:
+            fenced.append(line)
+        elif not stripped.startswith(BLOCKQUOTE_MARKER):
+            kept.append(_strip_inline(line))
+    if in_fence:
+        kept.extend(_strip_inline(line) for line in fenced
+                    if not line.lstrip().startswith(BLOCKQUOTE_MARKER))
     return "\n".join(kept)
 
 
