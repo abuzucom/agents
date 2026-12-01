@@ -14,7 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.63.2] (2026-12-01)
+## [2.64.1] (2026-12-01)
+
+### Added
+- A sign-off question shape. `hooks/enforce_single_question.py` accepts a
+  question with no `(Recommended)` option and exactly one option ending
+  with `(Requires sign-off)`. An open choice keeps the one `(Recommended)`
+  option first and carries no sign-off marker. The gate denies a question
+  that mixes the two markers. The Codex native gate applies the same check.
+- The gate checklist in `hooks/require_consent.py` tells agents to end a
+  gated option label with `(Requires sign-off)`. It still forbids marking
+  that option `(Recommended)`.
 
 ### Changed
 - The serial full-suite denial follows a `scripts/run_tests.py` link to its
