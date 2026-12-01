@@ -41,10 +41,17 @@ class MarkerNameTest(unittest.TestCase):
     """Adoption strips the new markers and still strips the legacy ones."""
 
     def test_new_marker_strings(self):
-        self.assertEqual(sync.LOCAL_POLICY_START, "<!-- local policy:start -->")
-        self.assertEqual(sync.LOCAL_POLICY_END, "<!-- local policy:end -->")
-        self.assertEqual(sync.SOURCE_ORIENTATION_START, "<!-- source orientation:start -->")
-        self.assertEqual(sync.SOURCE_ORIENTATION_END, "<!-- source orientation:end -->")
+        # Adopter files hold these literal spellings, so the test feeds the
+        # literals through adoption instead of reading the constants.
+        content = (
+            "before\n<!-- local policy:start -->\nlocal facts\n"
+            "<!-- local policy:end -->\nafter\n"
+            "<!-- source orientation:start -->\nsource facts\n"
+            "<!-- source orientation:end -->\n"
+        )
+        result, notices = run_adoptable(content)
+        self.assertEqual(result, "before\nafter\n\n")
+        self.assertEqual(notices, "")
 
     def test_constants_point_to_new_markers(self):
         self.assertEqual(sync.REPOSITORY_ONLY_START, sync.LOCAL_POLICY_START)
