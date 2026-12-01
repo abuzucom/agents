@@ -9605,12 +9605,12 @@
         "tests/test_worktree_zone_paths.py": "d91839fea1c77be72b290eca66b6741c320e5407eb6ada96315b42e0300c463b"
       }
     },
-    "2.63.1": {
+    "2.63.0": {
       "policy": {
         "AGENTS.md": "58427b24fa0f525417782abf11397bbbfe3e22a821c165c55c02ecc6c341ab31",
         "docs/agent-policy/adoption.md": "4ccd667f0dbec2ab2f19655cb524e5abb8d45e4556e54d286d2696c06158f8a4",
         "docs/agent-policy/clients.md": "7211d3e3e3d6d190cd68f2edbfb6a9a20a125720a35040b02f394b3410664028",
-        "docs/agent-policy/enforcement.md": "ae3123f16895737eae182d147baea4eff3ab00a597ea537101af56dd8f4357c6",
+        "docs/agent-policy/enforcement.md": "6afdd351664f17d4d0b25120d4d0e5081bb3a0d519dfe1c162dcacc70ca4cd24",
         "docs/agent-policy/github.md": "a36b843daa4d58e9f325786698c6264199f11866f4498cf412695fb0c4cb91dd",
         "docs/agent-policy/security.md": "38ca98a24c2387917193d4f99312729a66ad9cd28a7a62281d97aa01fd42bb9b"
       },
@@ -9619,7 +9619,7 @@
         "docs/gate-internals.md": "c7a67d9e8185176f17c620ad06906ec42fcee5fcb98e5fba50214c52d05cb4dd",
         "hooks/_bash_parser.py": "e5d35b99bc21ea94ea3f0cbc5e83da71359420fa60eeb0f1e7007259b6721f85",
         "hooks/_cmd_parser.py": "246febca4007230c77f0980bec98ee94e14e14b21d5dddf5567101a38c7d80b3",
-        "hooks/_gate_core.py": "79038ad2a77c6213ae8c1f1210746ef0ea841ad90001d33519dcc60c162c71f7",
+        "hooks/_gate_core.py": "747739c63db54a08079a3f89b1a0e87c51c6e16c338d72d189c5d2fba7e0ee31",
         "hooks/_git_probe.py": "102376f55fe21f94b434a7843ad158a0dce55b9dbd5688e2e3f5b07ae1aa5c94",
         "hooks/_platform_policy.py": "c307db1286f61fa987bf898e9ec0843b33188ea56538a24d62fa0e98a968b24e",
         "hooks/_test_runners.py": "cf8db51dac329cbda8ee74fd5897f76504697cce102057014fad03ede997b3fa",
@@ -9637,7 +9637,7 @@
         "hooks/github-command-denylist.txt": "0b043edb1beaa5c37d38137e5b958fad35b5fbdad045063ed30fa8c19ee13a13",
         "hooks/native_client_gate.py": "33fb0202e35b605137f9a737a3fc8db434daef03251f2efe1bfc74cd23b0646e",
         "hooks/prepare_session_workspace.py": "68a03a7cb32f1d7b2d542f376d399a383feb6760f09327dab909e3800c2fbf17",
-        "hooks/reinject_agents_policy.py": "5c81e8a47ea25d0568d2c3dff57b920e8e7191391233d67ee848f72ae9450a22",
+        "hooks/reinject_agents_policy.py": "e895ff525e8b4af094f7cb8183d9aa1f7a4888b6425d43ac56b65d36f5c10f3f",
         "hooks/require_consent.py": "7d287e94007f65c0a35a47555e7d74d9398e3c1cde43e9685b29587b86b42718",
         "scripts/_skill_sync.py": "473a2ab90b7c42fc0693a260322e0ae0568f5628e533de024531b416fe1bcd9b",
         "scripts/check_forbidden_paths.py": "dda385daec08da15b4d695666e1e44c32f2d6654d8b727525009bcb907a6eef5",
@@ -9666,7 +9666,7 @@
         "tests/gate_corpus.py": "640ba1f426ef213b6fa7a0aa4cf8e38b9be4cceea6fe8b0e6257c17e0f027e80",
         "tests/json_line_worker.py": "57cbf9ed4c57506201e9c9e4ae57d6b8a330d5ede2f8fb76f0c4f72dae55fc0b",
         "tests/json_line_worker_child.py": "4a6c64a70264aebe350a83dc2908963adc87b421b0ab3648631371e6b1c6c45d",
-        "tests/test_block_destructive_bash.py": "ffba79bfde79191499918ce203ff4b153d00083eac1ffda39bc0c4d4200758ba",
+        "tests/test_block_destructive_bash.py": "0c129ffdd43caf5cda0f630a9c9129fe3113ce7997f5ab0f40f2daccfb29a985",
         "tests/test_block_destructive_cmd.py": "af4eab385176c44e6edb9022f8bc5fc8a94cf8dd4e42334a02866e733215cd6f",
         "tests/test_block_destructive_powershell.py": "22068578d4a0464a0a58919f9596c32bed0fe705918dd6f4a5ff57cfe7d5a978",
         "tests/test_check_forbidden_paths.py": "e5999950b03190a9c640155b3534789561872db9beece5af9fe5cb36bf6d63fb",
@@ -9720,12 +9720,12 @@
         "tests/test_worktree_zone_paths.py": "d91839fea1c77be72b290eca66b6741c320e5407eb6ada96315b42e0300c463b"
       }
     },
-    "2.63.2": {
+    "2.63.1": {
       "policy": {
         "AGENTS.md": "58427b24fa0f525417782abf11397bbbfe3e22a821c165c55c02ecc6c341ab31",
         "docs/agent-policy/adoption.md": "4ccd667f0dbec2ab2f19655cb524e5abb8d45e4556e54d286d2696c06158f8a4",
         "docs/agent-policy/clients.md": "7211d3e3e3d6d190cd68f2edbfb6a9a20a125720a35040b02f394b3410664028",
-        "docs/agent-policy/enforcement.md": "ae3123f16895737eae182d147baea4eff3ab00a597ea537101af56dd8f4357c6",
+        "docs/agent-policy/enforcement.md": "6afdd351664f17d4d0b25120d4d0e5081bb3a0d519dfe1c162dcacc70ca4cd24",
         "docs/agent-policy/github.md": "a36b843daa4d58e9f325786698c6264199f11866f4498cf412695fb0c4cb91dd",
         "docs/agent-policy/security.md": "38ca98a24c2387917193d4f99312729a66ad9cd28a7a62281d97aa01fd42bb9b"
       },
@@ -9734,7 +9734,7 @@
         "docs/gate-internals.md": "c7a67d9e8185176f17c620ad06906ec42fcee5fcb98e5fba50214c52d05cb4dd",
         "hooks/_bash_parser.py": "e5d35b99bc21ea94ea3f0cbc5e83da71359420fa60eeb0f1e7007259b6721f85",
         "hooks/_cmd_parser.py": "246febca4007230c77f0980bec98ee94e14e14b21d5dddf5567101a38c7d80b3",
-        "hooks/_gate_core.py": "79038ad2a77c6213ae8c1f1210746ef0ea841ad90001d33519dcc60c162c71f7",
+        "hooks/_gate_core.py": "747739c63db54a08079a3f89b1a0e87c51c6e16c338d72d189c5d2fba7e0ee31",
         "hooks/_git_probe.py": "102376f55fe21f94b434a7843ad158a0dce55b9dbd5688e2e3f5b07ae1aa5c94",
         "hooks/_platform_policy.py": "c307db1286f61fa987bf898e9ec0843b33188ea56538a24d62fa0e98a968b24e",
         "hooks/_test_runners.py": "cf8db51dac329cbda8ee74fd5897f76504697cce102057014fad03ede997b3fa",
@@ -9752,7 +9752,7 @@
         "hooks/github-command-denylist.txt": "0b043edb1beaa5c37d38137e5b958fad35b5fbdad045063ed30fa8c19ee13a13",
         "hooks/native_client_gate.py": "33fb0202e35b605137f9a737a3fc8db434daef03251f2efe1bfc74cd23b0646e",
         "hooks/prepare_session_workspace.py": "68a03a7cb32f1d7b2d542f376d399a383feb6760f09327dab909e3800c2fbf17",
-        "hooks/reinject_agents_policy.py": "5c81e8a47ea25d0568d2c3dff57b920e8e7191391233d67ee848f72ae9450a22",
+        "hooks/reinject_agents_policy.py": "e895ff525e8b4af094f7cb8183d9aa1f7a4888b6425d43ac56b65d36f5c10f3f",
         "hooks/require_consent.py": "7d287e94007f65c0a35a47555e7d74d9398e3c1cde43e9685b29587b86b42718",
         "scripts/_skill_sync.py": "473a2ab90b7c42fc0693a260322e0ae0568f5628e533de024531b416fe1bcd9b",
         "scripts/check_forbidden_paths.py": "dda385daec08da15b4d695666e1e44c32f2d6654d8b727525009bcb907a6eef5",
@@ -9781,7 +9781,7 @@
         "tests/gate_corpus.py": "640ba1f426ef213b6fa7a0aa4cf8e38b9be4cceea6fe8b0e6257c17e0f027e80",
         "tests/json_line_worker.py": "57cbf9ed4c57506201e9c9e4ae57d6b8a330d5ede2f8fb76f0c4f72dae55fc0b",
         "tests/json_line_worker_child.py": "4a6c64a70264aebe350a83dc2908963adc87b421b0ab3648631371e6b1c6c45d",
-        "tests/test_block_destructive_bash.py": "ffba79bfde79191499918ce203ff4b153d00083eac1ffda39bc0c4d4200758ba",
+        "tests/test_block_destructive_bash.py": "0c129ffdd43caf5cda0f630a9c9129fe3113ce7997f5ab0f40f2daccfb29a985",
         "tests/test_block_destructive_cmd.py": "af4eab385176c44e6edb9022f8bc5fc8a94cf8dd4e42334a02866e733215cd6f",
         "tests/test_block_destructive_powershell.py": "22068578d4a0464a0a58919f9596c32bed0fe705918dd6f4a5ff57cfe7d5a978",
         "tests/test_check_forbidden_paths.py": "e5999950b03190a9c640155b3534789561872db9beece5af9fe5cb36bf6d63fb",
@@ -9840,7 +9840,7 @@
         "AGENTS.md": "58427b24fa0f525417782abf11397bbbfe3e22a821c165c55c02ecc6c341ab31",
         "docs/agent-policy/adoption.md": "4ccd667f0dbec2ab2f19655cb524e5abb8d45e4556e54d286d2696c06158f8a4",
         "docs/agent-policy/clients.md": "7211d3e3e3d6d190cd68f2edbfb6a9a20a125720a35040b02f394b3410664028",
-        "docs/agent-policy/enforcement.md": "ae3123f16895737eae182d147baea4eff3ab00a597ea537101af56dd8f4357c6",
+        "docs/agent-policy/enforcement.md": "6afdd351664f17d4d0b25120d4d0e5081bb3a0d519dfe1c162dcacc70ca4cd24",
         "docs/agent-policy/github.md": "a36b843daa4d58e9f325786698c6264199f11866f4498cf412695fb0c4cb91dd",
         "docs/agent-policy/security.md": "38ca98a24c2387917193d4f99312729a66ad9cd28a7a62281d97aa01fd42bb9b"
       },

@@ -16,6 +16,27 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [2.63.3] (2026-12-01)
 
+### Changed
+- `tests/test_block_destructive_bash.py` checks the global option spelling
+  with `-c core.quotepath=false`. The earlier `-c user.name=x` form now
+  denies as a name override.
+- `tests/test_identity_rewrite_gate.py` keeps the non-identity override
+  case. The exact operator cases moved to the temporary repository tests.
+- `hooks/_command_execution_gate.py` denies serial full-suite
+  `python -m unittest discover` when `scripts/run_tests.py` exists. A start
+  directory that is the project root or its `tests` directory counts as the
+  full suite unless its `-p` pattern holds a literal character after a
+  `test_` prefix. The gate compares file identity. Case variants and links
+  to those directories count. Broad patterns such as `t*.py` and
+  `*test*.py` count as the full suite. The denial names
+  the parallel runner and the narrowing form. Module runs and narrowed
+  discovery stay allowed. Projects without the parallel runner keep the
+  earlier verdict. Repeated long and short spellings of `-s` and `-p`
+  resolve to the last value, as in unittest. A start directory that
+  resolves outside the project matches neither full-suite directory.
+- `docs/agent-policy/enforcement.md` names the gate. No check covers the rest
+  of the `AGENTS.md` test discipline rule.
+
 ### Fixed
 - Config includes on a subcommand that records an identity deny. The gate
   cannot read the identity an included file sets. The rule covers
@@ -53,13 +74,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A fence closes only on the opening character at the opening length or
   longer, followed by whitespace alone. A shorter or different marker stays
   fence content. The scan skips inline code spans of any backtick width.
-
-### Changed
-- `tests/test_block_destructive_bash.py` checks the global option spelling
-  with `-c core.quotepath=false`. The earlier `-c user.name=x` form now
-  denies as a name override.
-- `tests/test_identity_rewrite_gate.py` keeps the non-identity override
-  case. The exact operator cases moved to the temporary repository tests.
 
 ## [2.63.0] (2026-11-30)
 
