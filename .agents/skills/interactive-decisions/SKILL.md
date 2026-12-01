@@ -15,17 +15,20 @@ asked once. The agent makes no independent decision on an open choice.
 2. Ask one choice per prompt. Wait for the answer before the next prompt.
 3. Give two to four options. Put the recommended option first. End its label
    with `(Recommended)`. State the reason in its description.
-4. Make each question stand alone. Name the files, commands, and findings it
+4. For a sign-off request on a gated act, mark no option `(Recommended)`.
+   End the gated option label with `(Requires sign-off)`. Name the rule and
+   the artifact in that label.
+5. Make each question stand alone. Name the files, commands, and findings it
    depends on.
-5. Never present options in prose. Use the client's structured question tool
+6. Never present options in prose. Use the client's structured question tool
    when one exists.
-6. Apply the answer as given. A new open choice starts a new prompt.
+7. Apply the answer as given. A new open choice starts a new prompt.
 
 ## Client map
 
 - Claude Code asks through `AskUserQuestion`. A hook denies a call with more than
-  one question, fewer than two or more than four options, or no option
-  marked `(Recommended)`. An advisory Stop hook blocks one stop when the
+  one question, fewer than two or more than four options, or labels outside
+  the open-choice and sign-off shapes. An advisory Stop hook blocks one stop when the
   final message offers choices in prose without a question call.
 - Codex asks through `request_user_input`. `.codex/config.toml` enables
   `default_mode_request_user_input` so the tool works outside Plan mode.
