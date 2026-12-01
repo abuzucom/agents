@@ -13,6 +13,7 @@ false block on every stop would trap the session.
 """
 import json
 import os
+import re
 import stat
 import sys
 
@@ -26,10 +27,10 @@ CHOICE_PHRASES = frozenset({"would you like me to", "do you want me to", "which 
                             "which would you prefer", "let me know which", "option a",
                             "option 1", "or would you rather", "which approach"})
 # Approval wording also appears in status text such as "Approved by CI". It
-# counts only inside a question sentence, at the start or as whole words.
+# counts only inside a question sentence and only as whole words.
 APPROVAL_WORD = "approve"
-APPROVAL_STARTS = ("approve ", "approve,")
-APPROVAL_PHRASES = ("do you approve", "shall i", "should i proceed", "ok to proceed")
+APPROVAL_PHRASES = ("shall i", "should i proceed", "ok to proceed")
+WORD_PATTERN = re.compile(r"[a-z]+")
 # A period inside a version such as 0.99.3 is not a sentence end.
 SENTENCE_ENDS = (". ", "! ")
 CLAUDE = "claude"
@@ -120,9 +121,9 @@ def _question_sentences(line: str) -> list:
 
 def _asks_approval(sentence: str) -> bool:
     """Return whether one question sentence asks the human to approve an act."""
-    padded = f" {sentence} "
-    if sentence == APPROVAL_WORD or sentence.startswith(APPROVAL_STARTS):
+    if APPROVAL_WORD in WORD_PATTERN.findall(sentence):
         return True
+    padded = f" {sentence} "
     return any(
         f" {phrase} " in padded for phrase in APPROVAL_PHRASES)
 
@@ -152,11 +153,18 @@ def needs_question_tool(records: list) -> bool:
 
 
 def _read_client() -> str:
-    """Return the client named by `--client`, or Claude when the flag is absent."""
+    """Return the client named by `--client`, Claude without arguments, or an empty string.
+
+    An empty string marks arguments the hook cannot read. Running the Claude
+    transcript path on another client's payload would pass every stop
+    without a scan, so the caller reports the fault.
+    """
     arguments = sys.argv[1:]
+    if not arguments:
+        return CLAUDE
     if len(arguments) == 2 and arguments[0] == "--client" and arguments[1] in QUESTION_TOOL_NAMES:
         return arguments[1]
-    return CLAUDE
+    return ""
 
 
 def check_codex(payload: dict) -> int:
@@ -176,6 +184,13 @@ def check_codex(payload: dict) -> int:
 def main() -> int:
     """Read one Stop payload and block the stop once when prose offers choices."""
     client = _read_client()
+    if not client:
+        # A Stop hook that exits 2 blocks every stop on Codex. The advisory
+        # check passes with a note so a registration fault stays visible.
+        print(f"{GATE}: the hook arguments name no known --client value. Use "
+              f"--client {CLAUDE} or --client {CODEX}. The check passed without a "
+              "scan.", file=sys.stderr)
+        return 0
     payload = core.read_payload()
     if not isinstance(payload, dict) or payload.get("stop_hook_active") is True:
         return 0
