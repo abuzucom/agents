@@ -111,9 +111,10 @@ directories, rewriting pushed history, adding or upgrading a dependency, or
 changing a public API contract?
 
 If yes, that option must name the artifact and the rule in its own text, and
-must say it requires the user's sign-off. Do not label it Recommended. State
-the rule-governed cost, not only the engineering trade-off: the user cannot
-make a call you did not put in front of them.
+must say it requires the user's sign-off. Do not label it Recommended. End its
+label with (Requires sign-off). A question with a sign-off option carries no
+Recommended option. State the rule-governed cost, not only the engineering
+trade-off: the user cannot make a call you did not put in front of them.
 
 This arrives now instead of when a question is asked, because by the time a
 question reaches a hook its options are already written."""

@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.64.3] (2026-12-01)
+## [2.65.0] (2026-12-01)
 
 ### Added
 - `.gitattributes` sets the built-in `merge=binary` driver for the protected
@@ -38,6 +38,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the fallback for an absent or malformed scanner.
   `tests/test_rebase_apply_recovery.py` covers a rebase on the apply
   backend.
+- A sign-off question shape. `hooks/enforce_single_question.py` accepts a
+  question with no `(Recommended)` option and exactly one option ending
+  with `(Requires sign-off)`. An open choice keeps the one `(Recommended)`
+  option first and carries no sign-off marker. The gate denies a question
+  that mixes the two markers. The Codex native gate applies the same check.
+- The gate checklist in `hooks/require_consent.py` tells agents to end a
+  gated option label with `(Requires sign-off)`. It still forbids marking
+  that option `(Recommended)`.
 
 ### Changed
 - `hooks/_command_execution_gate.py` denies serial full-suite
