@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.63.0] (2026-12-01)
+## [2.63.1] (2026-12-01)
 
 ### Added
 - `.gitattributes` unsets the merge attribute for the protected gate
@@ -29,11 +29,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `scripts/check_gate_adoption.py` reports unresolved merge conflict
   markers in a hook by name. A plain syntax error keeps the unreadable
   finding.
+- `tests/test_abort_routing_boundaries.py` covers linked worktree merge
+  state and inexact abort spellings.
+  `tests/test_conflict_scanner_contract.py` covers the scanner contract and
+  the fallback for an absent or malformed scanner.
 
 ### Fixed
 - Nine hook entry points treated a `SyntaxError` in a shared module as an
   unhandled error. Exit code 1 let the tool call through in Claude Code.
   The import guards now deny with exit code 2 for `SyntaxError` too.
+- `shared-files.json` records the changed shared hook and checker digests.
 - `hooks/detect_prose_options.py` skips closed fenced code blocks,
   blockquote lines, inline code spans, and double-quoted text before the
   prose scan. A final message that quotes a reviewer finding or an example
