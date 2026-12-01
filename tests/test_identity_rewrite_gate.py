@@ -135,10 +135,6 @@ class IdentityOverrideGateTest(unittest.TestCase):
             "git --config-env=user.email=SOME_VARIABLE commit -m x", DENY)
 
     def test_operator_overrides_stay_allowed(self):
-        self.assert_every_shell(
-            f"git -c user.email={OPERATOR_EMAIL} commit -m x", "")
-        self.assert_every_shell(
-            f"git commit --author=\"Example <{OPERATOR_EMAIL}>\" -m x", "")
         self.assert_every_shell("git -c core.pager=cat commit -m x", "")
 
     def test_env_author_override_denied(self):

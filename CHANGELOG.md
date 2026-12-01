@@ -14,6 +14,32 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.63.1] (2026-12-01)
+
+### Fixed
+- Every per-command identity override must equal the operator identity in
+  the repository config. A `-c`, `--author`, `GIT_*_EMAIL`, `EMAIL`, or
+  `GIT_*_NAME` override with another value denies. An override without an
+  operator identity in the repository config denies.
+- `git -c` and `--config-env` overrides of `user.name`, `author.name`, and
+  `committer.name` deny unless the value equals the configured name.
+- Identity keys in a `GIT_CONFIG_COUNT` vector get the same check. A
+  subcommand that records an identity denies with `GIT_CONFIG_PARAMETERS`
+  or an unreadable vector.
+- Inherited identity variables gate only subcommands that record an
+  identity.
+  Command-line assignments gate every git command.
+- `git config user.email` with a `[bot]` noreply address denies.
+- `tests/test_identity_override_sources.py` covers each override source in
+  a temporary repository.
+
+### Changed
+- `tests/test_block_destructive_bash.py` checks the global option spelling
+  with `-c core.quotepath=false`. The earlier `-c user.name=x` form now
+  denies as a name override.
+- `tests/test_identity_rewrite_gate.py` keeps the non-identity override
+  case. The exact operator cases moved to the temporary repository tests.
+
 ## [2.63.0] (2026-11-30)
 
 ### Added
