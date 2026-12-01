@@ -59,6 +59,8 @@ OPERATION_STATE_FILES = (
 )
 # These clients receive a plain deny format with no ask verdict.
 DENY_ONLY_CLIENTS = frozenset({"gemini", "antigravity"})
+# Bounds the walk from a working directory up to its repository top.
+MAX_PARENT_STEPS = 64
 
 
 def _tool_call(payload: dict, client: str) -> tuple[object, object]:
@@ -166,18 +168,46 @@ def _in_progress_operation(root: str) -> tuple[str, str]:
     return "", ""
 
 
+def _repository_top(path: str) -> str:
+    """Return the nearest ancestor of path that holds a .git entry, or ""."""
+    current = os.path.realpath(path)
+    for _ in range(MAX_PARENT_STEPS):
+        if os.path.lexists(os.path.join(current, ".git")):
+            return current
+        parent = os.path.dirname(current)
+        if parent == current:
+            return ""
+        current = parent
+    return ""
+
+
+def _cwd_in_root(payload: dict, root: str) -> bool:
+    """Return whether the call runs in the working tree that holds the read state.
+
+    A nested linked worktree has its own .git entry, so its top differs
+    from root and the abort there stays denied.
+    """
+    cwd = payload.get("cwd")
+    if not isinstance(cwd, str) or not cwd:
+        return False
+    return _repository_top(cwd) == os.path.realpath(root)
+
+
 def _recovery_decision(client: str, payload: dict, tool_input: object, failure: str) -> int:
     """Route the one matching abort to the human, and deny everything else with a hint."""
-    operation, abort = _in_progress_operation(core.policy_root())
+    root = core.policy_root()
+    operation, abort = _in_progress_operation(root)
     if not abort:
         return _deny(client, failure)
     reason = (f"{failure}. A git {operation} is in progress. {abort} restores the "
               "tree from before the operation")
     attended = payload.get("permission_mode") != core.PLAN_MODE
-    if _command(tool_input) == abort and attended and client not in DENY_ONLY_CLIENTS:
+    if (_command(tool_input) == abort and attended and client not in DENY_ONLY_CLIENTS
+            and _cwd_in_root(payload, root)):
         return core.decide(GATE, payload, "ask", reason)
     return _deny(client, f"{reason}. Only the exact command {abort} can run, "
-                         "with the active human's consent")
+                         "with the active human's consent. Run it from this "
+                         "repository's working tree")
 
 
 def main() -> int:

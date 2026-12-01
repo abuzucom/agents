@@ -17,7 +17,7 @@
     "hooks/deny_mcp_github_writes.py": "089b4d774f907b8432fac9dc8f0975c9ffccd7264456939182d6b830ae58d31b",
     "hooks/detect_prose_options.py": "7bf59483fd2ac0e6fc3918884239b9c6bc0087e41cb8a9097eabe557b79a52d5",
     "hooks/enforce_anti_delegation.py": "1a17a6dab823db1a03bbf550a185d8e7a178577860895f4eb6a748cd47ac9e5a",
-    "hooks/enforce_gate_adoption.py": "8c786d6ef167cd619174668fd9292d5258d94ad769906dd6985db3a5efa0cfcd",
+    "hooks/enforce_gate_adoption.py": "730b67a2a03028c347df77f1e80c1cc8a7ea3eb6a1ec0c3f19f1738a76235a19",
     "hooks/enforce_pr_base.py": "043bb80f06b5c217a4d92610bba0eb07cd0f2daf646ed67010ab41d400356890",
     "hooks/enforce_single_question.py": "dc1f6405299e37d76f0fe4895ce818c824e51ac454efe9998e20f6752817c06f",
     "hooks/github-command-denylist.txt": "0b043edb1beaa5c37d38137e5b958fad35b5fbdad045063ed30fa8c19ee13a13",

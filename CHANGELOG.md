@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.64.1] (2026-12-01)
+## [2.64.2] (2026-12-01)
 
 ### Added
 - `.gitattributes` sets the built-in `merge=binary` driver for the protected
@@ -57,6 +57,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   unhandled error. Exit code 1 let the tool call through in Claude Code.
   The import guards now deny with exit code 2 for `SyntaxError` too.
 - `shared-files.json` records the changed shared hook and checker digests.
+- The merge-abort exit in `hooks/enforce_gate_adoption.py` asks only when
+  the tool call's `cwd` sits in the same working tree as the merge state.
+  A different repository, a nested linked worktree, and a missing `cwd`
+  deny. `tests/test_abort_cwd_binding.py` covers the binding.
+  `tests/test_abort_cwd_walk_limits.py` covers a cwd with no repository
+  above it and a cwd beyond the walk bound.
 - `hooks/detect_prose_options.py` skips closed fenced code blocks,
   blockquote lines, inline code spans, and double-quoted text before the
   prose scan. A final message that quotes a reviewer finding or an example

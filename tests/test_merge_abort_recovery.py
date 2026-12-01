@@ -53,7 +53,7 @@ class MergeAbortRecoveryTest(unittest.TestCase):
         environment["TEST_HOOKS_DIR"] = str(HOOK_PATH.parent)
         environment["TEST_POLICY_ROOT"] = str(root)
         payload = {"tool_name": "Bash", "tool_input": {"command": command},
-                   "permission_mode": mode}
+                   "permission_mode": mode, "cwd": str(root)}
         result = subprocess.run(
             [sys.executable, "-c", PROCESS_RUNNER, "--client", "claude"],
             cwd=REPOSITORY_ROOT, env=environment, input=json.dumps(payload),
