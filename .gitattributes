@@ -12,3 +12,18 @@ CONVENTIONS.md text eol=lf
 .copilot-instructions text eol=lf
 .github/copilot-instructions.md text eol=lf
 docs/agent-policy/*.md text eol=lf
+
+# Protected gate files never receive conflict markers. A marker makes a hook
+# fail to parse. The client then locks every tool or runs without the gate.
+# An unset merge attribute keeps the current version in the working tree and
+# records the path as unmerged. A human resolves each such conflict.
+# The list mirrors the protected inventory in docs/agent-policy/enforcement.md.
+hooks/** -merge
+.claude/settings.json -merge
+.agents/** -merge
+.codex/hooks.json -merge
+.gemini/settings.json -merge
+scripts/banned_models.txt -merge
+integrations/pi/** -merge
+integrations/broker/** -merge
+.gitattributes -merge

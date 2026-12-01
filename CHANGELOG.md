@@ -14,6 +14,27 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.63.0] (2026-12-01)
+
+### Added
+- `.gitattributes` unsets the merge attribute for the protected gate
+  inventory. A conflicting merge keeps the current version in the working
+  tree and records the path as unmerged. Git writes no conflict markers
+  into a hook, a hook registration, or `scripts/banned_models.txt`.
+  `tests/test_protected_merge_attributes.py` covers the rule.
+- `hooks/enforce_gate_adoption.py` names an in-progress merge, rebase,
+  cherry-pick, revert, or `git am` when the gate set check fails. It routes
+  the one matching abort command to the active human. Plan mode, unattended
+  modes, chained commands, and Gemini and Antigravity still deny.
+- `scripts/check_gate_adoption.py` reports unresolved merge conflict
+  markers in a hook by name. A plain syntax error keeps the unreadable
+  finding.
+
+### Fixed
+- Nine hook entry points treated a `SyntaxError` in a shared module as an
+  unhandled error. Exit code 1 let the tool call through in Claude Code.
+  The import guards now deny with exit code 2 for `SyntaxError` too.
+
 ## [2.62.4] (2026-11-30)
 
 ### Added
