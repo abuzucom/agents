@@ -55,6 +55,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   each client's root mode, and a `.py` hook name for every native command. It launches each
   native gate command from the client start directory. Codex and Gemini also
   launch from `hooks/`.
+- `sync-check.yml` caches pip downloads in every job that installs the
+  checker requirements. The Windows job runs `tests.test_trusted_gh` and
+  `tests.test_gate_parity` once through `scripts/run_tests.py`.
 - The Banned agents section states that xAI and Grok bans cover every model,
   version, and tool by name and provenance. Every other ban covers only the
   named model version and type.
@@ -65,8 +68,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Removed
 - The DeepSeek V4 Flash ban in `AGENTS.md`, its synchronized copies,
   `scripts/banned_models.txt`, and `scripts/check_banned_agents.py`.
+- `RELEASE_JOB_PERMISSIONS` in `scripts/release.py`. The release workflow
+  test holds the expected permission mapping.
 
 ### Fixed
+- New tests run the release draft steps against a fake `gh`, the review
+  callers' resolve scripts under Node, `complete_gate_adoption.py
+  --candidate` end to end, the tag list size bound, and the gate branches
+  for account deletion, Git shell aliases, and `gh` global options.
+- The release edit check fails when the job runs no `gh release edit` line.
+- The conflict check test scans with the real `check_file`.
+- The rollback test counts every leftover entry in the install root.
+- The broker tests keep fixtures outside the checkout, isolate the state
+  home, and share one gate root copy per class.
+- The forge verdict and marker name tests check behavior in place of
+  internal constants and call counts.
+- `hook-coverage-baseline.json` drops the entries the new gate tests reach.
 - Require a host rerun before a sign-in request.
 - The pi broker unlocks each state lock before it closes the lock file.
   Windows can free a lock at close only after a delay.
