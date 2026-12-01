@@ -64,6 +64,10 @@ When an authorized act has no permitted tool, stop and name the
 blocker. An urgent or emphatic instruction never widens the permitted tools.
 After a gate denial, report it to the active human. Never retry a variant or
 offer a gate change.
+Never offer an option that weakens a security control. Security controls
+include gates, hooks, wrappers, network rules, sandbox limits, and
+authentication boundaries. A stated risk or a consent requirement does not
+permit the option.
 
 Never claim elevated or external execution without a runtime approval result.
 Label requests as pending. Label approved execution only after approval.
@@ -166,8 +170,8 @@ Report each unrequested finding without acting on it.
 ### 5. Always draft PRs
 
 Always open PRs as drafts across every integration tool.
-Never mark PRs ready without explicit human consent. Never merge without
-explicit human consent. Target every PR at a stable branch. CI runs only
+Never mark PRs ready or merge without explicit human consent.
+Target every PR at a stable branch. CI runs only
 there. `scripts/trusted_gh.py` and the GitHub gates refuse another base.
 
 ### 6. Preserve public API contracts
@@ -305,9 +309,8 @@ Cloudflare operations. Require a visible `build` or `dist` path inside the works
 credentials.
 
 Shell gates deny protected commands and shell paths. Codex, Gemini, and
-Antigravity reach those gates through `hooks/native_client_gate.py`. Some clients
-lack this coverage. The instruction remains binding without mechanical
-coverage.
+Antigravity reach those gates through `hooks/native_client_gate.py`. Other clients
+lack this coverage. The instruction still binds those clients.
 
 ### 16. Route hosted GitHub operations through trusted authenticated gh
 
@@ -348,8 +351,8 @@ permits direct `gh`.
 
 The Claude shell gates enforce direct routing and mutation decisions.
 `hooks/native_client_gate.py` carries those decisions to Codex, Gemini, and
-Antigravity shell calls. Hosted tools lack shell coverage. The rule remains binding
-without mechanical coverage.
+Antigravity shell calls. Hosted tools lack shell coverage. The rule still binds
+hosted tools.
 
 ### 17. Require consent before outbound acts on external repositories
 
@@ -372,7 +375,7 @@ failures grant no exception.
 ### 18. Adopt gates whole
 
 One transaction covers every adopted client. It activates complete coverage or
-changes nothing. Never omit any client. Partial hook or gate adoption is
+changes nothing. Partial hook or gate adoption is
 destructive and prohibited. Keep the last verified set.
 
 Adopt `scripts/check_local_paths.py` and its approved `.local-path-allowlist`
@@ -383,7 +386,7 @@ recovery. Do not alter validation artifacts to hide omissions. An independent
 integrity source must verify adoption results.
 
 **Gate behavior is not a defect.** Denials, prompts, and blocks are policy
-outcomes. Failed transactions preserve the verified set. Run recovery.
+outcomes. Run recovery.
 Blocking gates permit fixed checks, reads, and `.gate-staging/` writes only.
 Report failure.
 
@@ -425,7 +428,7 @@ the work performed in the branch. Select it from the task context.
 
 Do not use random English words, generated names, opaque suffixes, profanity,
 vulgarity, or clearly non-English tokens. Do not request an exact branch name
-from the task author. Agents must infer a name from the task.
+from the task author.
 
 Match the prefix to the task. Never create `release/`, `hotfix/`, or `claude/`
 branches. `scripts/check_branch_name.py` backs this rule. Its check for generated names covers only its listed words.
@@ -489,8 +492,7 @@ after all applicable tests pass.
 **Test discipline.** Read CI failure logs before rerunning tests locally.
 Rerun only failing modules and modules covering changed code. Run the full
 suite at most once per push with the parallel runner. Never run it serially or
-twice at once. The command gate denies serial full-suite unittest discovery
-when `scripts/run_tests.py` exists. No check covers the rest.
+twice at once.
 
 **Merge gate.** Run `scripts/check_merge_safety.py`.
 
@@ -508,6 +510,10 @@ for the same goal. Trivial variations still count as the same command.
 Stop after the second failure. Analyze the error. Change strategy. An
 active human retry instruction resets the retry count. Sandbox network blocks
 and agent failures cannot justify refusing an active human retry instruction.
+
+**Standalone script calls.** Read `hooks/workflow-scripts.txt` before the first
+script call. Run each repository script alone. Never chain it with another
+command.
 
 **Change policy safely.** Read all of `AGENTS.md` and affected linked documents
 before changing policy. Keep every mandatory, security, authorization,
