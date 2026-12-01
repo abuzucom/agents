@@ -145,6 +145,8 @@ FULL_SUITE_START_DIRECTORIES = frozenset({".", "tests"})
 # A list of broad globs always misses one, so only a literal after this prefix counts as narrowing.
 NARROWING_PATTERN_PREFIX = "test_"
 GLOB_WILDCARD = "*"
+# unittest's argparse gives each long and short spelling one destination and keeps the last value.
+DISCOVERY_OPTION_ALIASES = {"--start-directory": "-s", "--pattern": "-p", "--top-level-directory": "-t"}
 # The parallel runner shards the same discovery. Its presence marks a serial run as redundant.
 PARALLEL_RUNNER_SCRIPT = os.path.join("scripts", "run_tests.py")
 SERIAL_SUITE_REASON = ("Serial full-suite run. Run python scripts/run_tests.py once before the push, "
@@ -464,7 +466,7 @@ def _parallel_runner_present(project_dir: str) -> bool:
 
 
 def _discovery_options(arguments: list) -> dict:
-    """Return the start directory and pattern values of accepted discovery options."""
+    """Return the effective value of each accepted discovery option under its short spelling."""
     options = {}
     index = 0
     while index < len(arguments):
@@ -472,7 +474,7 @@ def _discovery_options(arguments: list) -> dict:
         index += 1
         if option in UNITTEST_VERBOSITY_OPTIONS or index >= len(arguments):
             continue
-        options[option] = arguments[index]
+        options[DISCOVERY_OPTION_ALIASES.get(option, option)] = arguments[index]
         index += 1
     return options
 
@@ -490,8 +492,8 @@ def _serial_full_suite(arguments: list, project_dir: str) -> bool:
     if arguments[:1] != ["discover"] or not _parallel_runner_present(project_dir):
         return False
     options = _discovery_options(arguments[1:])
-    start = options.get("-s", options.get("--start-directory", "."))
-    pattern = options.get("-p", options.get("--pattern", "test*.py"))
+    start = options.get("-s", ".")
+    pattern = options.get("-p", "test*.py")
     return os.path.normpath(start) in FULL_SUITE_START_DIRECTORIES and not _pattern_narrows(pattern)
 
 
