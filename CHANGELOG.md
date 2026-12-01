@@ -14,9 +14,13 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.63.3] (2026-12-01)
+## [2.63.4] (2026-12-01)
 
 ### Changed
+- `hook-coverage-baseline.json` drops the `_exec_capable_key` entry. The
+  include tests reach its include branch.
+- `tests/test_identity_config_edges.py` covers a `git config` call without
+  a key operand. The identity gate returns no deny for it.
 - `tests/test_block_destructive_bash.py` checks the global option spelling
   with `-c core.quotepath=false`. The earlier `-c user.name=x` form now
   denies as a name override.
