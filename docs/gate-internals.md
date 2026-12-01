@@ -68,7 +68,11 @@ no native consent prompt. Its zone deletes still deny. Antigravity
 passes no session id. The zone helper stays denied there.
 
 Claude Code hooks check the `AskUserQuestion` shape. A Stop hook flags prose
-choices as advice. Other clients expose neither to hooks.
+choices as advice. The Codex native gate sends `request_user_input` to the
+same shape check. The Codex Stop hook reads `last_assistant_message` and flags
+prose choices as advice. Codex rejects `request_user_input` outside Plan mode
+unless `.codex/config.toml` enables `default_mode_request_user_input`. Gemini
+and Antigravity expose neither to hooks.
 
 ## Cloud sessions
 A setup script running `pre-commit install --hook-type pre-push` restores the
