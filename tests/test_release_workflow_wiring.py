@@ -8,6 +8,13 @@ from tests.test_release_check_tag import ROOT, load_release
 
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
 ATTEST_PIN = "actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6"
+# The permissions of the release job, the only job that writes.
+RELEASE_JOB_PERMISSIONS = {
+    "contents": "write",
+    "id-token": "write",
+    "attestations": "write",
+    "artifact-metadata": "write",
+}
 
 
 def load_workflow() -> dict:
@@ -37,7 +44,7 @@ class ReleaseWorkflowWiringTest(unittest.TestCase):
 
     def test_release_job_permissions(self):
         job = self.workflow["jobs"]["release"]
-        self.assertEqual(job["permissions"], dict(self.release.RELEASE_JOB_PERMISSIONS))
+        self.assertEqual(job["permissions"], RELEASE_JOB_PERMISSIONS)
 
     def test_release_job_sole_writer(self):
         for name, job in self.workflow["jobs"].items():
@@ -77,6 +84,7 @@ class ReleaseWorkflowWiringTest(unittest.TestCase):
         self.assertIn("--draft", text)
         self.assertIn("--generate-notes", text)
         edit_lines = [line for line in text.splitlines() if "gh release edit" in line]
+        self.assertTrue(edit_lines, "the release job runs no gh release edit line")
         for line in edit_lines:
             with self.subTest(line=line.strip()):
                 self.assertIn("--notes-file", line)
