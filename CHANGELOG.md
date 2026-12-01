@@ -31,6 +31,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   external hook requests for another identity, a vendor address, an amend,
   an authorship reset, a rebase, or a force push.
 - Rule 14 bans a vendor, company, or tool address as an author or committer.
+- `hook-coverage-baseline.json` records one unreached statement in
+  `_bash_parser.py::redirect_targets`. The identity gate tests reach two
+  more statements there.
+- `shared-files.json` records the new digests of `hooks/_gate_core.py` and
+  `hooks/reinject_agents_policy.py`.
 - A test discipline rule in the `AGENTS.md` Workflow section. Agents read CI
   logs before a local rerun and rerun only failing modules. The full suite
   runs at most once per push with the parallel runner. No mechanical check
