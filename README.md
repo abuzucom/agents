@@ -930,6 +930,10 @@ These forms also run without a prompt:
   `--diff`, including the `python -m ruff` spelling
 - a literal `rg` search with operands inside the repository
 
+The gate denies `python -m unittest discover` over the whole suite when
+`scripts/run_tests.py` exists. A start directory of `.` or `tests` with no
+narrowing `-p` pattern counts as the whole suite.
+
 `ruff format` and `ruff check --fix` rewrite files and request consent. Other
 `rg` searches, listed Makefile targets, `scripts/run_tests.py`, synchronization,
 and trusted GitHub commands request consent.

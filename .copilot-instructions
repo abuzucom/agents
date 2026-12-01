@@ -489,7 +489,8 @@ after all applicable tests pass.
 **Test discipline.** Read CI failure logs before rerunning tests locally.
 Rerun only failing modules and modules covering changed code. Run the full
 suite at most once per push with the parallel runner. Never run it serially or
-twice at once.
+twice at once. The command gate denies serial full-suite unittest discovery
+when `scripts/run_tests.py` exists. No check covers the rest.
 
 **Merge gate.** Run `scripts/check_merge_safety.py`.
 
