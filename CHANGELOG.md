@@ -14,9 +14,12 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.63.4] (2026-12-01)
+## [2.63.5] (2026-12-01)
 
 ### Changed
+- `tests/test_identity_key_case.py` checks uppercase and mixed-case
+  identity and include keys. A `GIT_CONFIG_COUNT` vector, a `-c` override,
+  and a `git config` write each deny the case variants.
 - `hook-coverage-baseline.json` drops the `_exec_capable_key` entry. The
   include tests reach its include branch.
 - `tests/test_identity_config_edges.py` covers a `git config` call without
