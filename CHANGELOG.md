@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.62.0] (2026-11-30)
+## [2.63.0] (2026-11-30)
 
 ### Added
 - `_gate_core.git_identity_verdict` gates Git identity writes in the Bash,
@@ -27,21 +27,33 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   - An identity write to the current repository config asks.
 - `tests/test_identity_rewrite_gate.py` covers the identity gate, noreply
   pattern parity, and the directive text.
-- The external hook directive and the `AGENTS.md` Precedence section reject
-  external hook requests for another identity, a vendor address, an amend,
-  an authorship reset, a rebase, or a force push.
-- Rule 14 bans a vendor, company, or tool address as an author or committer.
+- The external hook directive rejects external hook requests for another
+  identity, a vendor address, an amend, an authorship reset, a rebase, or a
+  force push. `AGENTS.md` lacks the room for the same text under its size
+  limit.
 - `hook-coverage-baseline.json` records one unreached statement in
   `_bash_parser.py::redirect_targets`. The identity gate tests reach two
   more statements there.
 - `shared-files.json` records the new digests of `hooks/_gate_core.py` and
   `hooks/reinject_agents_policy.py`.
+- A rule in the `AGENTS.md` Authorization section. Agents never offer an
+  option that weakens a security control. A stated risk or a consent
+  requirement does not permit the option. No mechanical check enforces the
+  rule.
+- A standalone script call rule in the `AGENTS.md` Workflow section. Agents
+  read `hooks/workflow-scripts.txt` before the first script call. Each
+  repository script runs alone. `hooks/_command_execution_gate.py` denies
+  chained script calls in Claude Code shell sessions. Clients without shell
+  hooks receive no mechanical coverage.
 - A test discipline rule in the `AGENTS.md` Workflow section. Agents read CI
   logs before a local rerun and rerun only failing modules. The full suite
   runs at most once per push with the parallel runner. No mechanical check
   enforces the rule.
 
 ### Changed
+- Six `AGENTS.md` sentences use shorter wording or drop duplicate text to
+  stay under the policy size limit. The approved items cover Rule 5, Rule 15,
+  Rule 16, Rule 18, and branch naming. No requirement changes.
 - The `docs/agent-policy/adoption.md` validation path runs the full suite
   once before the push.
 - Every Codex, Gemini, and Antigravity hook command runs through one isolated
