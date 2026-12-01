@@ -836,6 +836,17 @@ def _override_verdict(source: str, field: str, value: str, operator: dict) -> tu
                     f"operator identity in this repository config{IDENTITY_REWRITE_NOTE}")
 
 
+def _names_file_scope(token: str) -> bool:
+    """Return True when a git config token writes outside this repository.
+
+    git config parses options with parse-options. It accepts an attached
+    short value such as `-fother.cfg` and a long value after `=`.
+    """
+    if token.split("=", 1)[0] in IDENTITY_SCOPE_OPTIONS:
+        return True
+    return token.startswith("-f") and not token.startswith("--")
+
+
 def _identity_config_write(rest: list) -> tuple:
     """Return (key, value, unset) for a git config identity write, else None."""
     if any(token.split("=", 1)[0] in IDENTITY_READ_OPTIONS for token in rest):
@@ -861,7 +872,7 @@ def _identity_config_verdict(rest: list) -> tuple:
     if write is None:
         return "", ""
     key, value, unset = write
-    if any(token.split("=", 1)[0] in IDENTITY_SCOPE_OPTIONS for token in rest):
+    if any(_names_file_scope(token) for token in rest):
         return "deny", (f"git config writing {key} outside this repository"
                         f"{IDENTITY_REWRITE_NOTE}")
     if unset:
@@ -910,6 +921,18 @@ def _commit_identity_verdict(rest: list, operator: dict) -> tuple:
     return "", ""
 
 
+def _inline_alias_verdict(source: str, key: str) -> tuple:
+    """Return a deny for an alias that one git command defines inline.
+
+    Alias expansion reads repository config only. An inline alias makes one
+    name run a command the gate cannot read.
+    """
+    if not key.strip().lower().startswith("alias."):
+        return "", ""
+    return "deny", (f"{source} defines {key}, an alias the gate cannot read"
+                    f"{IDENTITY_REWRITE_NOTE}")
+
+
 def _include_override_verdict(source: str, key: str, writes_commit: bool) -> tuple:
     """Return a deny for a config include on a command that records an identity."""
     if not writes_commit or not _is_include_key(key):
@@ -929,6 +952,9 @@ def _global_identity_verdict(global_args: list, operator: dict,
             global_args[index + 1] if index + 1 < len(global_args) else "")
         key, _equals, value = setting.partition("=")
         key = key.strip().lower()
+        alias = _inline_alias_verdict(f"git {name}", key)
+        if alias[0]:
+            return alias
         include = _include_override_verdict(f"git {name}", key, writes_commit)
         if include[0]:
             return include
@@ -959,6 +985,9 @@ def _config_count_identity_verdict(environment: dict, operator: dict,
             return "", ""
         return "deny", f"{reason}, so the gate cannot read its identity settings"
     for key, value in settings:
+        alias = _inline_alias_verdict("GIT_CONFIG_COUNT", key)
+        if alias[0]:
+            return alias
         include = _include_override_verdict("GIT_CONFIG_COUNT", key, writes_commit)
         if include[0]:
             return include

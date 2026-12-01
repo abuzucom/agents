@@ -5,7 +5,7 @@
     "docs/gate-internals.md": "c7a67d9e8185176f17c620ad06906ec42fcee5fcb98e5fba50214c52d05cb4dd",
     "hooks/_bash_parser.py": "e5d35b99bc21ea94ea3f0cbc5e83da71359420fa60eeb0f1e7007259b6721f85",
     "hooks/_cmd_parser.py": "246febca4007230c77f0980bec98ee94e14e14b21d5dddf5567101a38c7d80b3",
-    "hooks/_gate_core.py": "656263f99303b6a411fde74c66b5f0c5f42f79094c61d52f538e4beec29933e0",
+    "hooks/_gate_core.py": "1955f1e9dca5b9b9a34de3e24eb5c7d6a0f16ca2eb47e7a36f731d8b7abd15e3",
     "hooks/_git_probe.py": "102376f55fe21f94b434a7843ad158a0dce55b9dbd5688e2e3f5b07ae1aa5c94",
     "hooks/_platform_policy.py": "c307db1286f61fa987bf898e9ec0843b33188ea56538a24d62fa0e98a968b24e",
     "hooks/_test_runners.py": "cf8db51dac329cbda8ee74fd5897f76504697cce102057014fad03ede997b3fa",

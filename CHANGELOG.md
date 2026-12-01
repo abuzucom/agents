@@ -14,9 +14,11 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.63.5] (2026-12-01)
+## [2.63.6] (2026-12-01)
 
 ### Changed
+- `tests/test_identity_alias_scope.py` covers inline aliases and attached
+  file scopes through the real hook entrypoints.
 - `tests/test_identity_key_case.py` checks uppercase and mixed-case
   identity and include keys. A `GIT_CONFIG_COUNT` vector, a `-c` override,
   and a `git config` write each deny the case variants.
@@ -45,6 +47,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   of the `AGENTS.md` test discipline rule.
 
 ### Fixed
+- An inline alias through `-c`, `--config-env`, or a `GIT_CONFIG_COUNT`
+  vector denies on every git command. Alias expansion reads repository
+  config only.
+- `git config` treats an attached `-f<file>` token as a file scope. An
+  identity write with that token denies.
 - Config includes on a subcommand that records an identity deny. The gate
   cannot read the identity an included file sets. The rule covers
   `include.path` and `includeIf.*.path` through `-c`, `--config-env`, and
