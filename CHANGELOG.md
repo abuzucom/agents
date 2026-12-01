@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.64.2] (2026-12-01)
+## [2.64.3] (2026-12-01)
 
 ### Added
 - `.gitattributes` sets the built-in `merge=binary` driver for the protected
@@ -22,6 +22,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   tree and records the path as unmerged. Git writes no conflict markers
   into a hook, a hook registration, or `scripts/banned_models.txt`.
   `tests/test_protected_merge_attributes.py` covers the rule.
+  `shared-files.json` gets the same driver. The gate-adoption check parses
+  it on every tool call. `tests/test_gate_manifest_merge_attributes.py`
+  covers it.
 - `hooks/enforce_gate_adoption.py` names an in-progress merge, rebase,
   cherry-pick, revert, or `git am` when the gate set check fails. It routes
   the one matching abort command to the active human. Plan mode, unattended
