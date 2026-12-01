@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.62.3] (2026-11-30)
+## [2.62.4] (2026-11-30)
 
 ### Added
 - Codex question buttons. `.codex/config.toml` enables
@@ -30,7 +30,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `ok to proceed`. "Approve?" and "Please approve the push?" count. Status
   text such as "Approved by CI" passes.
 - `hooks/detect_prose_options.py` prints a note and passes when its
-  arguments name no known `--client` value.
+  arguments name no known `--client` value. It also prints a note and
+  passes when a Codex Stop payload lacks `last_assistant_message`. A null
+  value passes without a note.
 - A test discipline rule in the `AGENTS.md` Workflow section. Agents read CI
   logs before a local rerun and rerun only failing modules. The full suite
   runs at most once per push with the parallel runner. No mechanical check

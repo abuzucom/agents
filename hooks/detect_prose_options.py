@@ -35,6 +35,7 @@ WORD_PATTERN = re.compile(r"[a-z]+")
 SENTENCE_ENDS = (". ", "! ")
 CLAUDE = "claude"
 CODEX = "codex"
+CODEX_MESSAGE_FIELD = "last_assistant_message"
 QUESTION_TOOL_NAMES = {CLAUDE: "AskUserQuestion", CODEX: "request_user_input"}
 BLOCK_TEMPLATE = ("The final message asks the active human to choose in prose. Ask through "
                   "{tool} instead. Use one question with two to four options and "
@@ -174,7 +175,14 @@ def check_codex(payload: dict) -> int:
     reaches Stop has already resolved any question call, so a final prose
     question never showed the user option buttons.
     """
-    message = payload.get("last_assistant_message")
+    if CODEX_MESSAGE_FIELD not in payload:
+        # Codex declares the field required and nullable. An absent field
+        # marks a changed payload contract, which would pass every stop.
+        print(f"{GATE}: the Codex Stop payload has no {CODEX_MESSAGE_FIELD} "
+              "field. Check the Codex hook schema. The check passed without a "
+              "scan.", file=sys.stderr)
+        return 0
+    message = payload.get(CODEX_MESSAGE_FIELD)
     if isinstance(message, str) and _offers_prose_choice(message):
         reason = BLOCK_TEMPLATE.format(tool=QUESTION_TOOL_NAMES[CODEX])
         print(json.dumps({"decision": "block", "reason": reason}))
