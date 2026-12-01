@@ -14,9 +14,12 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.63.1] (2026-12-01)
+## [2.63.2] (2026-12-01)
 
 ### Changed
+- The serial full-suite denial follows a `scripts/run_tests.py` link to its
+  target. A link to a regular file enables the denial. A link to a
+  directory and a dangling link leave the earlier verdict in place.
 - `hooks/_command_execution_gate.py` denies serial full-suite
   `python -m unittest discover` when `scripts/run_tests.py` exists. A start
   directory that is the project root or its `tests` directory counts as the
