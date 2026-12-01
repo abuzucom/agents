@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.63.1] (2026-12-01)
+## [2.63.2] (2026-12-01)
 
 ### Added
 - `.gitattributes` unsets the merge attribute for the protected gate
@@ -33,6 +33,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   state and inexact abort spellings.
   `tests/test_conflict_scanner_contract.py` covers the scanner contract and
   the fallback for an absent or malformed scanner.
+  `tests/test_rebase_apply_recovery.py` covers a rebase on the apply
+  backend.
 
 ### Fixed
 - Nine hook entry points treated a `SyntaxError` in a shared module as an
