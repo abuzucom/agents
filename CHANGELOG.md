@@ -32,6 +32,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `git config user.email` with a `[bot]` noreply address denies.
 - `tests/test_identity_override_sources.py` covers each override source in
   a temporary repository.
+- `hooks/detect_prose_options.py` skips closed fenced code blocks,
+  blockquote lines, inline code spans, and double-quoted text before the
+  prose scan. A final message that quotes a reviewer finding or an example
+  question no longer blocks the stop. A question outside those regions still
+  blocks. A fence without a closing marker hides nothing. The scan keeps the
+  lines after the unmatched opening marker.
+- A fence closes only on the opening character at the opening length or
+  longer, followed by whitespace alone. A shorter or different marker stays
+  fence content. The scan skips inline code spans of any backtick width.
 
 ### Changed
 - `tests/test_block_destructive_bash.py` checks the global option spelling
