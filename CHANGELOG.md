@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.62.6] (2026-12-01)
+## [2.62.7] (2026-12-01)
 
 ### Fixed
 - `hooks/detect_prose_options.py` skips closed fenced code blocks,
@@ -23,6 +23,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   question no longer blocks the stop. A question outside those regions still
   blocks. A fence without a closing marker hides nothing. The scan keeps the
   lines after the unmatched opening marker.
+- A fence closes only on the opening character at the opening length or
+  longer, followed by whitespace alone. A shorter or different marker stays
+  fence content. The scan skips inline code spans of any backtick width.
 
 ## [2.62.4] (2026-11-30)
 

@@ -36,13 +36,17 @@ SENTENCE_ENDS = (". ", "! ")
 # A report that quotes a finding or an example question asks the active
 # human nothing. The scan skips fenced blocks, blockquote lines, inline code,
 # and double-quoted text.
-FENCE_MARKERS = ("```", "~~~")
+# Markdown closes a fence only with the opening character at the opening
+# length or longer, followed by nothing but whitespace.
+FENCE_RUN_PATTERN = re.compile(r"`{3,}|~{3,}")
 BLOCKQUOTE_MARKER = ">"
-INLINE_CODE_PATTERN = re.compile(r"`[^`\n]*`")
+# A code span opens with a run of backticks and closes at the next run of the
+# same width.
+BACKTICK_RUN_PATTERN = re.compile(r"`+")
 STRAIGHT_QUOTE_PATTERN = re.compile(r'"[^"\n]*"')
 # The escapes keep this file ASCII. They match left and right curly quotes.
 CURLY_QUOTE_PATTERN = re.compile("“[^”\n]*”")
-QUOTED_PATTERNS = (INLINE_CODE_PATTERN, STRAIGHT_QUOTE_PATTERN, CURLY_QUOTE_PATTERN)
+QUOTED_PATTERNS = (STRAIGHT_QUOTE_PATTERN, CURLY_QUOTE_PATTERN)
 CLAUDE = "claude"
 CODEX = "codex"
 CODEX_MESSAGE_FIELD = "last_assistant_message"
@@ -139,11 +143,53 @@ def _asks_approval(sentence: str) -> bool:
         f" {phrase} " in padded for phrase in APPROVAL_PHRASES)
 
 
+def _find_span_closer(runs: list, opener: int) -> int:
+    """Return the index of the next backtick run as wide as the opener, or -1."""
+    width = len(runs[opener].group())
+    for candidate in range(opener + 1, len(runs)):
+        if len(runs[candidate].group()) == width:
+            return candidate
+    return -1
+
+
+def _strip_code_spans(line: str) -> str:
+    """Return one line without code spans of any backtick width.
+
+    A backtick run without a closing run of the same width stays as text.
+    """
+    runs = list(BACKTICK_RUN_PATTERN.finditer(line))
+    pieces = []
+    position = 0
+    index = 0
+    while index < len(runs):
+        closer = _find_span_closer(runs, index)
+        if closer < 0:
+            index += 1
+            continue
+        pieces.append(line[position:runs[index].start()])
+        pieces.append(" ")
+        position = runs[closer].end()
+        index = closer + 1
+    pieces.append(line[position:])
+    return "".join(pieces)
+
+
 def _strip_inline(line: str) -> str:
     """Return one line without inline code spans or double-quoted text."""
+    line = _strip_code_spans(line)
     for pattern in QUOTED_PATTERNS:
         line = pattern.sub(" ", line)
     return line
+
+
+def _closes_fence(stripped: str, opening: str) -> bool:
+    """Return whether one line closes the fence that the opening run started."""
+    marker = FENCE_RUN_PATTERN.match(stripped)
+    if marker is None:
+        return False
+    run = marker.group()
+    return (run[0] == opening[0] and len(run) >= len(opening)
+            and not stripped[marker.end():].strip())
 
 
 def _strip_quoted(text: str) -> str:
@@ -155,18 +201,23 @@ def _strip_quoted(text: str) -> str:
     """
     kept = []
     fenced = []
-    in_fence = False
+    opening = ""
     for line in text.splitlines():
         stripped = line.lstrip()
-        if stripped.startswith(FENCE_MARKERS):
-            in_fence = not in_fence
-            fenced = []
+        if opening:
+            if _closes_fence(stripped, opening):
+                opening = ""
+                fenced = []
+            else:
+                fenced.append(line)
             continue
-        if in_fence:
-            fenced.append(line)
-        elif not stripped.startswith(BLOCKQUOTE_MARKER):
+        marker = FENCE_RUN_PATTERN.match(stripped)
+        if marker is not None:
+            opening = marker.group()
+            continue
+        if not stripped.startswith(BLOCKQUOTE_MARKER):
             kept.append(_strip_inline(line))
-    if in_fence:
+    if opening:
         kept.extend(_strip_inline(line) for line in fenced
                     if not line.lstrip().startswith(BLOCKQUOTE_MARKER))
     return "\n".join(kept)
