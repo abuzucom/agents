@@ -201,7 +201,10 @@ def _recovery_decision(client: str, payload: dict, tool_input: object, failure: 
         return _deny(client, failure)
     reason = (f"{failure}. A git {operation} is in progress. {abort} restores the "
               "tree from before the operation")
-    attended = payload.get("permission_mode") != core.PLAN_MODE
+    # Only an interactive session has a human to answer the ask. Plan mode
+    # forbids the write the abort performs.
+    mode = core.require_str(payload.get("permission_mode"))
+    attended = mode in core.INTERACTIVE_MODES and mode != core.PLAN_MODE
     if (_command(tool_input) == abort and attended and client not in DENY_ONLY_CLIENTS
             and _cwd_in_root(payload, root)):
         return core.decide(GATE, payload, "ask", reason)
