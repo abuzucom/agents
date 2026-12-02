@@ -195,7 +195,7 @@ class EvasionTest(unittest.TestCase):
         "rm -r /tmp/x",
         "rm --recursive /tmp/x",
         "git -C . rebase main",
-        "git -c user.name=x commit --amend",
+        "git -c core.quotepath=false commit --amend",
         "git --no-pager rebase main",
         "git --git-dir=/tmp/g --work-tree=/tmp/w rebase main",
         "git push --force-with-lease=main:abc123",
