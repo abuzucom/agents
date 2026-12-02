@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.66.0] (2026-12-02)
+## [2.66.1] (2026-12-02)
 
 ### Fixed
 - The other slow classes in `tests/test_sync_digest_index.py` fit the hook
