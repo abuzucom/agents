@@ -29,6 +29,7 @@ calling a tier 1 checker.
 | Prose choices without a question call block one stop (advisory) | `hooks/detect_prose_options.py` |
 | Codex `request_user_input` calls follow the same question shape | `hooks/native_client_gate.py`, `hooks/enforce_single_question.py` |
 | Codex prose choices block one stop (advisory) | `hooks/detect_prose_options.py --client codex` |
+| A conflicting or unpreviewable merge, pull, rebase, cherry-pick, revert, am, stash apply, or merge checkout denies. Codex, Gemini, and Antigravity reach it through `hooks/native_client_gate.py`. Pi reaches it through `hooks/pi_client_gate.py` | `hooks/_gate_core.py` through the Bash, PowerShell, and CMD gates |
 
 Multi-repository cloud sessions load no repository hooks.
 

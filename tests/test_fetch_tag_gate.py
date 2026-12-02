@@ -45,7 +45,7 @@ TAG_FREE_COMMANDS = (
     "git fetch --no-tags --no-prune-tags --prune origin",
     "git fetch --no-tags --no-prune-tags ./template "
     "refs/tags/v2.46.0:refs/remotes/template/v2.46.0",
-    "git pull --no-tags --no-prune origin main",
+    "git pull --ff-only --no-tags --no-prune origin main",
 )
 
 
