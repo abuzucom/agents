@@ -458,10 +458,12 @@ def _unittest_accepted(arguments: list, project_dir: str) -> bool:
 
 
 def _parallel_runner_present(project_dir: str) -> bool:
-    """Return whether the parallel runner is a regular file, not a link, in the project."""
+    """Return whether the parallel runner is a regular file or a link to one in the project."""
+    # Presence only tightens the gate. Following a link cannot loosen any verdict.
     try:
-        details = os.lstat(os.path.join(project_dir, PARALLEL_RUNNER_SCRIPT))
+        details = os.stat(os.path.join(project_dir, PARALLEL_RUNNER_SCRIPT))
     except OSError:
+        # A missing runner or a dangling link leaves the earlier verdict in place.
         return False
     return stat.S_ISREG(details.st_mode)
 
