@@ -10,7 +10,8 @@ POLICY_DENIAL_EXIT_CODE = 2
 
 try:
     import _gate_core as core
-except ImportError as error:
+except (ImportError, SyntaxError) as error:
+    # Conflict markers in a shared module raise SyntaxError. Deny the same way.
     print(f"shared gate core import failed ({error}). Stop. Report this "
           "denial to the active human. Do not retry a variant or propose "
           "a gate change.", file=sys.stderr)

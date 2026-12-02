@@ -14,19 +14,20 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.64.1] (2026-12-01)
+## [2.65.3] (2026-12-02)
 
 ### Added
-- A sign-off question shape. `hooks/enforce_single_question.py` accepts a
-  question with no `(Recommended)` option and exactly one option ending
-  with `(Requires sign-off)`. An open choice keeps the one `(Recommended)`
-  option first and carries no sign-off marker. The gate denies a question
-  that mixes the two markers. The Codex native gate applies the same check.
-- The gate checklist in `hooks/require_consent.py` tells agents to end a
-  gated option label with `(Requires sign-off)`. It still forbids marking
-  that option `(Recommended)`.
+- `scripts/check_gate_adoption.py` and `scripts/check_conflict_markers.py`
+  get the built-in `merge=binary` driver. The gate-adoption hook runs both
+  scripts on every tool call. `tests/test_gate_script_merge_attributes.py`
+  covers both.
 
 ### Changed
+- The merge-abort exit in `hooks/enforce_gate_adoption.py` checks the
+  permission mode against `core.INTERACTIVE_MODES` at the routing line.
+  The verdicts stay the same. `core.decide` already denied every other mode.
+  `tests/test_abort_permission_modes.py` pins each mode at the hook
+  boundary.
 - `tests/test_identity_alias_scope.py` covers inline aliases and attached
   file scopes through the real hook entrypoints.
 - `tests/test_identity_key_case.py` checks uppercase and mixed-case
@@ -41,20 +42,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   denies as a name override.
 - `tests/test_identity_rewrite_gate.py` keeps the non-identity override
   case. The exact operator cases moved to the temporary repository tests.
-- `hooks/_command_execution_gate.py` denies serial full-suite
-  `python -m unittest discover` when `scripts/run_tests.py` exists. A start
-  directory that is the project root or its `tests` directory counts as the
-  full suite unless its `-p` pattern holds a literal character after a
-  `test_` prefix. The gate compares file identity. Case variants and links
-  to those directories count. Broad patterns such as `t*.py` and
-  `*test*.py` count as the full suite. The denial names
-  the parallel runner and the narrowing form. Module runs and narrowed
-  discovery stay allowed. Projects without the parallel runner keep the
-  earlier verdict. Repeated long and short spellings of `-s` and `-p`
-  resolve to the last value, as in unittest. A start directory that
-  resolves outside the project matches neither full-suite directory.
-- `docs/agent-policy/enforcement.md` names the gate. No check covers the rest
-  of the `AGENTS.md` test discipline rule.
 
 ### Fixed
 - An inline alias through `-c`, `--config-env`, or a `GIT_CONFIG_COUNT`
@@ -89,6 +76,67 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `git config user.email` with a `[bot]` noreply address denies.
 - `tests/test_identity_override_sources.py` covers each override source in
   a temporary repository.
+
+## [2.65.0] (2026-12-01)
+
+### Added
+- `.gitattributes` sets the built-in `merge=binary` driver for the protected
+  gate inventory. A conflicting merge keeps the current version in the working
+  tree and records the path as unmerged. Git writes no conflict markers
+  into a hook, a hook registration, or `scripts/banned_models.txt`.
+  `tests/test_protected_merge_attributes.py` covers the rule.
+  `shared-files.json` gets the same driver. The gate-adoption check parses
+  it on every tool call. `tests/test_gate_manifest_merge_attributes.py`
+  covers it.
+- `hooks/enforce_gate_adoption.py` names an in-progress merge, rebase,
+  cherry-pick, revert, or `git am` when the gate set check fails. It routes
+  the one matching abort command to the active human. Plan mode, unattended
+  modes, chained commands, and Gemini and Antigravity still deny.
+- `scripts/check_gate_adoption.py` reports unresolved merge conflict
+  markers in a hook by name. A plain syntax error keeps the unreadable
+  finding.
+- `tests/test_abort_routing_boundaries.py` covers linked worktree merge
+  state and inexact abort spellings.
+  `tests/test_conflict_scanner_contract.py` covers the scanner contract and
+  the fallback for an absent or malformed scanner.
+  `tests/test_rebase_apply_recovery.py` covers a rebase on the apply
+  backend.
+- A sign-off question shape. `hooks/enforce_single_question.py` accepts a
+  question with no `(Recommended)` option and exactly one option ending
+  with `(Requires sign-off)`. An open choice keeps the one `(Recommended)`
+  option first and carries no sign-off marker. The gate denies a question
+  that mixes the two markers. The Codex native gate applies the same check.
+- The gate checklist in `hooks/require_consent.py` tells agents to end a
+  gated option label with `(Requires sign-off)`. It still forbids marking
+  that option `(Recommended)`.
+
+### Changed
+- `hooks/_command_execution_gate.py` denies serial full-suite
+  `python -m unittest discover` when `scripts/run_tests.py` exists. A start
+  directory that is the project root or its `tests` directory counts as the
+  full suite unless its `-p` pattern holds a literal character after a
+  `test_` prefix. The gate compares file identity. Case variants and links
+  to those directories count. Broad patterns such as `t*.py` and
+  `*test*.py` count as the full suite. The denial names
+  the parallel runner and the narrowing form. Module runs and narrowed
+  discovery stay allowed. Projects without the parallel runner keep the
+  earlier verdict. Repeated long and short spellings of `-s` and `-p`
+  resolve to the last value, as in unittest. A start directory that
+  resolves outside the project matches neither full-suite directory.
+- `docs/agent-policy/enforcement.md` names the gate. No check covers the rest
+  of the `AGENTS.md` test discipline rule.
+
+### Fixed
+- Nine hook entry points treated a `SyntaxError` in a shared module as an
+  unhandled error. Exit code 1 let the tool call through in Claude Code.
+  The import guards now deny with exit code 2 for `SyntaxError` too.
+- `shared-files.json` records the changed shared hook and checker digests.
+- The merge-abort exit in `hooks/enforce_gate_adoption.py` asks only when
+  the tool call's `cwd` sits in the same working tree as the merge state.
+  A different repository, a nested linked worktree, and a missing `cwd`
+  deny. `tests/test_abort_cwd_binding.py` covers the binding.
+  `tests/test_abort_cwd_walk_limits.py` covers a cwd with no repository
+  above it and a cwd beyond the walk bound.
 - `hooks/detect_prose_options.py` skips closed fenced code blocks,
   blockquote lines, inline code spans, and double-quoted text before the
   prose scan. A final message that quotes a reviewer finding or an example
