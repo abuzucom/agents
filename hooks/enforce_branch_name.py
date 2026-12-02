@@ -61,6 +61,11 @@ SHELL_TOOLS = frozenset({
     "run_command", "run_shell_command",
 })
 CMD_TOOLS = frozenset({"CMD", "Cmd", "CommandPrompt"})
+# Claude Code sends skill-injected shell commands to this event and never to
+# PreToolUse. The payload carries tool_name and tool_input like a tool call,
+# so the PreToolUse checks apply unchanged.
+SKILL_SHELL_EVENT = "PreSkillShellCommand"
+TOOL_CALL_EVENTS = ("PreToolUse", "BeforeTool", SKILL_SHELL_EVENT)
 FILE_WRITE_TOOLS = frozenset({"Edit", "MultiEdit", "NotebookEdit", "Write"})
 BRANCH_MUTATION_SUBCOMMANDS = frozenset({
     "branch",
@@ -1314,7 +1319,7 @@ def _run(args: argparse.Namespace) -> int:
     else:
         project_dir = core.project_dir(payload)
     event = payload.get("hook_event_name", "SessionStart")
-    if event in ("PreToolUse", "BeforeTool") or args.client == "antigravity":
+    if event in TOOL_CALL_EVENTS or args.client == "antigravity":
         return _handle_pre_tool_use(payload, project_dir, args.client)
     if event in ("Stop", "SubagentStop"):
         return handle_stop_event(payload, project_dir)
