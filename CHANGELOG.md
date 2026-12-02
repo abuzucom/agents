@@ -14,6 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.64.1] (2026-12-02)
+
+### Added
+- `.gitattributes` marks `shared-files.json`, `policy-digests.json`, and
+  the five client hook configurations with `merge=binary`. A merge conflict
+  on one of these files keeps the current branch copy and writes no
+  conflict markers. The adoption gate can still parse the file. Git still
+  flags the path as conflicted. `scripts/sync.py` regenerates the manifests
+  after the merge. `tests/test_gitattributes_manifest_merge.py` checks the
+  attributes and a real conflicted merge.
+
 ## [2.64.0] (2026-12-01)
 
 ### Added

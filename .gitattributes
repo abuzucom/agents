@@ -12,3 +12,15 @@ CONVENTIONS.md text eol=lf
 .copilot-instructions text eol=lf
 .github/copilot-instructions.md text eol=lf
 docs/agent-policy/*.md text eol=lf
+
+# Keep this branch's copy of each gate manifest on a merge conflict. The
+# adoption gate parses these files on every tool call. Conflict markers
+# make them unparseable and lock every tool. Regenerate the manifests with
+# scripts/sync.py after the merge instead of resolving them by hand.
+shared-files.json merge=binary
+policy-digests.json merge=binary
+.claude/settings.json merge=binary
+.codex/hooks.json merge=binary
+.gemini/settings.json merge=binary
+.agents/hooks.json merge=binary
+hooks/claude-code-settings.example.json merge=binary
