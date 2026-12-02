@@ -801,7 +801,11 @@ uses `.claude/settings.json`. Codex uses `.codex/hooks.json`. Gemini uses its
 client settings. Antigravity uses `.agents/hooks.json`. The example settings
 file carries Claude Code registrations for adopters. `SessionStart` can add
 context. `PreToolUse` can return `ask` or deny with exit 2. In unattended modes,
-gated actions deny because no user can answer.
+gated actions deny because no user can answer. Every Claude Code `PreToolUse`
+handler sets `"onFailure": "block"`. A gate that fails or times out then
+blocks the call on Claude Code v2.1.295 or later. Claude Code also sends
+skill-injected shell commands to `PreSkillShellCommand` registrations of the
+shell gates on v2.1.332 or later. That event can only block.
 
 The tested command corpus and known command writers bound these claims. A
 writer or command form outside those sets can pass. PowerShell and CMD tests

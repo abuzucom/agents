@@ -134,7 +134,10 @@ blocking gate does not authorize another act.
 The destructive gate set includes the Bash, PowerShell, CMD, shared parser,
 platform policy, shared gate, and parity test files. Register Bash, PowerShell,
 and available CMD `PreToolUse` matchers. Require matching Git and destructive
-verdicts across all shell gates.
+verdicts across all shell gates. Every Claude Code `PreToolUse` handler sets
+`"onFailure": "block"`. Claude Code also registers the Bash and PowerShell
+gates on `PreSkillShellCommand` with `"onFailure": "block"`.
+`tests/test_hook_failure_policy.py` checks both registrations.
 
 ## Agent prose gate
 `scripts/check_agent_prose_gate.py` fails agent-labeled commits and pull

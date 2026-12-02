@@ -43,6 +43,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 POLICY_DENIAL_EXIT_CODE = 2
+# Events whose payload carries a shell command in tool_name and tool_input.
+TOOL_CALL_EVENTS = ("PreToolUse", "PreSkillShellCommand")
 
 try:
     import _gate_core as core
@@ -242,7 +244,8 @@ def main() -> int:
     payload = core.read_payload(empty_is_session_start=True) or {}
     project_dir = core.project_dir(payload)
     event = payload.get("hook_event_name", "SessionStart")
-    if event == "PreToolUse":
+    # Skill-injected shell commands reach PreSkillShellCommand, never PreToolUse.
+    if event in TOOL_CALL_EVENTS:
         return _handle_pre_tool_use(payload, project_dir)
     return _handle_session_start(project_dir)
 

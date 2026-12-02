@@ -14,7 +14,21 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.66.1] (2026-12-02)
+## [2.67.0] (2026-12-02)
+
+### Added
+- Claude Code skill-injected shell commands reach the shell gates. Both
+  settings files register `PreSkillShellCommand` for
+  `enforce_gate_adoption.py`, `enforce_branch_name.py`,
+  `block_destructive_bash.py`, `enforce_git_identity.py`, and
+  `block_destructive_powershell.py`. `enforce_branch_name.py` and
+  `enforce_git_identity.py` route the event to the `PreToolUse` checks.
+  The event needs Claude Code v2.1.332 or later.
+  `tests/test_skill_shell_gate.py` covers each gate.
+- Every Claude Code `PreToolUse` handler and every `PreSkillShellCommand`
+  handler sets `"onFailure": "block"`. A gate that crashes, cannot launch,
+  or times out blocks the call on Claude Code v2.1.295 or later.
+  `tests/test_hook_failure_policy.py` checks both settings files.
 
 ### Fixed
 - The other slow classes in `tests/test_sync_digest_index.py` fit the hook

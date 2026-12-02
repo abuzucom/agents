@@ -67,6 +67,26 @@ Claude Code, Codex, and Gemini pass `session_id` to hooks. Their
 no native consent prompt. Its zone deletes still deny. Antigravity
 passes no session id. The zone helper stays denied there.
 
+Every Claude Code `PreToolUse` handler sets `"onFailure": "block"`. A gate
+that crashes, cannot launch, or times out then blocks the tool call. Claude
+Code v2.1.295 or later honors the field. Earlier versions ignore it and let
+the call run. `UserPromptSubmit` keeps the default, because a broken hook
+there would block every prompt. `Stop` and `SubagentStop` ignore the field.
+
+Skill-injected shell commands skip `PreToolUse`. Claude Code sends each one
+to `PreSkillShellCommand` only. The registrations for that event run
+`enforce_gate_adoption.py`, `enforce_branch_name.py`,
+`block_destructive_bash.py`, `enforce_git_identity.py`, and
+`block_destructive_powershell.py` with `"onFailure": "block"`. Both
+`enforce_branch_name.py` and `enforce_git_identity.py` route the event to the
+`PreToolUse` checks. The event can only block. Claude Code blocks an ask
+there the same way as a deny. The event needs Claude Code v2.1.332 or later.
+Earlier versions run injected commands with no gate and warn about an
+unknown event. `requiredMinimumVersion` takes effect only in managed
+settings. Organization administrators set it there to enforce the floor.
+No repository check enforces it. Codex, Gemini, Antigravity, and Pi expose
+no skill-injected command surface to hooks.
+
 Claude Code hooks check the `AskUserQuestion` shape. A Stop hook flags prose
 choices as advice. The Codex native gate sends `request_user_input` to the
 same shape check. The Codex Stop hook reads `last_assistant_message` and flags
