@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.65.2] (2026-12-02)
+## [2.65.3] (2026-12-02)
 
 ### Added
 - `scripts/check_gate_adoption.py` and `scripts/check_conflict_markers.py`
@@ -23,6 +23,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   covers both.
 
 ### Changed
+- The serial full-suite denial follows a `scripts/run_tests.py` link to its
+  target. A link to a regular file enables the denial. A link to a
+  directory and a dangling link leave the earlier verdict in place.
 - The merge-abort exit in `hooks/enforce_gate_adoption.py` checks the
   permission mode against `core.INTERACTIVE_MODES` at the routing line.
   The verdicts stay the same. `core.decide` already denied every other mode.
