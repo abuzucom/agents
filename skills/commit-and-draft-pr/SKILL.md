@@ -54,15 +54,53 @@ Ask before each push. Name the branch explicitly:
    `python scripts/trusted_gh.py run pr create --draft --title <title> --body-file .comment-drafts/<file>`.
 4. Do not set labels.
 
+## Merge
+
+Run each step alone and in order. Stop on the first failure.
+
+1. Fetch the target with `python scripts/trusted_git.py fetch <repository> [refspec...]`.
+   Never run `git pull`. The shell gates deny it.
+2. Resolve the target to its commit ID with
+   `git rev-parse --verify <ref>^{commit}`. The shell gates accept only a
+   full commit ID. A branch can move after the check. A commit ID cannot.
+3. Run `python scripts/check_merge_safety.py <commit-id>`. A
+   `gate manifest would conflict: <file>` line names a manifest that the
+   merge would break. Stop and report the file to the active human.
+4. Run `git merge --no-ff --no-commit <commit-id>`. The shell gates repeat
+   the manifest check on that exact commit before the merge starts.
+5. Never resolve `shared-files.json` or `policy-digests.json` by hand.
+   Regenerate them:
+   - `python scripts/sync.py --write-shared`
+   - `python scripts/sync.py`
+6. Verify:
+   - `python scripts/sync.py --check`
+   - `python scripts/check_gate_adoption.py`
+   - `python scripts/check_conflict_markers.py`
+7. Commit with the steps in the Commit section.
+
+Agents never run `git merge-tree` from a shell. The gates classify it as
+an unresolved alias. The safety script and the shell gates run the trial
+merge internally.
+
+When a merge leaves the gate set incomplete, the adoption gate routes
+`git merge --abort` to the active human. Run it alone. Every other tool
+stays denied until the gate set is complete.
+
 ## Client map
 
 - Claude asks with the structured question tool.
 - Codex, Gemini, and Antigravity ask in chat.
+- Claude, Codex, Gemini, Antigravity, and Pi receive the same merge
+  preflight through the shared gates.
 
 ## Enforcement
 
 Tier 3 guidance for staging and drafting. `check_commit_message.py`,
 `check_commit_attribution.py`, `check_changelog.py`, and the agent prose
 gate run in CI.
+
+Tier 1 for merges. `hooks/_gate_core.py` denies `git pull` and a
+`git merge` that would conflict on a gate manifest.
+`tests/test_merge_manifest_preflight.py` backs the check.
 
 Tiers: `docs/enforcement-matrix.md`.

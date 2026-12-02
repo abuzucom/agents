@@ -60,6 +60,17 @@ spelling or link, counts as the full suite unless its `-p` pattern holds a
 literal character after a `test_` prefix. No check covers the rest of the
 `AGENTS.md` test discipline rule.
 
+The shell gates run a trial merge before every `git merge`. They deny a
+merge that would conflict on `shared-files.json`, `policy-digests.json`, or
+a client hook configuration. They deny a merge without exactly one resolvable
+revision. The revision must be a full commit ID. A branch or other ref can
+move between the check and the merge. They deny every `git pull`. Fetch first and then merge.
+`scripts/check_merge_safety.py` runs the same trial merge.
+`tests/test_merge_manifest_preflight.py`,
+`tests/test_merge_preflight_branches.py`,
+`tests/test_merge_commit_id_target.py`, and
+`tests/test_merge_safety_manifest_conflict.py` back these checks.
+
 The gates route acts that need consent to the active human. Unattended sessions
 refuse those acts.
 Delete inside the session's own `.scratch/<id>/` or `.worktrees/<id>/` only

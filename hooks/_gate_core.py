@@ -1039,6 +1039,132 @@ def git_identity_verdict(args: list, environment: list = None, cwd: str = "") ->
     return verdict
 
 
+# A merge conflict in one of these files can leave the adoption gate or the
+# policy sync unable to parse it. The merge preflight refuses such a merge
+# before it starts.
+GATE_MANIFESTS = frozenset({
+    "shared-files.json",
+    "policy-digests.json",
+    ".claude/settings.json",
+    ".codex/hooks.json",
+    ".gemini/settings.json",
+    ".agents/hooks.json",
+    "hooks/claude-code-settings.example.json",
+})
+MERGE_CONTROL_OPTIONS = frozenset({"--abort", "--continue", "--quit"})
+MERGE_VALUE_OPTIONS = frozenset({
+    "-m", "-F", "-s", "-X", "--message", "--file", "--strategy",
+    "--strategy-option", "--cleanup", "--into-name",
+})
+MERGE_UNRELATED_OPTION = "--allow-unrelated-histories"
+# A branch or other ref can move between the preflight and the separate
+# `git merge` process. A full object ID names one immutable commit, so the
+# checked commit is the merged commit. SHA-256 repositories use 64 digits.
+FULL_COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+COMMIT_ID_REASON = (
+    "git merge needs a full commit ID. Resolve it with "
+    "git rev-parse --verify <ref>^{commit}")
+MERGE_TREE_CONFLICT_EXIT_CODE = 1
+MERGE_PREFLIGHT_TIMEOUT_SECONDS = 10
+MERGE_SKILL = "skills/commit-and-draft-pr/SKILL.md"
+MERGE_GUIDANCE = (f"Follow the Merge section of {MERGE_SKILL}: run "
+                  "python scripts/check_merge_safety.py <revision> first")
+PULL_REASON = (
+    "git pull merges a target the pre-merge manifest check cannot see "
+    "before the fetch. Fetch with python scripts/trusted_git.py fetch, then "
+    f"run git merge <remote>/<branch>. {MERGE_GUIDANCE}")
+
+
+def _merge_directory(global_args: list, cwd: str) -> str:
+    """Return the directory a merge runs in, or "" for unreadable globals."""
+    directory = os.path.realpath(cwd or os.getcwd())
+    index = 0
+    while index < len(global_args):
+        if global_args[index] != "-C" or index + 1 >= len(global_args):
+            return ""
+        directory = os.path.realpath(
+            os.path.join(directory, global_args[index + 1]))
+        index += OPTION_WITH_VALUE_TOKEN_COUNT
+    return directory
+
+
+def _merge_operands(rest: list) -> tuple:
+    """Return (targets, options) of a git merge argument list."""
+    targets, options = [], []
+    index = 0
+    while index < len(rest):
+        token = rest[index]
+        if token == "--":
+            targets.extend(rest[index + 1:])
+            break
+        if token in MERGE_VALUE_OPTIONS:
+            index += OPTION_WITH_VALUE_TOKEN_COUNT
+            continue
+        if token.startswith("-"):
+            options.append(token)
+        else:
+            targets.append(token)
+        index += 1
+    return targets, options
+
+
+def _run_merge_git(directory: str, args: list) -> tuple:
+    """Run one bounded Git query for the merge preflight."""
+    command = ["git", "-C", directory, "-c", "core.fsmonitor=false", *args]
+    try:
+        result = subprocess.run(
+            command, capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=MERGE_PREFLIGHT_TIMEOUT_SECONDS,
+            check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return -1, sanitize(error)
+    return result.returncode, result.stdout
+
+
+def conflicted_gate_manifests(directory: str, target: str, options: list) -> tuple:
+    """Return (manifests, error) for a trial merge of HEAD and `target`."""
+    code, _output = _run_merge_git(
+        directory, ["rev-parse", "--verify", "--quiet", "--end-of-options",
+                    f"{target}^{{commit}}"])
+    if code != 0:
+        return [], f"git merge target {sanitize(target)} does not resolve to a commit"
+    trial = ["merge-tree", "--write-tree", "--name-only", "--no-messages"]
+    if MERGE_UNRELATED_OPTION in options:
+        trial.append(MERGE_UNRELATED_OPTION)
+    code, output = _run_merge_git(directory, [*trial, "HEAD", target])
+    if code == 0:
+        return [], ""
+    if code != MERGE_TREE_CONFLICT_EXIT_CODE:
+        return [], ("the trial merge failed. The pre-merge check needs Git "
+                    "2.38 or later and a shared merge base")
+    paths = [line.strip() for line in output.splitlines()[1:] if line.strip()]
+    return sorted(set(paths) & GATE_MANIFESTS), ""
+
+
+def _git_merge_preflight_verdict(rest: list, global_args: list, cwd: str) -> tuple:
+    """Return a deny when a merge would conflict on a gate manifest."""
+    targets, options = _merge_operands(rest)
+    if any(option in MERGE_CONTROL_OPTIONS for option in options):
+        return "", ""
+    if len(targets) != 1:
+        return "deny", ("git merge needs exactly one named revision for the "
+                        f"pre-merge manifest check. {MERGE_GUIDANCE}")
+    if not FULL_COMMIT_ID.fullmatch(targets[0]):
+        return "deny", f"{COMMIT_ID_REASON}. {MERGE_GUIDANCE}"
+    directory = _merge_directory(global_args, cwd)
+    if not directory:
+        return "deny", ("git merge with global options other than -C: the "
+                        f"pre-merge manifest check cannot read them. {MERGE_GUIDANCE}")
+    manifests, error = conflicted_gate_manifests(directory, targets[0], options)
+    if error:
+        return "deny", f"{error}. {MERGE_GUIDANCE}"
+    if manifests:
+        return "deny", (f"gate manifest would conflict: {', '.join(manifests)}. "
+                        "A conflict there can break the gate path. "
+                        f"{MERGE_GUIDANCE}")
+    return "", ""
+
+
 def git_verdict(args: list, cwd: str = "", environment: list = None,
                 alias_chain: tuple = ()) -> tuple:
     """Return (decision, reason) for a git argument list.
@@ -1073,6 +1199,13 @@ def _git_operation_verdict(args: list, cwd: str, environment: list,
         fetch_decision = _git_fetch_tag_verdict(subcommand, rest, global_args)
         if fetch_decision[0]:
             return fetch_decision
+    if subcommand == "pull":
+        return "deny", PULL_REASON
+    if subcommand == "merge":
+        global_args = args[:len(args) - len(rest) - 1]
+        merge_decision = _git_merge_preflight_verdict(rest, global_args, cwd)
+        if merge_decision[0]:
+            return merge_decision
     alias_decision = alias_verdict("git", [subcommand] + rest)
     if alias_decision[0]:
         return alias_decision
