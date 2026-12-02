@@ -31,3 +31,7 @@ integrations/broker/** merge=binary
 # The gate-adoption check parses this manifest on every tool call. A marker
 # there denies every tool except fixed recovery commands.
 shared-files.json merge=binary
+# The gate-adoption hook runs this checker on every tool call. The checker
+# loads the conflict scanner. A marker in either breaks the gate path.
+scripts/check_gate_adoption.py merge=binary
+scripts/check_conflict_markers.py merge=binary

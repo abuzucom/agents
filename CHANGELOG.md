@@ -14,6 +14,14 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.65.1] (2026-12-02)
+
+### Added
+- `scripts/check_gate_adoption.py` and `scripts/check_conflict_markers.py`
+  get the built-in `merge=binary` driver. The gate-adoption hook runs both
+  scripts on every tool call. `tests/test_gate_script_merge_attributes.py`
+  covers both.
+
 ## [2.65.0] (2026-12-01)
 
 ### Added
