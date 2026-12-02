@@ -14,9 +14,16 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.66.0] (2026-12-02)
+## [2.66.1] (2026-12-02)
 
 ### Fixed
+- The other slow classes in `tests/test_sync_digest_index.py` fit the hook
+  coverage shard limit on slow Windows runners. `RecordedIndexTest` shares
+  one sync run among the three tests that only read its index.
+  `BackfillIndexTest` runs `--backfill-digests` once for its three
+  read-only tests. `RepeatedBackfillTest` moves the double backfill out of
+  `BackfillExistingIndexTest` into its own shard. The assertions stay the
+  same.
 - `CheckIndexTest` in `tests/test_sync_digest_index.py` builds and syncs its
   synthetic tree once per class and copies it for each test. The class runs
   eight `sync.py` child processes in place of 14. Its hook coverage shard
