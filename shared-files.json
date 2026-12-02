@@ -1,8 +1,8 @@
 {
   "note": "SHA-256 of every file that must stay byte-identical across the repositories adopting these gates. Line endings are normalized before hashing. Regenerate with scripts/sync.py --write-shared and commit the result in every one of them.",
   "shared": {
-    "docs/enforcement-matrix.md": "59f11eec211c7c08c35f52b65fa89127ba0e32578e70e42d634803f14a2bb816",
-    "docs/gate-internals.md": "5bc878f4b0c5e93f7d0e53272bb22fca9f9a8ba3fade164b89c451ec51250ae8",
+    "docs/enforcement-matrix.md": "e7209e68991250982c1437651833d0e542f9678cbe4dde945d6650f976249b1d",
+    "docs/gate-internals.md": "4356c2ff886b228924cb83dfbcae64ab88e2a3b2ebbff1e98b4632af911c3a2a",
     "hooks/_bash_parser.py": "e5d35b99bc21ea94ea3f0cbc5e83da71359420fa60eeb0f1e7007259b6721f85",
     "hooks/_cmd_parser.py": "246febca4007230c77f0980bec98ee94e14e14b21d5dddf5567101a38c7d80b3",
     "hooks/_gate_core.py": "f9939077b606b9cee62d42aa72a32f1d513bf6d43c51755a03328317170e7892",
