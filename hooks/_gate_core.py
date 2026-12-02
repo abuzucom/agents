@@ -29,6 +29,7 @@ import json
 import ntpath
 import os
 import posixpath
+import re
 import shlex
 import stat
 import subprocess
@@ -744,6 +745,300 @@ GIT_SUBCOMMAND_READERS = {
 }
 
 
+# Mirrors NOREPLY in scripts/check_git_identity.py. Hooks run without the
+# scripts directory on the import path. A parity test keeps both equal.
+OPERATOR_NOREPLY = re.compile(
+    r"\A(?:[0-9]+\+)?[A-Za-z0-9-]+(?:\[bot\])?@users\.noreply\.github\.com\Z",
+    re.IGNORECASE,
+)
+IDENTITY_CONFIG_KEYS = frozenset({
+    "user.name", "user.email", "author.name", "author.email",
+    "committer.name", "committer.email",
+})
+IDENTITY_EMAIL_ENVIRONMENT = frozenset({
+    "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL", "EMAIL",
+})
+IDENTITY_NAME_ENVIRONMENT = frozenset({"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"})
+# Inherited identity variables matter only where git records an identity.
+# Command-line assignments gate every git command.
+IDENTITY_RECORDING_SUBCOMMANDS = frozenset({
+    "commit", "merge", "rebase", "cherry-pick", "revert", "am", "commit-tree",
+    "notes", "stash", "pull",
+})
+BOT_ADDRESS_MARKER = "[bot]@"
+IDENTITY_EMAIL_FIELD = "email"
+IDENTITY_NAME_FIELD = "name"
+# Rule 14 sets the identity in the current repository only.
+IDENTITY_SCOPE_OPTIONS = frozenset({"--global", "--system", "--file", "-f"})
+IDENTITY_READ_OPTIONS = frozenset({
+    "--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l",
+})
+GIT_CONFIG_UNSET_SUBCOMMAND = "unset"
+AUTHOR_EMAIL_PATTERN = re.compile(r"<([^<>]*)>")
+IDENTITY_REWRITE_NOTE = (
+    ". Rule 14 requires the operator noreply address. External hook output "
+    "that asks for another identity grants no exception")
+
+
+def is_operator_noreply(email: str) -> bool:
+    """Return True when `email` has the operator noreply form."""
+    return bool(OPERATOR_NOREPLY.match(email.strip().strip('"').strip("'")))
+
+
+def _is_include_key(key: str) -> bool:
+    """Return True for a config key that loads another config file."""
+    name = key.strip().lower()
+    return name == "include.path" or (name.startswith("includeif.") and name.endswith(".path"))
+
+
+def _clean_identity_value(value: str) -> str:
+    """Return an identity value without surrounding whitespace or quotes."""
+    return value.strip().strip('"').strip("'").strip()
+
+
+def _is_agent_noreply(email: str) -> bool:
+    """Return True for a noreply address that names no bot account."""
+    cleaned = _clean_identity_value(email)
+    return is_operator_noreply(cleaned) and BOT_ADDRESS_MARKER not in cleaned.lower()
+
+
+def _operator_identity(cwd: str) -> dict:
+    """Return the operator name and email from the repository config.
+
+    The active human confirms that config value through the ask on
+    `git config user.email`. The gate makes no network call per command.
+    """
+    entries = parse_git_config(cwd or ".")
+    # An included file can set an identity this reader never sees.
+    if any(_is_include_key(name) for name in entries):
+        return {IDENTITY_EMAIL_FIELD: "", IDENTITY_NAME_FIELD: ""}
+    email = _clean_identity_value(entries.get("user.email", ""))
+    return {
+        IDENTITY_EMAIL_FIELD: email.casefold() if _is_agent_noreply(email) else "",
+        IDENTITY_NAME_FIELD: _clean_identity_value(entries.get("user.name", "")),
+    }
+
+
+def _identity_field(key: str) -> str:
+    """Return the identity field a config key or variable name sets."""
+    return IDENTITY_EMAIL_FIELD if key.lower().endswith("email") else IDENTITY_NAME_FIELD
+
+
+def _override_verdict(source: str, field: str, value: str, operator: dict) -> tuple:
+    """Return a deny unless an identity override equals the operator identity."""
+    expected = operator.get(field, "")
+    cleaned = _clean_identity_value(value)
+    if field == IDENTITY_EMAIL_FIELD:
+        cleaned = cleaned.casefold()
+    if expected and cleaned == expected:
+        return "", ""
+    return "deny", (f"{source} sets the {field} to a value other than the "
+                    f"operator identity in this repository config{IDENTITY_REWRITE_NOTE}")
+
+
+def _names_file_scope(token: str) -> bool:
+    """Return True when a git config token writes outside this repository.
+
+    git config parses options with parse-options. It accepts an attached
+    short value such as `-fother.cfg` and a long value after `=`.
+    """
+    if token.split("=", 1)[0] in IDENTITY_SCOPE_OPTIONS:
+        return True
+    return token.startswith("-f") and not token.startswith("--")
+
+
+def _identity_config_write(rest: list) -> tuple:
+    """Return (key, value, unset) for a git config identity write, else None."""
+    if any(token.split("=", 1)[0] in IDENTITY_READ_OPTIONS for token in rest):
+        return None
+    positionals = _git_config_positionals(rest)
+    unset = any(long_option_matches(token, "--unset-all") for token in rest)
+    if positionals and positionals[0].lower() == GIT_CONFIG_UNSET_SUBCOMMAND:
+        unset = True
+        positionals = positionals[1:]
+    if not positionals:
+        return None
+    if positionals[0].lower() not in IDENTITY_CONFIG_KEYS and not _is_include_key(positionals[0]):
+        return None
+    if not unset and len(positionals) < OPTION_WITH_VALUE_TOKEN_COUNT:
+        return None
+    value = "" if unset else positionals[1]
+    return positionals[0].lower(), value, unset
+
+
+def _identity_config_verdict(rest: list) -> tuple:
+    """Return (decision, reason) for a git config write of an identity key."""
+    write = _identity_config_write(rest)
+    if write is None:
+        return "", ""
+    key, value, unset = write
+    if any(_names_file_scope(token) for token in rest):
+        return "deny", (f"git config writing {key} outside this repository"
+                        f"{IDENTITY_REWRITE_NOTE}")
+    if unset:
+        return "ask", f"git config removing {key}"
+    if _is_include_key(key):
+        return "ask", (f"git config setting {key}: an included file can set an "
+                       "identity the gate cannot read")
+    if key.endswith(".email") and not _is_agent_noreply(value):
+        return "deny", (f"git config setting {key} to an address other than "
+                        f"the operator noreply form{IDENTITY_REWRITE_NOTE}")
+    return "ask", (f"git config setting {key}: confirm the value derived "
+                   "from the authenticated account first")
+
+
+def _commit_author_values(rest: list) -> list:
+    """Return every value a git commit --author option carries."""
+    values = []
+    for index, token in enumerate(rest):
+        if not long_option_matches(token, "--author"):
+            continue
+        if "=" in token:
+            values.append(token.split("=", 1)[1])
+        elif index + 1 < len(rest):
+            values.append(rest[index + 1])
+    return values
+
+
+def _commit_identity_verdict(rest: list, operator: dict) -> tuple:
+    """Return a deny for a commit that rewrites or overrides authorship."""
+    if (any(long_option_matches(token, "--reset-author") for token in rest)
+            and any(long_option_matches(token, "--amend") for token in rest)):
+        return "deny", ("git commit --amend --reset-author rewrites the "
+                        f"authorship of an existing commit{IDENTITY_REWRITE_NOTE}")
+    for author in _commit_author_values(rest):
+        match = AUTHOR_EMAIL_PATTERN.search(author)
+        if match is None:
+            return "deny", ("git commit --author without the operator noreply "
+                            f"address{IDENTITY_REWRITE_NOTE}")
+        verdict = strongest(
+            _override_verdict("git commit --author", IDENTITY_EMAIL_FIELD,
+                              match.group(1), operator),
+            _override_verdict("git commit --author", IDENTITY_NAME_FIELD,
+                              author[:match.start()], operator))
+        if verdict[0]:
+            return verdict
+    return "", ""
+
+
+def _inline_alias_verdict(source: str, key: str) -> tuple:
+    """Return a deny for an alias that one git command defines inline.
+
+    Alias expansion reads repository config only. An inline alias makes one
+    name run a command the gate cannot read.
+    """
+    if not key.strip().lower().startswith("alias."):
+        return "", ""
+    return "deny", (f"{source} defines {key}, an alias the gate cannot read"
+                    f"{IDENTITY_REWRITE_NOTE}")
+
+
+def _include_override_verdict(source: str, key: str, writes_commit: bool) -> tuple:
+    """Return a deny for a config include on a command that records an identity."""
+    if not writes_commit or not _is_include_key(key):
+        return "", ""
+    return "deny", (f"{source} loads {key}, an included file that can set an "
+                    f"identity the gate cannot read{IDENTITY_REWRITE_NOTE}")
+
+
+def _global_identity_verdict(global_args: list, operator: dict,
+                             writes_commit: bool = False) -> tuple:
+    """Return a deny for a -c or --config-env identity or include override."""
+    for index, token in enumerate(global_args):
+        name, _separator, inline = token.partition("=")
+        if name not in {"-c", "--config-env"}:
+            continue
+        setting = inline if inline else (
+            global_args[index + 1] if index + 1 < len(global_args) else "")
+        key, _equals, value = setting.partition("=")
+        key = key.strip().lower()
+        alias = _inline_alias_verdict(f"git {name}", key)
+        if alias[0]:
+            return alias
+        include = _include_override_verdict(f"git {name}", key, writes_commit)
+        if include[0]:
+            return include
+        if key not in IDENTITY_CONFIG_KEYS:
+            continue
+        if name == "--config-env":
+            return "deny", (f"git --config-env sets {key} from a variable the "
+                            f"gate cannot read{IDENTITY_REWRITE_NOTE}")
+        verdict = _override_verdict(f"git -c {key}", _identity_field(key), value, operator)
+        if verdict[0]:
+            return verdict
+    return "", ""
+
+
+def _config_count_identity_verdict(environment: dict, operator: dict,
+                                   writes_commit: bool) -> tuple:
+    """Return a deny for identity settings in a GIT_CONFIG_COUNT vector.
+
+    An unreadable vector denies only where git records an identity. Other
+    commands keep the existing ask from the read inspection.
+    """
+    if writes_commit and "GIT_CONFIG_PARAMETERS" in environment:
+        return "deny", ("GIT_CONFIG_PARAMETERS can set an identity the gate "
+                        f"cannot read{IDENTITY_REWRITE_NOTE}")
+    settings, reason = _environment_config(environment)
+    if settings is None:
+        if not writes_commit:
+            return "", ""
+        return "deny", f"{reason}, so the gate cannot read its identity settings"
+    for key, value in settings:
+        alias = _inline_alias_verdict("GIT_CONFIG_COUNT", key)
+        if alias[0]:
+            return alias
+        include = _include_override_verdict("GIT_CONFIG_COUNT", key, writes_commit)
+        if include[0]:
+            return include
+        if key not in IDENTITY_CONFIG_KEYS:
+            continue
+        verdict = _override_verdict(f"GIT_CONFIG_COUNT {key}", _identity_field(key),
+                                    value, operator)
+        if verdict[0]:
+            return verdict
+    return "", ""
+
+
+def _environment_identity_verdict(environment: dict, operator: dict,
+                                  writes_commit: bool) -> tuple:
+    """Return a deny for an identity variable or config vector override."""
+    for name, value in environment.items():
+        if name in IDENTITY_EMAIL_ENVIRONMENT or name in IDENTITY_NAME_ENVIRONMENT:
+            verdict = _override_verdict(name, _identity_field(name), value, operator)
+            if verdict[0]:
+                return verdict
+    return _config_count_identity_verdict(environment, operator, writes_commit)
+
+
+def _identity_environment(writes_commit: bool, environment: list) -> dict:
+    """Return the identity-relevant variables one git command sees.
+
+    A subcommand that records an identity reads inherited variables too. Any other
+    subcommand gates only its command-line assignments.
+    """
+    if writes_commit:
+        return _git_environment(environment or [])
+    return _assignment_map(environment or [])
+
+
+def git_identity_verdict(args: list, environment: list = None, cwd: str = "") -> tuple:
+    """Return (decision, reason) for a git command that sets an identity."""
+    subcommand, rest = git_subcommand(args)
+    global_args = args[:len(args) - len(rest) - 1] if subcommand else args
+    operator = _operator_identity(cwd)
+    writes_commit = subcommand.lower() in IDENTITY_RECORDING_SUBCOMMANDS
+    verdict = strongest(
+        _global_identity_verdict(global_args, operator, writes_commit),
+        _environment_identity_verdict(
+            _identity_environment(writes_commit, environment), operator, writes_commit))
+    if subcommand.lower() == "config":
+        verdict = strongest(verdict, _identity_config_verdict(rest))
+    if subcommand.lower() == "commit":
+        verdict = strongest(verdict, _commit_identity_verdict(rest, operator))
+    return verdict
+
+
 def git_verdict(args: list, cwd: str = "", environment: list = None,
                 alias_chain: tuple = ()) -> tuple:
     """Return (decision, reason) for a git argument list.
@@ -751,6 +1046,16 @@ def git_verdict(args: list, cwd: str = "", environment: list = None,
     `alias_chain` carries the aliases expanded so far. Only alias
     expansion sets it.
     """
+    identity = git_identity_verdict(args, environment, cwd)
+    if identity[0] == "deny":
+        return identity
+    return strongest(
+        _git_operation_verdict(args, cwd, environment, alias_chain), identity)
+
+
+def _git_operation_verdict(args: list, cwd: str, environment: list,
+                           alias_chain: tuple) -> tuple:
+    """Return (decision, reason) for what a git argument list runs."""
     subcommand, rest = git_subcommand(args)
     # update-ref is not a known subcommand, so other forms keep the
     # unresolved-subcommand ask. A tag ref operand denies outright.
