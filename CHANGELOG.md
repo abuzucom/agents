@@ -14,9 +14,19 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.66.1] (2026-12-02)
+## [2.66.2] (2026-12-02)
 
 ### Fixed
+- The read-only `run api` allow no longer admits a `--jq` or `-q` filter.
+  gh evaluates the filter with gojq and loads the process environment into
+  the `$ENV` and `env` builtins. A filter such as `env.GH_TOKEN` printed
+  any token held in an environment variable without a prompt. A call with
+  a jq filter now keeps its earlier ask verdict. A token stored by
+  `gh auth login` in the keyring or `hosts.yml` stays out of reach,
+  because gojq reads only environment variables. Add
+  `tests/test_trusted_gh_api_jq_env.py`. The two jq cases in
+  `tests/test_trusted_gh_api_read_gate.py` move from the allowed list to
+  the not-allowed list.
 - The other slow classes in `tests/test_sync_digest_index.py` fit the hook
   coverage shard limit on slow Windows runners. `RecordedIndexTest` shares
   one sync run among the three tests that only read its index.

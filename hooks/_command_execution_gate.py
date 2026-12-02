@@ -93,10 +93,12 @@ MAX_COMMENT_PAGE = 1000
 COMMENT_PAGE_ARGUMENT_COUNT = 2
 # Read-only wrapper `run api` requests. gh api sends GET unless a method,
 # field, or input option changes it. A read therefore accepts only GET
-# method values, output options, and exactly one REST path.
+# method values, output flags, and exactly one REST path. A jq filter
+# (`--jq` or `-q`) keeps the earlier prompt: gh loads the process
+# environment into the gojq `$ENV` and `env` builtins, so a filter such
+# as `env.GH_TOKEN` prints any token held in an environment variable.
 API_READ_METHOD = "GET"
 API_METHOD_OPTIONS = frozenset(("-X", "--method"))
-API_READ_VALUE_OPTIONS = frozenset(("--jq", "-q"))
 API_READ_FLAGS = frozenset(("--paginate", "--slurp", "-i", "--include", "--silent"))
 API_GRAPHQL_PATH = "graphql"
 # A read names plain REST path segments and an optional plain query. A
@@ -651,10 +653,8 @@ def _api_read_path(arguments: tuple) -> str:
     index = 0
     while index < len(arguments):
         token = arguments[index]
-        if token in API_METHOD_OPTIONS or token in API_READ_VALUE_OPTIONS:
-            if index + 1 >= len(arguments):
-                return ""
-            if token in API_METHOD_OPTIONS and arguments[index + 1] != API_READ_METHOD:
+        if token in API_METHOD_OPTIONS:
+            if index + 1 >= len(arguments) or arguments[index + 1] != API_READ_METHOD:
                 return ""
             index += 2
             continue
