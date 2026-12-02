@@ -1068,8 +1068,9 @@ UNPREVIEWABLE_REBASE_OPTIONS = ("-i", "-x", "-r", "-p", "--interactive", "--exec
                                 "--rebase-merges", "--autosquash", "--preserve-merges",
                                 "--keep-base")
 PULL_MERGE_REASON = ("git pull without --ff-only merges fetched commits with no conflict "
-                     "preview. Run git fetch, then git merge with the fetched ref. The gate "
-                     "previews that merge")
+                     "preview. Run git fetch, then python scripts/merge_checked.py with the "
+                     "fetched commit ID and --message-file <path>. The helper previews that "
+                     "merge")
 AM_REASON = ("git am applies patches the gate cannot preview for conflicts. Apply the "
              "change as a commit and use a previewed cherry-pick or merge")
 MERGE_CHECKOUT_REASON = ("git checkout, switch, or restore with --merge or --conflict merges "
@@ -1080,6 +1081,18 @@ FORK_POINT_REASON = ("git rebase in fork-point mode replays a range the reflog p
                      "cannot preview it. Name the upstream, or pass --no-fork-point")
 STASH_DIRTY_REASON = ("{label} would apply onto uncommitted changes. The gate previews a stash "
                       "against HEAD only. Commit the changes first")
+# A ref can move between a check and a merge. A full object ID names one
+# immutable commit. SHA-256 repositories use 64 digits.
+FULL_COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+COMMIT_ID_REASON = ("git merge needs a full commit ID. Resolve it with "
+                    "git rev-parse --verify <ref>^{commit}")
+# The gate judges a command before it runs. A chained command or another
+# process can move HEAD between that verdict and the merge. The helper runs
+# the preview and the merge in one process and checks HEAD between them.
+DIRECT_MERGE_REASON = ("git merge runs only through the checked merge helper. Resolve the "
+                       "commit ID with git rev-parse --verify <ref>^{commit}, then run "
+                       "python scripts/merge_checked.py <commit-id> --message-file <path>. "
+                       "The helper moves the branch only while it names the checked HEAD")
 
 
 class PreviewFailure(Exception):
@@ -1249,7 +1262,11 @@ def _preview_merge(open_context, label: str, theirs: str, base: str = "") -> tup
 
 
 def _merge_preview(rest: list, open_context) -> tuple:
-    """Preview git merge of one revision into HEAD."""
+    """Preview git merge of one revision into HEAD, then deny the direct merge.
+
+    A conflict or an unpreviewable form keeps its own reason. A merge that
+    would otherwise pass denies with the checked merge helper reason.
+    """
     options, operands = _split_preview_arguments(rest, MERGE_VALUE_OPTIONS)
     if _has_control_flag(options):
         return "", ""
@@ -1257,7 +1274,30 @@ def _merge_preview(rest: list, open_context) -> tuple:
         return _unpreviewable("git merge", "with a strategy other than ort")
     if len(operands) > 1:
         return _unpreviewable("git merge", "with several revisions")
-    return _preview_merge(open_context, "git merge", operands[0] if operands else "@{upstream}")
+    verdict = _preview_merge(open_context, "git merge", operands[0] if operands else "@{upstream}")
+    if verdict[0]:
+        return verdict
+    return "deny", DIRECT_MERGE_REASON
+
+
+def preview_merge_conflicts(cwd: str, head: str, target: str) -> tuple:
+    """Return (conflicting paths, error) for merging `target` into `head`.
+
+    The preview writes only into a scratch object store. The checked merge
+    helper calls it with two full commit IDs.
+    """
+    try:
+        context = _preview_context(["merge", target], [target], cwd, [])
+        if context is None:
+            return [], "the directory is not inside a Git repository"
+        commits = [_resolve_commit(context, revision) for revision in (head, target)]
+        if not all(commits):
+            return [], "HEAD or the target does not resolve to a commit"
+        with tempfile.TemporaryDirectory() as objects:
+            _tree, paths = _merge_tree(context, "", commits[0], commits[1], objects)
+    except PreviewFailure as error:
+        return [], f"the conflict preview for git merge failed ({sanitize(error)})"
+    return paths, ""
 
 
 def _pull_preview(rest: list, _open_context) -> tuple:

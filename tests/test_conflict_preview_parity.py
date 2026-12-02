@@ -2,7 +2,8 @@
 """Test that the Bash, PowerShell, and CMD gates agree on conflict previews.
 
 All three gates take their Git verdict from hooks/_gate_core.py. A merge that
-conflicts denies in each shell, and a clean merge passes in each.
+conflicts denies in each shell and names the conflicting file. A clean merge
+denies in each shell and names the checked merge helper.
 """
 import json
 import os
@@ -56,12 +57,14 @@ class ConflictPreviewParityTest(unittest.TestCase):
         return output["permissionDecision"], output["permissionDecisionReason"]
 
     def test_shells_agree_on_conflicts(self) -> None:
-        for command, expected in (("git merge other", "deny"),
-                                  ("git merge " + CLEAN_BRANCH, "")):
+        # A merge that passes the preview still denies and names the helper.
+        for command, named in (("git merge other", fixture.CONFLICT_FILE),
+                               ("git merge " + CLEAN_BRANCH, fixture.MERGE_HELPER)):
             for tool, gate in SHELL_GATES:
                 with self.subTest(command=command, shell=tool):
                     decision, reason = self.decision(tool, gate, command)
-                    self.assertEqual(decision, expected, reason)
+                    self.assertEqual(decision, "deny", reason)
+                    self.assertIn(named, reason)
 
 
 if __name__ == "__main__":

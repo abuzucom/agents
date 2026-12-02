@@ -107,6 +107,8 @@ conflicting merge keeps the current copy in the working tree. Git records the
 path as unmerged and writes no conflict markers.
 `tests/test_protected_inventory_merge_coverage.py` checks that every
 inventory path and each of the three files resolves to the binary driver.
+`policy-digests.json` gets the same driver. `scripts/sync.py` reads it on
+every sync. `tests/test_digest_index_merge_attribute.py` checks it.
 
 When the gate set check fails during a merge, rebase, cherry-pick, revert, or
 `git am`, `hooks/enforce_gate_adoption.py` names the operation. The hook
@@ -135,6 +137,27 @@ through `hooks/native_client_gate.py`. Pi reaches them through
 `tests/test_conflict_preview_parity.py`,
 `tests/test_conflict_preview_clients.py`, and
 `tests/test_conflict_preview_failures.py` back the gate.
+
+A merge that passes the preview still denies. The gate judges a command
+before it runs. A chained command or another process can move HEAD between
+that verdict and the merge. Merges run through
+`scripts/merge_checked.py <commit-id> --message-file <path>`, which routes
+to consent. The helper takes one full commit ID. It requires a branch HEAD
+and a clean tracked tree. It previews the merge of HEAD and the target and
+refuses a conflict. It builds the merge commit with `git merge-tree` and
+`git commit-tree`. The pre-commit and commit-msg hooks run on that merge
+in a temporary worktree. `git update-ref` moves the branch only while it
+still names the checked HEAD. The working tree changes only after that
+swap. A failed working tree update after the swap moves the branch back by
+the same compare and swap. The hooks are the repository's own commit hooks.
+Each hook keeps the trust it has under `git commit`. The helper bounds hook
+output and run time. On POSIX the message file opens component by component
+below `.scratch/` with `O_NOFOLLOW`. Windows lacks that open. There a swap
+of an intermediate directory stays a narrower race. The helper, its tests, and its
+`hooks/workflow-scripts.txt` consent entry belong to the adopted gate set.
+Codex and Gemini offer no consent prompt. Agents in those clients cannot merge. A pull, rebase,
+cherry-pick, revert, or stash apply keeps the hook-time preview and its
+race. `tests/test_merge_checked.py` backs the helper.
 
 ## Windows test environment
 A defect report about a designed denial includes the exact input, contradictory policy

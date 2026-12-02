@@ -23,6 +23,8 @@ import test_conflict_preview_gate as fixture
 LISTED_PLUS_ONE = core.MAX_LISTED_CONFLICTS + 1
 # One more commit than a rebase preview replays.
 REPLAYED_PLUS_ONE = core.MAX_REBASE_PREVIEW_COMMITS + 1
+# A merge that passes the preview still denies and names the checked helper.
+MERGE_HELPER = fixture.MERGE_HELPER
 
 
 def preview(repository: Path, *arguments: str) -> tuple:
@@ -64,10 +66,12 @@ class PreviewFailureTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"PATH": ""}):
             self.assert_failure_denies(preview(self.repository, "merge", "clean"))
 
-    def test_outside_repository_passes(self) -> None:
+    def test_outside_repository_routes_helper(self) -> None:
         outside = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, outside, True)
-        self.assertEqual(preview(outside, "merge", "clean"), ("", ""))
+        verdict = preview(outside, "merge", "clean")
+        self.assertEqual(verdict[0], "deny")
+        self.assertIn(MERGE_HELPER, verdict[1])
 
 
 class PreviewFormTest(unittest.TestCase):
@@ -83,11 +87,18 @@ class PreviewFormTest(unittest.TestCase):
         shutil.rmtree(cls.repository, True)
 
     def test_passthrough_forms(self) -> None:
-        for arguments in (("merge", "--", "clean"), ("merge", "-"), ("cherry-pick",),
+        for arguments in (("cherry-pick",),
                           ("rebase", "no-such-revision"), ("am", "--abort"), ("stash",),
                           ("stash", "apply", "1"), ("checkout", "--", "file.txt")):
             with self.subTest(arguments=arguments):
                 self.assertEqual(preview(self.repository, *arguments), ("", ""))
+
+    def test_clean_merge_forms_route_helper(self) -> None:
+        for arguments in (("merge", "--", "clean"), ("merge", "-")):
+            with self.subTest(arguments=arguments):
+                verdict = preview(self.repository, *arguments)
+                self.assertEqual(verdict[0], "deny")
+                self.assertIn(MERGE_HELPER, verdict[1])
 
     def test_attached_strategy_option_denies(self) -> None:
         verdict = preview(self.repository, "merge", "-Xours", "clean")
