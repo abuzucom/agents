@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.67.1] (2026-12-02)
+## [2.67.2] (2026-12-02)
 
 ### Added
 - Claude Code skill-injected shell commands reach the shell gates. Both
@@ -26,7 +26,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   The event needs Claude Code v2.1.332 or later.
   `tests/test_skill_shell_gate.py` covers each gate.
   `tests/test_skill_gate_adoption.py` shows that an incomplete gate set
-  blocks a skill command.
+  blocks a skill command. `docs/gate-internals.md` states that no check
+  validates the skill event payload against a schema of its own.
 - Every Claude Code `PreToolUse` handler and every `PreSkillShellCommand`
   handler sets `"onFailure": "block"`. A gate that crashes, cannot launch,
   or times out blocks the call on Claude Code v2.1.295 or later.

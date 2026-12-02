@@ -79,7 +79,9 @@ to `PreSkillShellCommand` only. The registrations for that event run
 `block_destructive_bash.py`, `enforce_git_identity.py`, and
 `block_destructive_powershell.py` with `"onFailure": "block"`. Both
 `enforce_branch_name.py` and `enforce_git_identity.py` route the event to the
-`PreToolUse` checks. The event can only block. Claude Code blocks an ask
+`PreToolUse` checks. No check validates the event payload against a schema of
+its own. The gates read `tool_name` and `tool_input` as for a tool call. The
+event can only block. Claude Code blocks an ask
 there the same way as a deny. The event needs Claude Code v2.1.332 or later.
 Earlier versions run injected commands with no gate and warn about an
 unknown event. `requiredMinimumVersion` takes effect only in managed
