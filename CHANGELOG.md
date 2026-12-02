@@ -14,15 +14,27 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.65.2] (2026-12-02)
+## [2.66.0] (2026-12-02)
 
 ### Added
 - `scripts/check_gate_adoption.py` and `scripts/check_conflict_markers.py`
   get the built-in `merge=binary` driver. The gate-adoption hook runs both
   scripts on every tool call. `tests/test_gate_script_merge_attributes.py`
   covers both.
+- The shell gates preview every merge, pull, rebase, cherry-pick, revert,
+  `git am`, stash apply, and merge checkout before it runs. A conflicting or
+  unpreviewable form denies for every client. The preview runs in a scratch
+  object store. `hooks/_gate_core.py` holds the preview. Four
+  `tests/test_conflict_preview_*.py` files cover it.
+- `tests/test_protected_inventory_merge_coverage.py` reads the protected
+  inventory from `docs/agent-policy/enforcement.md`. It requires the binary
+  merge driver on every listed path.
+- `docs/agent-policy/enforcement.md` gains a "Merge conflicts in gate files"
+  section.
 
 ### Changed
+- `git pull` without `--ff-only` and an interactive rebase now deny. The
+  shared corpus and the Bash and parity tests record the new verdicts.
 - The merge-abort exit in `hooks/enforce_gate_adoption.py` checks the
   permission mode against `core.INTERACTIVE_MODES` at the routing line.
   The verdicts stay the same. `core.decide` already denied every other mode.

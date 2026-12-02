@@ -85,6 +85,42 @@ External controls must enforce controls beyond repository coverage.
 Policy files must use LF line endings in the working tree. The policy size
 checker validates the checked-out bytes and rejects CRLF line endings.
 
+## Merge conflicts in gate files
+`.gitattributes` sets the built-in `merge=binary` driver for every path in
+the protected inventory. The same driver covers `shared-files.json`,
+`scripts/check_gate_adoption.py`, and `scripts/check_conflict_markers.py`.
+The gate-adoption hook reads these three files on every tool call. A
+conflicting merge keeps the current copy in the working tree. Git records the
+path as unmerged and writes no conflict markers.
+`tests/test_protected_inventory_merge_coverage.py` checks that every
+inventory path and each of the three files resolves to the binary driver.
+
+When the gate set check fails during a merge, rebase, cherry-pick, revert, or
+`git am`, `hooks/enforce_gate_adoption.py` names the operation. The hook
+routes the one matching abort command to the active human. The command must
+match exactly and run from the working tree that holds the operation state.
+Plan mode, unattended modes, Gemini, and Antigravity deny the abort.
+
+An agent prevents the broken state. The shell gates preview every merge,
+pull, rebase, cherry-pick, revert, `git am`, stash apply, and merge checkout
+before the command runs. The preview runs in a scratch object store and
+writes nothing into the repository. A conflicting operation denies and names
+up to 20 conflicting paths. A form the gate cannot preview denies:
+
+- a pull without `--ff-only`
+- an interactive, exec, or root rebase
+- `git am`
+- a merge of several revisions or with another strategy
+- a checkout, switch, or restore with `--merge` or `--conflict`
+
+A preview that times out or exceeds its output bound denies. Claude Code
+runs the shell gates directly. Codex, Gemini, and Antigravity reach them
+through `hooks/native_client_gate.py`. Pi reaches them through
+`hooks/pi_client_gate.py`. `tests/test_conflict_preview_gate.py`,
+`tests/test_conflict_preview_parity.py`,
+`tests/test_conflict_preview_clients.py`, and
+`tests/test_conflict_preview_failures.py` back the gate.
+
 ## Windows test environment
 A defect report about a designed denial includes the exact input, contradictory policy
 text, and a reproduction. Report a blocked file, command, and message. A

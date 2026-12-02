@@ -135,6 +135,7 @@ BASH_CASES = (
     ("alias rm='true'", DENY,
      "an alias makes one name run another command, defeating reading a command"),
     ("git reset --hard HEAD~1", DENY, "discards committed work with no ref left"),
+    ("git rebase -i HEAD~3", DENY, "an interactive rebase has no conflict preview"),
 
     # Asked, because each is legitimate with consent and forbidden without it.
     ("rm -rf build", ASK, "rule 2 carries no scope qualifier"),
@@ -143,7 +144,6 @@ BASH_CASES = (
     ("git branch -D feat/x", ASK, "discards possibly unmerged commits"),
     ("git clean -fdx", ASK, "removes ignored and untracked files together"),
     ("git commit --amend", ASK, "rewrites a commit that may be published"),
-    ("git rebase -i HEAD~3", ASK, "rewrites history"),
     ("kill 1234", ASK, "what a termination loses is not a gate's to weigh"),
     ("echo 'export X=1' >> ~/.bashrc", ASK, "runs at the start of every session"),
     ("find . -name '*.tmp' -delete", ASK, "find deletes without naming rm"),

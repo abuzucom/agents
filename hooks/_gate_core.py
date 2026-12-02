@@ -33,6 +33,7 @@ import shlex
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import urllib.parse
 from functools import lru_cache
@@ -744,6 +745,338 @@ GIT_SUBCOMMAND_READERS = {
 }
 
 
+# A conflict writes markers into the working tree. A marker in a gate file
+# breaks the gate for every client, and a cloud session has no terminal to
+# repair it. The gate previews each conflict-capable operation before it runs.
+CONFLICT_PREVIEW_TIMEOUT_SECONDS = 5
+MERGE_TREE_CLEAN = 0
+MERGE_TREE_CONFLICT = 1
+MAX_LISTED_CONFLICTS = 20
+# A rebase preview replays each commit. The bound keeps it inside the hook timeout.
+MAX_REBASE_PREVIEW_COMMITS = 100
+DEFAULT_STASH = "stash@{0}"
+# User -c settings come first. These fixed values come last and override them.
+PREVIEW_FIXED_SETTINGS = ("core.fsmonitor=false", "core.hooksPath=", "commit.gpgSign=false",
+                          "user.name=conflict-preview", "user.email=conflict-preview@invalid")
+OPERATION_CONTROL_FLAGS = ("--abort", "--continue", "--quit", "--skip", "--edit-todo")
+MERGE_VALUE_OPTIONS = frozenset({"-m", "--message", "-F", "--file", "-s", "--strategy",
+                                 "-X", "--strategy-option", "--into-name", "--cleanup"})
+PICK_VALUE_OPTIONS = frozenset({"-m", "--mainline", "-s", "--strategy", "-X",
+                                "--strategy-option", "--cleanup"})
+REBASE_VALUE_OPTIONS = frozenset({"--onto", "-x", "--exec", "-s", "--strategy", "-X",
+                                  "--strategy-option", "--empty", "--whitespace", "-C"})
+UNPREVIEWABLE_REBASE_OPTIONS = ("-i", "-x", "-r", "-p", "--interactive", "--exec", "--root",
+                                "--rebase-merges", "--autosquash", "--preserve-merges",
+                                "--keep-base")
+PULL_MERGE_REASON = ("git pull without --ff-only merges fetched commits with no conflict "
+                     "preview. Run git fetch, then git merge with the fetched ref. The gate "
+                     "previews that merge")
+AM_REASON = ("git am applies patches the gate cannot preview for conflicts. Apply the "
+             "change as a commit and use a previewed cherry-pick or merge")
+MERGE_CHECKOUT_REASON = ("git checkout, switch, or restore with --merge or --conflict merges "
+                         "local changes with no conflict preview. Commit the local changes first")
+
+
+class PreviewFailure(Exception):
+    """A conflict preview could not finish, so the gate cannot clear the command."""
+
+
+def _option_named(name: str, options: tuple) -> bool:
+    """Return True if `name` spells one of `options` or a long-option prefix of one."""
+    return any(name == option or (option.startswith("--") and name.startswith("--")
+                                  and long_option_matches(name, option))
+               for option in options)
+
+
+def _split_preview_arguments(rest: list, value_options: frozenset) -> tuple:
+    """Return ((name, value) options, operands) for one subcommand's arguments."""
+    options, operands = [], []
+    index = 0
+    while index < len(rest):
+        token = rest[index]
+        if token == "--":
+            operands.extend(rest[index + 1:])
+            break
+        name, separator, value = token.partition("=")
+        if not token.startswith("-") or token == "-":
+            operands.append(token)
+        elif not separator and not name.startswith("--") and name[:2] in value_options and name[2:]:
+            options.append((name[:2], name[2:]))
+        elif not separator and name in value_options and index + 1 < len(rest):
+            index += 1
+            options.append((name, rest[index]))
+        else:
+            options.append((name, value))
+        index += 1
+    return options, operands
+
+
+def _has_control_flag(options: list) -> bool:
+    """Return True for --abort, --continue, and the other in-progress controls."""
+    return any(_option_named(name, OPERATION_CONTROL_FLAGS) for name, _value in options)
+
+
+def _foreign_strategy(options: list) -> bool:
+    """Return True when a strategy or strategy option departs from the previewed ort merge."""
+    return any(_option_named(name, ("-X", "--strategy-option"))
+               or (_option_named(name, ("-s", "--strategy")) and value != "ort")
+               for name, value in options)
+
+
+def _unpreviewable(label: str, form: str) -> tuple:
+    """Return the deny for a form the gate cannot preview for conflicts."""
+    return "deny", (f"{label} {form} cannot be previewed for conflicts. Use a single-revision "
+                    "form the gate can preview")
+
+
+def _conflict_reason(label: str, paths: list) -> tuple:
+    """Return a deny naming the conflicting paths, or no verdict for a clean preview."""
+    if not paths:
+        return "", ""
+    shown = ", ".join(sanitize(path) for path in paths[:MAX_LISTED_CONFLICTS])
+    extra = len(paths) - MAX_LISTED_CONFLICTS
+    more = f" and {extra} more" if extra > 0 else ""
+    return "deny", (f"{label} would conflict in {shown}{more}. The gate previewed it in an "
+                    "isolated object store. Do not start it. Report the conflicting paths")
+
+
+def _run_preview_git(context: dict, arguments: list, objects: str = "",
+                     accepted: tuple = (0,)) -> tuple:
+    """Return (exit code, output) of one bounded preview Git run.
+
+    An exit code outside `accepted`, a timeout, or an output overflow raises
+    PreviewFailure. `objects` redirects every object write into a scratch
+    store with the repository's own store as an alternate.
+    """
+    environment = dict(context["environment"])
+    if objects:
+        environment["GIT_OBJECT_DIRECTORY"] = objects
+        environment["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = context["objects"]
+    output, timed_out = [], False
+    with subprocess.Popen(context["command"] + arguments, cwd=policy_root(), env=environment,
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL) as process:
+        reader = threading.Thread(target=_collect_config_output, args=(process, output))
+        reader.start()
+        try:
+            process.wait(timeout=CONFLICT_PREVIEW_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+            reader.join()
+    if timed_out or not output or output[0] is None or process.returncode not in accepted:
+        raise PreviewFailure(f"git {arguments[0]} did not finish within its limits")
+    return process.returncode, output[0]
+
+
+def _preview_context(args: list, rest: list, cwd: str, environment: list):
+    """Return the preview Git context for the command's repository, or None outside one."""
+    git_environment = _git_environment(environment or [])
+    state, reason = _git_global_state(args[:len(args) - len(rest) - 1], cwd, git_environment)
+    if state is None:
+        raise PreviewFailure(reason)
+    child = _config_read_environment(git_environment)
+    for variable, key in (("GIT_DIR", "git_dir"), ("GIT_WORK_TREE", "work_tree"),
+                          ("GIT_COMMON_DIR", "common_dir")):
+        if state[key]:
+            child[variable] = state[key]
+    try:
+        command = [_trusted_config_executable(state["cwd"]), "-C", state["cwd"], "--no-pager",
+                   "--no-replace-objects"]
+    except OSError as error:
+        raise PreviewFailure(f"trusted Git is unavailable: {error}") from error
+    for key, value in state["settings"]:
+        command.extend(["-c", key + "=" + value])
+    for setting in PREVIEW_FIXED_SETTINGS:
+        command.extend(["-c", setting])
+    context = {"command": command, "environment": child}
+    code, output = _run_preview_git(
+        context, ["rev-parse", "--path-format=absolute", "--git-path", "objects"],
+        accepted=(0, 128))
+    if code:
+        return None
+    context["objects"] = output.decode("utf-8", errors="replace").strip()
+    return context
+
+
+def _resolve_commit(context: dict, revision: str) -> str:
+    """Return the commit id a revision names, or "" when it names none."""
+    code, output = _run_preview_git(
+        context, ["rev-parse", "--verify", "--quiet", "--end-of-options", revision + "^{commit}"],
+        accepted=(0, 1, 128))
+    return "" if code else output.decode("ascii", errors="replace").strip()
+
+
+def _merge_tree(context: dict, base: str, ours: str, theirs: str, objects: str) -> tuple:
+    """Return (tree id, conflicting paths) for one isolated three-way merge."""
+    arguments = ["merge-tree", "--write-tree", "--name-only", "--no-messages"]
+    if base:
+        arguments.append("--merge-base=" + base)
+    code, output = _run_preview_git(context, arguments + [ours, theirs], objects,
+                                    accepted=(MERGE_TREE_CLEAN, MERGE_TREE_CONFLICT))
+    lines = output.decode("utf-8", errors="replace").splitlines()
+    paths = [line for line in lines[1:] if line] if code == MERGE_TREE_CONFLICT else []
+    return (lines[0] if lines else ""), paths
+
+
+def _preview_merge(open_context, label: str, theirs: str, base: str = "") -> tuple:
+    """Return a deny when merging `theirs` into HEAD would conflict."""
+    context = open_context()
+    if context is None:
+        return "", ""
+    revisions = ("HEAD", theirs, base) if base else ("HEAD", theirs)
+    commits = [_resolve_commit(context, revision) for revision in revisions]
+    if not all(commits):
+        return "", ""
+    with tempfile.TemporaryDirectory() as objects:
+        _tree, paths = _merge_tree(context, commits[2] if base else "", commits[0],
+                                   commits[1], objects)
+    return _conflict_reason(label, paths)
+
+
+def _merge_preview(rest: list, open_context) -> tuple:
+    """Preview git merge of one revision into HEAD."""
+    options, operands = _split_preview_arguments(rest, MERGE_VALUE_OPTIONS)
+    if _has_control_flag(options):
+        return "", ""
+    if _foreign_strategy(options):
+        return _unpreviewable("git merge", "with a strategy other than ort")
+    if len(operands) > 1:
+        return _unpreviewable("git merge", "with several revisions")
+    return _preview_merge(open_context, "git merge", operands[0] if operands else "@{upstream}")
+
+
+def _pull_preview(rest: list, _open_context) -> tuple:
+    """Deny a pull that can merge. A fast-forward-only pull cannot conflict."""
+    if "--ff-only" in rest:
+        return "", ""
+    return "deny", PULL_MERGE_REASON
+
+
+def _pick_preview(rest: list, open_context, label: str, reverse: bool) -> tuple:
+    """Preview a cherry-pick or revert of exactly one commit onto HEAD."""
+    options, operands = _split_preview_arguments(rest, PICK_VALUE_OPTIONS)
+    if _has_control_flag(options) or not operands:
+        return "", ""
+    if _foreign_strategy(options) or any(_option_named(name, ("-m", "--mainline"))
+                                         for name, _value in options):
+        return _unpreviewable(label, "with a mainline or strategy option")
+    commit = operands[0]
+    if len(operands) > 1 or ".." in commit or commit.startswith("^"):
+        return _unpreviewable(label, "with several commits")
+    if reverse:
+        return _preview_merge(open_context, label, commit + "^", commit)
+    return _preview_merge(open_context, label, commit, commit + "^")
+
+
+def _replay_commits(context: dict, commits: list, onto: str, objects: str) -> tuple:
+    """Replay each commit onto `onto` in the scratch store and stop at the first conflict."""
+    current = onto
+    for commit in commits:
+        tree, paths = _merge_tree(context, commit + "^", current, commit, objects)
+        if paths:
+            return _conflict_reason("git rebase", paths)
+        _code, output = _run_preview_git(
+            context, ["commit-tree", tree, "-p", current, "-m", "conflict preview"], objects)
+        current = output.decode("ascii", errors="replace").strip()
+    return "", ""
+
+
+def _preview_rebase(open_context, upstream: str, branch: str, onto: str) -> tuple:
+    """Return a deny when replaying upstream..branch onto `onto` would conflict."""
+    context = open_context()
+    if context is None:
+        return "", ""
+    resolved = [_resolve_commit(context, revision) for revision in (upstream, branch, onto)]
+    if not all(resolved):
+        return "", ""
+    _code, output = _run_preview_git(
+        context, ["rev-list", "--reverse", "--no-merges",
+                  "--max-count=" + str(MAX_REBASE_PREVIEW_COMMITS + 1),
+                  resolved[0] + ".." + resolved[1]])
+    commits = output.decode("ascii", errors="replace").split()
+    if len(commits) > MAX_REBASE_PREVIEW_COMMITS:
+        return _unpreviewable("git rebase", f"of more than {MAX_REBASE_PREVIEW_COMMITS} commits")
+    with tempfile.TemporaryDirectory() as objects:
+        return _replay_commits(context, commits, resolved[2], objects)
+
+
+def _rebase_preview(rest: list, open_context) -> tuple:
+    """Preview a rebase by replaying its commits. Interactive forms cannot be previewed."""
+    options, operands = _split_preview_arguments(rest, REBASE_VALUE_OPTIONS)
+    if _has_control_flag(options):
+        return "", ""
+    if _foreign_strategy(options) or any(_option_named(name, UNPREVIEWABLE_REBASE_OPTIONS)
+                                         for name, _value in options):
+        return _unpreviewable("git rebase", "with an interactive, exec, root, or strategy option")
+    if len(operands) > 2:
+        return _unpreviewable("git rebase", "with extra operands")
+    upstream = operands[0] if operands else "@{upstream}"
+    branch = operands[1] if len(operands) > 1 else "HEAD"
+    onto = next((value for name, value in options if _option_named(name, ("--onto",))), upstream)
+    return _preview_rebase(open_context, upstream, branch, onto)
+
+
+def _am_preview(rest: list, _open_context) -> tuple:
+    """Deny git am. Its patch application has no conflict preview."""
+    options, _operands = _split_preview_arguments(rest, frozenset())
+    if _has_control_flag(options):
+        return "", ""
+    return "deny", AM_REASON
+
+
+def _stash_preview(rest: list, open_context) -> tuple:
+    """Preview git stash pop or apply against HEAD."""
+    if not rest or rest[0] not in ("pop", "apply"):
+        return "", ""
+    _options, operands = _split_preview_arguments(rest[1:], frozenset())
+    stash = operands[0] if operands else DEFAULT_STASH
+    if stash.isdigit():
+        stash = "stash@{" + stash + "}"
+    return _preview_merge(open_context, "git stash " + rest[0], stash, stash + "^1")
+
+
+def _merge_checkout_preview(rest: list, _open_context) -> tuple:
+    """Deny a checkout, switch, or restore that merges local changes."""
+    for token in rest:
+        if token == "--":
+            break
+        name = token.partition("=")[0]
+        if name == "-m" or _option_named(name, ("--merge", "--conflict")):
+            return "deny", MERGE_CHECKOUT_REASON
+    return "", ""
+
+
+CONFLICT_PREVIEWERS = {
+    "merge": _merge_preview,
+    "pull": _pull_preview,
+    "cherry-pick": lambda rest, opener: _pick_preview(rest, opener, "git cherry-pick", False),
+    "revert": lambda rest, opener: _pick_preview(rest, opener, "git revert", True),
+    "rebase": _rebase_preview,
+    "am": _am_preview,
+    "stash": _stash_preview,
+    "checkout": _merge_checkout_preview,
+    "switch": _merge_checkout_preview,
+    "restore": _merge_checkout_preview,
+}
+
+
+def conflict_preview_verdict(subcommand: str, rest: list, args: list, cwd: str = "",
+                             environment: list = None) -> tuple:
+    """Return a deny for a Git operation that would conflict or cannot be previewed."""
+    previewer = CONFLICT_PREVIEWERS.get(subcommand)
+    if previewer is None:
+        return "", ""
+    try:
+        return previewer(rest, lambda: _preview_context(args, rest, cwd, environment))
+    except PreviewFailure as error:
+        return "deny", (f"the conflict preview for git {subcommand} failed "
+                        f"({sanitize(error)}), so the gate cannot clear it")
+
+
 def git_verdict(args: list, cwd: str = "", environment: list = None,
                 alias_chain: tuple = ()) -> tuple:
     """Return (decision, reason) for a git argument list.
@@ -768,6 +1101,9 @@ def git_verdict(args: list, cwd: str = "", environment: list = None,
         fetch_decision = _git_fetch_tag_verdict(subcommand, rest, global_args)
         if fetch_decision[0]:
             return fetch_decision
+    preview_decision = conflict_preview_verdict(subcommand, rest, args, cwd, environment)
+    if preview_decision[0]:
+        return preview_decision
     alias_decision = alias_verdict("git", [subcommand] + rest)
     if alias_decision[0]:
         return alias_decision

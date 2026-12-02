@@ -128,7 +128,6 @@ class AskTest(unittest.TestCase):
         "rm -rf /tmp/claude-scratch-profile",
         "rm -rf node_modules",
         "git commit --amend --no-edit",
-        "git rebase -i origin/develop",
         "git push --delete origin feat/x",
         "git filter-branch --tree-filter true HEAD",
     )
@@ -139,6 +138,12 @@ class AskTest(unittest.TestCase):
                 code, decision = run_hook(command)
                 self.assertEqual(code, 0)
                 self.assertEqual(decision, "ask")
+
+    def test_interactive_rebase_denies(self):
+        """An interactive rebase has no conflict preview, so it denies."""
+        code, decision = run_hook("git rebase -i origin/develop")
+        self.assertEqual(code, BLOCKING_EXIT_CODE)
+        self.assertEqual(decision, "deny")
 
     def test_scratch_directory_is_not_exempt(self):
         """Rule 2 carries no 'it is my own directory' exemption."""
