@@ -19,6 +19,7 @@ The client validates the other fields against its own schema.
 Other clients expose no structured question tool to repository hooks. The
 `interactive-decisions` skill carries the rule there.
 """
+import re
 import sys
 
 import _gate_core as core
@@ -32,6 +33,11 @@ MIN_OPTIONS = 2
 MAX_OPTIONS = 4
 RECOMMENDED_SUFFIX = "(Recommended)"
 SIGN_OFF_SUFFIX = "(Requires sign-off)"
+# The client schemas carry no metadata about the act, so the label must name the rule behind it:
+# Rule 2 deletion and history rewriting, Rule 3 existing test edits, Rule 6 public API changes,
+# Rule 9 dependency changes, and Rule 22 hook and protected-file edits.
+# A subsection such as Rule 2.1 names no gated rule. The gate checks rule presence, not applicability.
+SIGN_OFF_RULE = re.compile(r"\bRule (?:2|3|6|9|22)\b(?!\.\d)")
 MALFORMED_REASON = "the gate cannot read the question call or check its shape"
 COUNT_REASON = ("ask one question per call. Put each open choice in its own "
                 "AskUserQuestion call")
@@ -39,7 +45,8 @@ OPTIONS_REASON = f"give each question {MIN_OPTIONS} to {MAX_OPTIONS} options"
 RECOMMENDATION_REASON = (f"for an open choice, mark one option label with a trailing "
                          f"{RECOMMENDED_SUFFIX} and put that option first. For a sign-off "
                          f"request on a gated act, mark the gated option with a trailing "
-                         f"{SIGN_OFF_SUFFIX} and mark no option {RECOMMENDED_SUFFIX}")
+                         f"{SIGN_OFF_SUFFIX}, name Rule 2, 3, 6, 9, or 22 in that label, "
+                         f"and mark no option {RECOMMENDED_SUFFIX}")
 
 
 def _filled(value) -> bool:
@@ -58,12 +65,19 @@ def _recommendation_first(labels: list) -> bool:
     return marked[0] and sum(marked) == REQUIRED_RECOMMENDATIONS
 
 
+def _sign_off_names_rule(labels: list) -> bool:
+    """Return whether every sign-off label names the rule behind a gated act."""
+    marked = _marked(labels, SIGN_OFF_SUFFIX)
+    return all(SIGN_OFF_RULE.search(label) for label, is_sign_off in zip(labels, marked)
+               if is_sign_off)
+
+
 def _labels_accepted(labels: list) -> bool:
     """Return whether labels form an open choice or a sign-off request."""
     sign_offs = sum(_marked(labels, SIGN_OFF_SUFFIX))
     if any(_marked(labels, RECOMMENDED_SUFFIX)):
         return sign_offs == 0 and _recommendation_first(labels)
-    return sign_offs == REQUIRED_SIGN_OFFS
+    return sign_offs == REQUIRED_SIGN_OFFS and _sign_off_names_rule(labels)
 
 
 def question_decision(payload: dict) -> tuple:

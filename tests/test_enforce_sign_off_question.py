@@ -18,7 +18,7 @@ NATIVE_GATE = ROOT / "hooks" / "native_client_gate.py"
 TIMEOUT_SECONDS = 60
 SIGN_OFF = "(Requires sign-off)"
 RECOMMENDED = "(Recommended)"
-SIGN_OFF_LABELS = (f"Edit the test {SIGN_OFF}", "Keep the test")
+SIGN_OFF_LABELS = (f"Edit the test under Rule 3 {SIGN_OFF}", "Keep the test")
 
 
 def options(labels: tuple) -> list:

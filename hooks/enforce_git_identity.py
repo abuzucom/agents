@@ -22,8 +22,11 @@ git builds an identity from the account name and hostname, prints its
 "configured automatically" warning, and commits anyway. A session that reads
 that warning in command output has already made the commit.
 
-`git config` is never blocked, so the fix stays reachable. Run it as its own
-tool call: this hook reads config state before the shell runs, so a chained
+This hook never blocks `git config`, so the fix stays reachable. The shell
+gates in `_gate_core.git_identity_verdict` ask before an identity write to
+the current repository config. They deny a global identity write, a non-noreply email, and
+`git commit --amend --reset-author`. Run the fix as its own tool call. This
+hook reads config state before the shell runs. A chained
 `git config ... && git commit ...` is evaluated before the config lands.
 
 Known gap: `git merge`, `git revert`, `git cherry-pick`, `git rebase`, and

@@ -14,7 +14,18 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.65.3] (2026-12-02)
+## [2.65.4] (2026-12-02)
+
+### Fixed
+- A sign-off question label must name the rule behind its gated act.
+  `hooks/enforce_single_question.py` accepts the `(Requires sign-off)`
+  label only when it names Rule 2, 3, 6, 9, or 22. A falsely marked
+  ordinary question no longer drops its recommendation. The Codex native
+  gate applies the same check. The gate checklist names the rule check.
+  A subsection reference such as `Rule 2.1` names no gated rule.
+  `docs/agent-policy/enforcement.md` states that the gate checks rule
+  presence, not applicability. `tests/test_sign_off_rule_token.py` covers
+  subsections and punctuation.
 
 ### Added
 - `scripts/check_gate_adoption.py` and `scripts/check_conflict_markers.py`
@@ -31,6 +42,54 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   The verdicts stay the same. `core.decide` already denied every other mode.
   `tests/test_abort_permission_modes.py` pins each mode at the hook
   boundary.
+- `tests/test_identity_alias_scope.py` covers inline aliases and attached
+  file scopes through the real hook entrypoints.
+- `tests/test_identity_key_case.py` checks uppercase and mixed-case
+  identity and include keys. A `GIT_CONFIG_COUNT` vector, a `-c` override,
+  and a `git config` write each deny the case variants.
+- `hook-coverage-baseline.json` drops the `_exec_capable_key` entry. The
+  include tests reach its include branch.
+- `tests/test_identity_config_edges.py` covers a `git config` call without
+  a key operand. The identity gate returns no deny for it.
+- `tests/test_block_destructive_bash.py` checks the global option spelling
+  with `-c core.quotepath=false`. The earlier `-c user.name=x` form now
+  denies as a name override.
+- `tests/test_identity_rewrite_gate.py` keeps the non-identity override
+  case. The exact operator cases moved to the temporary repository tests.
+
+### Fixed
+- An inline alias through `-c`, `--config-env`, or a `GIT_CONFIG_COUNT`
+  vector denies on every git command. Alias expansion reads repository
+  config only.
+- `git config` treats an attached `-f<file>` token as a file scope. An
+  identity write with that token denies.
+- Config includes on a subcommand that records an identity deny. The gate
+  cannot read the identity an included file sets. The rule covers
+  `include.path` and `includeIf.*.path` through `-c`, `--config-env`, and
+  `GIT_CONFIG_COUNT`.
+- `git config` writes of an include key ask. A global, system, or file
+  include write denies.
+- A repository config with an include supplies no operator identity. Every
+  per-command identity override then denies.
+- `tests/test_identity_include_sources.py` covers each include source.
+- `tests/test_identity_override_edges.py` covers a `--author` value without
+  an email and an unreadable `GIT_CONFIG_COUNT` vector on a commit. Both
+  deny.
+- Every per-command identity override must equal the operator identity in
+  the repository config. A `-c`, `--author`, `GIT_*_EMAIL`, `EMAIL`, or
+  `GIT_*_NAME` override with another value denies. An override without an
+  operator identity in the repository config denies.
+- `git -c` and `--config-env` overrides of `user.name`, `author.name`, and
+  `committer.name` deny unless the value equals the configured name.
+- Identity keys in a `GIT_CONFIG_COUNT` vector get the same check. A
+  subcommand that records an identity denies with `GIT_CONFIG_PARAMETERS`
+  or an unreadable vector.
+- Inherited identity variables gate only subcommands that record an
+  identity.
+  Command-line assignments gate every git command.
+- `git config user.email` with a `[bot]` noreply address denies.
+- `tests/test_identity_override_sources.py` covers each override source in
+  a temporary repository.
 
 ## [2.65.0] (2026-12-01)
 
@@ -105,9 +164,28 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   longer, followed by whitespace alone. A shorter or different marker stays
   fence content. The scan skips inline code spans of any backtick width.
 
-## [2.62.4] (2026-11-30)
+## [2.63.0] (2026-11-30)
 
 ### Added
+- `_gate_core.git_identity_verdict` gates Git identity writes in the Bash,
+  PowerShell, and CMD gates.
+  - A global, system, or file identity write denies.
+  - An identity email outside the operator noreply form denies.
+  - `git commit --amend --reset-author` denies. Plain `--amend` still asks.
+  - A `--author`, `-c`, `--config-env`, or `GIT_*_EMAIL` override without the
+    operator noreply address denies.
+  - An identity write to the current repository config asks.
+- `tests/test_identity_rewrite_gate.py` covers the identity gate, noreply
+  pattern parity, and the directive text.
+- The external hook directive rejects external hook requests for another
+  identity, a vendor address, an amend, an authorship reset, a rebase, or a
+  force push. `AGENTS.md` lacks the room for the same text under its size
+  limit.
+- `hook-coverage-baseline.json` records one unreached statement in
+  `_bash_parser.py::redirect_targets`. The identity gate tests reach two
+  more statements there.
+- `shared-files.json` records the new digests of `hooks/_gate_core.py` and
+  `hooks/reinject_agents_policy.py`.
 - Codex question buttons. `.codex/config.toml` enables
   `default_mode_request_user_input`. `request_user_input` then works
   outside Plan mode. `hooks/native_client_gate.py` routes that tool to the

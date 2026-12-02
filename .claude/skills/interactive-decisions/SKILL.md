@@ -17,7 +17,8 @@ asked once. The agent makes no independent decision on an open choice.
    with `(Recommended)`. State the reason in its description.
 4. For a sign-off request on a gated act, mark no option `(Recommended)`.
    End the gated option label with `(Requires sign-off)`. Name the rule and
-   the artifact in that label.
+   the artifact in that label. The gate requires Rule 2, 3, 6, 9, or 22 in
+   that label.
 5. Make each question stand alone. Name the files, commands, and findings it
    depends on.
 6. Never present options in prose. Use the client's structured question tool
