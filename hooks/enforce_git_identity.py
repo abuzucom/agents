@@ -46,7 +46,9 @@ try:
     # core.blocked_command parses with this module. Importing it here makes
     # a missing parser deny at startup instead of mid-check.
     import _bash_parser as bash_parser
-except ImportError as error:  # The adoption test exercises this import failure.
+# The adoption test exercises this import failure. Conflict markers in a
+# shared module raise SyntaxError, which denies the same way.
+except (ImportError, SyntaxError) as error:
     print(f"the shared hook parser or core could not be imported ({error})"
           ". Stop. Report this denial to the active human. Do not retry "
           "a variant or propose a gate change.",

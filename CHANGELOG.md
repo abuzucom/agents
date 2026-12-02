@@ -14,18 +14,45 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.64.1] (2026-12-02)
-
-### Fixed
-- A sign-off question label must name the rule behind its gated act.
-  `hooks/enforce_single_question.py` accepts the `(Requires sign-off)`
-  label only when it names Rule 2, 3, 6, 9, or 22. A falsely marked
-  ordinary question no longer drops its recommendation. The Codex native
-  gate applies the same check. The gate checklist names the rule check.
-
-## [2.64.0] (2026-12-01)
+## [2.65.2] (2026-12-02)
 
 ### Added
+- `scripts/check_gate_adoption.py` and `scripts/check_conflict_markers.py`
+  get the built-in `merge=binary` driver. The gate-adoption hook runs both
+  scripts on every tool call. `tests/test_gate_script_merge_attributes.py`
+  covers both.
+
+### Changed
+- The merge-abort exit in `hooks/enforce_gate_adoption.py` checks the
+  permission mode against `core.INTERACTIVE_MODES` at the routing line.
+  The verdicts stay the same. `core.decide` already denied every other mode.
+  `tests/test_abort_permission_modes.py` pins each mode at the hook
+  boundary.
+
+## [2.65.0] (2026-12-01)
+
+### Added
+- `.gitattributes` sets the built-in `merge=binary` driver for the protected
+  gate inventory. A conflicting merge keeps the current version in the working
+  tree and records the path as unmerged. Git writes no conflict markers
+  into a hook, a hook registration, or `scripts/banned_models.txt`.
+  `tests/test_protected_merge_attributes.py` covers the rule.
+  `shared-files.json` gets the same driver. The gate-adoption check parses
+  it on every tool call. `tests/test_gate_manifest_merge_attributes.py`
+  covers it.
+- `hooks/enforce_gate_adoption.py` names an in-progress merge, rebase,
+  cherry-pick, revert, or `git am` when the gate set check fails. It routes
+  the one matching abort command to the active human. Plan mode, unattended
+  modes, chained commands, and Gemini and Antigravity still deny.
+- `scripts/check_gate_adoption.py` reports unresolved merge conflict
+  markers in a hook by name. A plain syntax error keeps the unreadable
+  finding.
+- `tests/test_abort_routing_boundaries.py` covers linked worktree merge
+  state and inexact abort spellings.
+  `tests/test_conflict_scanner_contract.py` covers the scanner contract and
+  the fallback for an absent or malformed scanner.
+  `tests/test_rebase_apply_recovery.py` covers a rebase on the apply
+  backend.
 - A sign-off question shape. `hooks/enforce_single_question.py` accepts a
   question with no `(Recommended)` option and exactly one option ending
   with `(Requires sign-off)`. An open choice keeps the one `(Recommended)`
@@ -52,6 +79,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   of the `AGENTS.md` test discipline rule.
 
 ### Fixed
+- Nine hook entry points treated a `SyntaxError` in a shared module as an
+  unhandled error. Exit code 1 let the tool call through in Claude Code.
+  The import guards now deny with exit code 2 for `SyntaxError` too.
+- `shared-files.json` records the changed shared hook and checker digests.
+- The merge-abort exit in `hooks/enforce_gate_adoption.py` asks only when
+  the tool call's `cwd` sits in the same working tree as the merge state.
+  A different repository, a nested linked worktree, and a missing `cwd`
+  deny. `tests/test_abort_cwd_binding.py` covers the binding.
+  `tests/test_abort_cwd_walk_limits.py` covers a cwd with no repository
+  above it and a cwd beyond the walk bound.
 - `hooks/detect_prose_options.py` skips closed fenced code blocks,
   blockquote lines, inline code spans, and double-quoted text before the
   prose scan. A final message that quotes a reviewer finding or an example

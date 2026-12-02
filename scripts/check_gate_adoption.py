@@ -81,6 +81,9 @@ SKILL_MODULE = "scripts/_skill_sync.py"
 CHECKER_ROOT = Path(__file__).resolve().parent.parent
 SKILL_ROOTS = ("skills", ".claude/skills", ".agents/skills")
 SKILL_FILE = "SKILL.md"
+# The marker scanner loads from the checker's own tree, like the skill module.
+# A copy shipped without it keeps the generic unreadable finding.
+CONFLICT_MODULE = "scripts/check_conflict_markers.py"
 CONFIG_PATHS = (
     ".claude/settings.json",
     "hooks/claude-code-settings.example.json",
@@ -250,15 +253,48 @@ def _sibling_imports(source: str) -> set:
     return {name for name in names if name.startswith("_")}
 
 
+@functools.lru_cache(maxsize=1)
+def _load_conflict_module():
+    """Load the conflict-marker scanner from the checker's own tree, or return None."""
+    path = CHECKER_ROOT / CONFLICT_MODULE
+    if path.is_symlink() or not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("_checker_conflict_markers", path)
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except (ImportError, OSError, SyntaxError) as error:
+        print(f"{CONFLICT_MODULE} cannot be loaded: {error}", file=sys.stderr)
+        return None
+    if not callable(getattr(module, "check_content", None)):
+        return None
+    return module
+
+
+def _unreadable_hook_finding(name: str, source: str, error: Exception) -> str:
+    """Name conflict markers as the cause of a parse failure when present.
+
+    A merge that wrote markers into a hook needs a merge abort or a human
+    resolution. A plain syntax error needs neither.
+    """
+    module = _load_conflict_module()
+    relative = f"hooks/{name}"
+    if source and module is not None and module.check_content(source, relative):
+        return (f"{relative} holds unresolved merge conflict markers. Abort the "
+                "merge or rebase, or resolve the file outside the agent session")
+    return f"{relative} is unreadable: {error}"
+
+
 def check_hook_imports(root: Path) -> list[str]:
     """Report every sibling module a present gate imports without it."""
     findings = []
     for path in sorted((root / "hooks").glob("*.py")):
+        source = ""
         try:
             source = path.read_text(encoding="utf-8")
             imports = _sibling_imports(source)
         except (OSError, SyntaxError, ValueError) as error:
-            findings.append(f"hooks/{path.name} is unreadable: {error}")
+            findings.append(_unreadable_hook_finding(path.name, source, error))
             continue
         for name in sorted(imports):
             if not (path.parent / f"{name}.py").is_file():
