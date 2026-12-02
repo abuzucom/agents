@@ -14,9 +14,27 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.64.1] (2026-12-02)
+## [2.65.0] (2026-12-02)
 
 ### Added
+- `hooks/enforce_gate_adoption.py` keeps fixed recovery commands open while
+  `shared-files.json` fails to parse or a merge is in progress. The set holds
+  `git merge --abort`, `git status`, `git checkout --ours` and `--theirs` on
+  either manifest, and `python scripts/check_conflict_markers.py`. Exact
+  matching admits no chain. Every client receives the exit.
+  `tests/test_gate_manifest_recovery.py` covers all five clients.
+- `hooks/_gate_core.py` runs a trial merge before every `git merge`. A merge
+  that would conflict on a gate manifest denies and names the file. A merge
+  without exactly one resolvable target denies. The Bash, PowerShell, and
+  CMD gates share the check. Codex, Gemini, Antigravity, and Pi reach it
+  through `hooks/native_client_gate.py` and `hooks/pi_client_gate.py`.
+  `tests/test_merge_manifest_preflight.py` and
+  `tests/test_merge_preflight_branches.py` cover it.
+- `scripts/check_merge_safety.py` reports `gate manifest would conflict`
+  through the same core check.
+  `tests/test_merge_safety_manifest_conflict.py` covers it.
+- The `commit-and-draft-pr` skill documents the merge order and the
+  recovery commands.
 - `.gitattributes` marks `shared-files.json`, `policy-digests.json`, and
   the five client hook configurations with `merge=binary`. A merge conflict
   on one of these files keeps the current branch copy and writes no
@@ -24,6 +42,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   flags the path as conflicted. `scripts/sync.py` regenerates the manifests
   after the merge. `tests/test_gitattributes_manifest_merge.py` checks the
   attributes and a real conflicted merge.
+
+### Changed
+- The shell gates deny every `git pull`. Fetch with
+  `scripts/trusted_git.py` and then run `git merge`.
+  `tests/test_fetch_tag_gate.py` and `tests/test_gate_parity.py` assert the
+  denial with active human sign-off.
+- `docs/agent-policy/enforcement.md` and `docs/enforcement-matrix.md` name
+  the merge preflight and the recovery exit.
 
 ## [2.64.0] (2026-12-01)
 

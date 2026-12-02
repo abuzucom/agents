@@ -15,6 +15,37 @@ TEST_TIMEOUT_SECONDS = 1800
 MAX_DIAGNOSTIC_LENGTH = 400
 OPERATION_MARKERS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
 REBASE_DIRECTORIES = ("rebase-merge", "rebase-apply")
+HOOKS_DIRECTORY = Path(__file__).resolve().parent.parent / "hooks"
+
+
+def _load_gate_core():
+    """Import the shared gate core that owns the manifest conflict check."""
+    if str(HOOKS_DIRECTORY) not in sys.path:
+        sys.path.insert(0, str(HOOKS_DIRECTORY))
+    import _gate_core
+    return _gate_core
+
+
+def manifest_conflict_errors(root: Path, target: str) -> list[str]:
+    """Return an error when merging `target` would conflict on a gate manifest.
+
+    The shell gates run the same trial merge before `git merge`. Conflict
+    markers in a manifest leave the adoption gate unable to parse it. A
+    target that resolves to no commit yields no error here. The shell gate
+    denies `git merge` on such a target.
+    """
+    code, _output = _git_output(
+        root, "rev-parse", "--verify", "--quiet", "--end-of-options",
+        f"{target}^{{commit}}")
+    if code != 0:
+        return []
+    core = _load_gate_core()
+    manifests, error = core.conflicted_gate_manifests(str(root), target, [])
+    if error:
+        return [error]
+    if manifests:
+        return [f"gate manifest would conflict: {', '.join(manifests)}"]
+    return []
 
 
 def _truncate(text: str) -> str:
@@ -197,6 +228,7 @@ def verify_merge_safety(
     clean, status = _worktree_is_clean(root)
     if not clean:
         errors.append(f"worktree is not clean: {status}")
+    errors.extend(manifest_conflict_errors(root, target))
     passed, diagnostic = _conflict_markers(root, scripts)
     if not passed:
         errors.append(f"conflict markers present: {diagnostic}")

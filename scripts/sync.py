@@ -95,6 +95,7 @@ SHARED_FILES = [
     "tests/test_gate_pr_local_paths.py",
     "tests/test_gate_pr_local_paths_bounds.py",
     "tests/test_enforce_gate_adoption.py",
+    "tests/test_gate_manifest_recovery.py",
     "tests/test_gate_adoption_transaction.py",
     "tests/test_platform_policy.py",
     "docs/enforcement-matrix.md",

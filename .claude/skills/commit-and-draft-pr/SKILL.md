@@ -54,15 +54,64 @@ Ask before each push. Name the branch explicitly:
    `python scripts/trusted_gh.py run pr create --draft --title <title> --body-file .comment-drafts/<file>`.
 4. Do not set labels.
 
+## Merge
+
+Run each step alone and in order. Stop on the first failure.
+
+1. Fetch the target with `python scripts/trusted_git.py fetch <repository> [refspec...]`.
+   Never run `git pull`. The shell gates deny it.
+2. Run `python scripts/check_merge_safety.py <revision>`. A
+   `gate manifest would conflict: <file>` line names a manifest that the
+   merge would break. Stop and report the file.
+3. Run `git merge --no-ff --no-commit <revision>`. The shell gates repeat
+   the manifest check before the merge starts.
+4. Never resolve `shared-files.json` or `policy-digests.json` by hand.
+   Regenerate them:
+   - `python scripts/sync.py --write-shared`
+   - `python scripts/sync.py`
+5. Verify:
+   - `python scripts/sync.py --check`
+   - `python scripts/check_gate_adoption.py`
+   - `python scripts/check_conflict_markers.py`
+6. Commit with the steps in the Commit section.
+
+Agents never run `git merge-tree` from a shell. The gates classify it as
+an unresolved alias. The safety script and the shell gates run the trial
+merge internally.
+
+### Recovery
+
+While `shared-files.json` fails to parse or a merge is in progress, the
+adoption gate still allows these exact commands:
+
+- `git merge --abort`
+- `git status`
+- `git checkout --ours shared-files.json`
+- `git checkout --theirs shared-files.json`
+- `git checkout --ours policy-digests.json`
+- `git checkout --theirs policy-digests.json`
+- `python scripts/check_conflict_markers.py`
+
+Read-only file tools stay available. Run each command alone. A chained
+command is denied.
+
 ## Client map
 
 - Claude asks with the structured question tool.
 - Codex, Gemini, and Antigravity ask in chat.
+- Claude, Codex, Gemini, Antigravity, and Pi receive the same merge
+  preflight and the same recovery commands through the shared gates.
 
 ## Enforcement
 
 Tier 3 guidance for staging and drafting. `check_commit_message.py`,
 `check_commit_attribution.py`, `check_changelog.py`, and the agent prose
 gate run in CI.
+
+Tier 1 for merges. `hooks/_gate_core.py` denies `git pull` and a
+`git merge` that would conflict on a gate manifest.
+`hooks/enforce_gate_adoption.py` keeps the recovery commands reachable.
+`tests/test_merge_manifest_preflight.py` and
+`tests/test_gate_manifest_recovery.py` back both.
 
 Tiers: `docs/enforcement-matrix.md`.

@@ -44,6 +44,23 @@ RECOVERY_TRANSACTION = re.compile(
     r"(?:python|python3) scripts/complete_gate_adoption\.py --candidate "
     r"\.gate-staging/[A-Za-z0-9][A-Za-z0-9._-]*"
 )
+SHARED_MANIFEST = "shared-files.json"
+MERGE_MARKER = "MERGE_HEAD"
+GIT_PROBE_TIMEOUT_SECONDS = 5
+# A merge conflict can leave the shared manifest unparseable or the gate
+# set inconsistent. These exact strings let the session back out of the
+# merge or keep one manifest side. Exact matching admits no chain, option,
+# or other path. The destructive and branch gates still judge each one.
+MERGE_RECOVERY_COMMANDS = frozenset({
+    "git merge --abort",
+    "git status",
+    "git checkout --ours shared-files.json",
+    "git checkout --theirs shared-files.json",
+    "git checkout --ours policy-digests.json",
+    "git checkout --theirs policy-digests.json",
+    "python scripts/check_conflict_markers.py",
+    "python3 scripts/check_conflict_markers.py",
+})
 
 
 def _tool_call(payload: dict, client: str) -> tuple[object, object]:
@@ -79,6 +96,47 @@ def _deny(client: str, reason: str) -> int:
 def _is_recovery_command(command: str) -> bool:
     """Return whether a command is fixed verification or staged recovery."""
     return command in RECOVERY_COMMANDS or bool(RECOVERY_TRANSACTION.fullmatch(command))
+
+
+def _manifest_unparseable(root: str) -> bool:
+    """Return whether the shared manifest exists and fails to parse."""
+    manifest = core.resolved_under(root, SHARED_MANIFEST)
+    if manifest is None or not os.path.isfile(manifest):
+        return False
+    try:
+        with open(manifest, encoding="utf-8") as handle:
+            json.load(handle)
+    except (OSError, ValueError):
+        return True
+    return False
+
+
+def _merge_in_progress(root: str) -> bool:
+    """Return whether the repository at the policy root has an open merge."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", root, "rev-parse", "--absolute-git-dir"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=GIT_PROBE_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    git_dir = result.stdout.strip()
+    if result.returncode != 0 or not git_dir:
+        return False
+    return os.path.isfile(os.path.join(git_dir, MERGE_MARKER))
+
+
+def _is_merge_recovery(command: str) -> bool:
+    """Return whether a command is fixed merge recovery during a conflict."""
+    if command not in MERGE_RECOVERY_COMMANDS:
+        return False
+    root = core.policy_root()
+    return _manifest_unparseable(root) or _merge_in_progress(root)
 
 
 def _staging_write(tool_name: object, tool_input: object) -> bool:
@@ -139,9 +197,11 @@ def main() -> int:
     if not failure:
         return 0
     tool_name, tool_input = _tool_call(payload, options.client)
+    command = _command(tool_input)
     if (tool_name in QUESTION_TOOLS or tool_name in READ_ONLY_TOOLS
             or _staging_write(tool_name, tool_input)
-            or _is_recovery_command(_command(tool_input))):
+            or _is_recovery_command(command)
+            or _is_merge_recovery(command)):
         return 0
     return _deny(options.client, failure)
 
