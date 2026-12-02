@@ -71,6 +71,16 @@ one option `(Requires sign-off)` and no option `(Recommended)`. That label
 names Rule 2, 3, 6, 9, or 22. The gate checks that the rule appears. It does
 not check that the rule governs the act.
 
+The question gate denies every question that names the `Assisted-by`
+trailer in its text, an option label, or an option description. Rule 14
+makes the trailer mandatory. Attribution is never a question. Codex reaches
+the same check through `hooks/native_client_gate.py`.
+
+The Claude Stop check in `hooks/reinject_agents_policy.py` requires the
+compaction disclosure block to hold every `<tools-used-before-summary>`
+element. The check collects each element from the entries between the last
+compaction boundary and the first assistant reply.
+
 Designed denials, prompts, refusals, blocks of opaque commands, and exit code 2 on
 missing shared modules are policy outcomes. They are not defects.
 
