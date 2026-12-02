@@ -36,9 +36,6 @@ DISCLOSURE_MARKER = "COMPACTION TEXT DISCLOSURE"
 # it from every entry between the boundary and the first assistant reply.
 TOOLS_USED_OPEN = "<tools-used-before-summary>"
 TOOLS_USED_CLOSE = "</tools-used-before-summary>"
-# Transcript entries nest message, content list, and block objects. The walk
-# stops below this depth so a hostile entry cannot exhaust the stack.
-MAX_ENTRY_DEPTH = 8
 # A Markdown fence opens with up to three spaces and three or more backticks
 # or tildes. The fence characters stay in group 1.
 FENCE_PATTERN = re.compile(r" {0,3}(`{3,}|~{3,})")
@@ -388,19 +385,22 @@ def _entry_text(entry: dict) -> str:
 
 
 def _string_values(value) -> list:
-    """Return every string nested in one decoded JSON value up to MAX_ENTRY_DEPTH."""
+    """Return every string nested in one decoded JSON value.
+
+    The explicit stack keeps the walk iterative at any nesting depth.
+    `json.loads` already bounds nesting through the recursion limit, and the
+    scan cap bounds the transcript size.
+    """
     strings = []
-    stack = [(value, 0)]
+    stack = [value]
     while stack:
-        current, depth = stack.pop()
+        current = stack.pop()
         if isinstance(current, str):
             strings.append(current)
-        elif depth >= MAX_ENTRY_DEPTH:
-            continue
         elif isinstance(current, dict):
-            stack.extend((item, depth + 1) for item in current.values())
+            stack.extend(current.values())
         elif isinstance(current, list):
-            stack.extend((item, depth + 1) for item in current)
+            stack.extend(current)
     return strings
 
 

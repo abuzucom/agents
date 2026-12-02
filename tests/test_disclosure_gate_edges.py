@@ -19,9 +19,10 @@ TOOLS_USED_BLOCK = "<tools-used-before-summary>Bash, Read</tools-used-before-sum
 UNCLOSED_BLOCK = "<tools-used-before-summary>Bash, Read"
 BOUNDARY = {"type": "system", "subtype": "compact_boundary",
             "content": "Conversation compacted"}
-# The reinjection hook stops its entry walk at depth 8. Ten levels of
-# nesting put the block below that limit.
-NESTING_PAST_LIMIT = 10
+# Ten levels of nesting place the block deep inside one entry. The entry
+# walk must still find it.
+DEEP_NESTING_LEVELS = 10
+SECOND_TOOLS_USED_BLOCK = "<tools-used-before-summary>Edit, Write</tools-used-before-summary>"
 ATTRIBUTION_REASON_TEXT = "Rule 14"
 
 
@@ -114,10 +115,19 @@ class ToolsUsedEdgeTest(unittest.TestCase):
         entries = [BOUNDARY, summary_entry(), meta_entry(UNCLOSED_BLOCK), disclosure_entry()]
         self.assertNotEqual(self.stop_decision(entries), "block")
 
-    def test_block_past_depth_ignored(self) -> None:
-        entries = [BOUNDARY, summary_entry(), meta_entry(nested_block(NESTING_PAST_LIMIT)),
+    def test_deeply_nested_block_required(self) -> None:
+        entries = [BOUNDARY, summary_entry(), meta_entry(nested_block(DEEP_NESTING_LEVELS)),
                    disclosure_entry()]
-        self.assertNotEqual(self.stop_decision(entries), "block")
+        self.assertEqual(self.stop_decision(entries), "block")
+
+    def test_every_distinct_block_required(self) -> None:
+        body = "\n".join([SUMMARY_TEXT, TOOLS_USED_BLOCK])
+        text = "\n".join(["Disclosure follows.", FENCE, DISCLOSURE_MARKER, body, FENCE])
+        partial = {"type": "assistant",
+                   "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}
+        entries = [BOUNDARY, summary_entry(), meta_entry(TOOLS_USED_BLOCK),
+                   meta_entry(SECOND_TOOLS_USED_BLOCK), partial]
+        self.assertEqual(self.stop_decision(entries), "block")
 
     def test_block_within_depth_required(self) -> None:
         entries = [BOUNDARY, summary_entry(), meta_entry(nested_block(1)), disclosure_entry()]

@@ -11029,7 +11029,7 @@
         "hooks/github-command-denylist.txt": "0b043edb1beaa5c37d38137e5b958fad35b5fbdad045063ed30fa8c19ee13a13",
         "hooks/native_client_gate.py": "33fb0202e35b605137f9a737a3fc8db434daef03251f2efe1bfc74cd23b0646e",
         "hooks/prepare_session_workspace.py": "68a03a7cb32f1d7b2d542f376d399a383feb6760f09327dab909e3800c2fbf17",
-        "hooks/reinject_agents_policy.py": "d16b80991e9b1a9c190d1e2527682782546141d6b92f3c6b18c84f8bc50a7495",
+        "hooks/reinject_agents_policy.py": "9e936984759f1c909fb7077f52003603485ab8e335f76bdbf962a867dec366c4",
         "hooks/require_consent.py": "ef8c8277748f3b6c5347bfda1ca4d5f3bff51ca7ca4c4b53f80d22016988c443",
         "scripts/_skill_sync.py": "473a2ab90b7c42fc0693a260322e0ae0568f5628e533de024531b416fe1bcd9b",
         "scripts/check_forbidden_paths.py": "dda385daec08da15b4d695666e1e44c32f2d6654d8b727525009bcb907a6eef5",
