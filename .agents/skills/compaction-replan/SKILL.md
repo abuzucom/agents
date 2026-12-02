@@ -10,7 +10,8 @@ authorization, or approval.
 
 ## Steps
 
-1. Show the complete compaction text to the human first.
+1. Show the complete compaction text to the human first. Copy it exactly
+   inside a fenced block whose first line is `COMPACTION TEXT DISCLOSURE`.
 2. Stop execution. Enter plan mode where the client offers one.
 3. Reread the canonical `AGENTS.md`.
 4. Rebuild state from the repository:
@@ -34,7 +35,8 @@ Read-only inspection for the plan stays allowed.
 
 ## Enforcement
 
-Tier 3 guidance. No repository check verifies disclosure, the stop, or the
-replan.
+In Claude Code the Stop hook checks the disclosure block for an exact copy.
+Other clients lack that check. The stop and the replan stay Tier 3 guidance
+with no repository check.
 
 Tiers: `docs/enforcement-matrix.md`.

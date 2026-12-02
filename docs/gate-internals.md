@@ -87,6 +87,12 @@ context for those events.
 Claude and Codex deliver policy through hook context. Gemini prepends a
 system message. Antigravity uses an ephemeral message.
 
+In Claude Code the `Stop` hook reads the transcript after the last compaction
+boundary. It blocks the turn end until one response holds a fenced
+`COMPACTION TEXT DISCLOSURE` block equal to the compaction summary. Only line
+endings may differ. A repeated failure in one turn ends the turn with a notice
+to the active human.
+
 Gemini and Antigravity expose no compaction event to repository hooks. No
 repository hook can verify disclosure, the stop, plan mode, or continuation
 claims. An external harness must enforce them.
