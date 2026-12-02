@@ -108,6 +108,22 @@ Antigravity recovery accepts `view_file`, `list_dir`, `find_by_name`, and
 `scripts/check_hook_launchers.py` launches the transaction hook through every
 configured launcher. `scripts/check_hook_coverage.py` requires test reachability.
 
+## Conflict preview
+`conflict_preview_verdict` in `hooks/_gate_core.py` runs inside `git_verdict`.
+It previews each conflict-capable Git operation with `git merge-tree
+--write-tree`. A rebase replays its commits one at a time, at most 100. Every
+preview run sets `GIT_OBJECT_DIRECTORY` to a scratch directory and lists the
+repository's object store as an alternate. The preview therefore writes no
+object into the repository. Each Git run has a 5 second timeout and a 256 KiB
+output bound. One preview has a 10 second total deadline across its runs. A
+stash preview models HEAD only. Uncommitted tracked changes and `--index`
+therefore deny. A rebase in fork-point mode denies. Git uses that mode by
+default without an upstream operand. Trusted Git comes from `scripts/trusted_git.py`. Fixed settings
+override user `-c` values for `core.fsmonitor`, `core.hooksPath`, commit
+signing, and identity. An unresolvable revision or a directory outside a
+repository passes the earlier verdict through. Git fails on those inputs and
+writes nothing.
+
 ## Adoption layout
 Create `docs/project-orientation.md` for the adopter's own commands, protected
 paths, architecture, entry points, and operational notes. Keep source repository
