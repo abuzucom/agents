@@ -131,12 +131,31 @@ class WriteIndexTest(IndexFixture):
         self.assertFalse((self.root / INDEX_NAME).exists())
 
 
-class CheckIndexTest(IndexFixture):
-    """--check fails when the index no longer describes the tree."""
+class CheckIndexTest(unittest.TestCase):
+    """--check fails when the index no longer describes the tree.
+
+    Each sync.py run is a child process. The class builds and syncs one tree
+    in setUpClass and copies it for each test. The class then fits its hook
+    coverage shard time limit on slow Windows runners.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        template_directory = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(template_directory.cleanup)
+        cls.template = Path(template_directory.name) / "repo"
+        cls.template.mkdir()
+        build_index_tree(cls.template)
+        result = run_sync(cls.template)
+        if result.returncode != 0:
+            raise RuntimeError(f"sync.py failed in the fixture: {result.stderr}")
 
     def setUp(self):
-        super().setUp()
-        run_sync(self.root)
+        temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary_directory.cleanup)
+        self.root = Path(temporary_directory.name) / "repo"
+        shutil.copytree(self.template, self.root, symlinks=True)
 
     def test_a_current_index_passes(self):
         result = run_sync(self.root, "--check")
