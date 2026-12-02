@@ -110,7 +110,8 @@ changing a public API contract?
 
 If yes, that option must name the artifact and the rule in its own text, and
 must say it requires the user's sign-off. Do not label it Recommended. End its
-label with (Requires sign-off). A question with a sign-off option carries no
+label with (Requires sign-off). The gate checks that label for
+Rule 2, 3, 6, 9, or 22. A question with a sign-off option carries no
 Recommended option. State the rule-governed cost, not only the engineering
 trade-off: the user cannot make a call you did not put in front of them.
 

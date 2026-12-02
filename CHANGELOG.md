@@ -14,6 +14,15 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.64.1] (2026-12-02)
+
+### Fixed
+- A sign-off question label must name the rule behind its gated act.
+  `hooks/enforce_single_question.py` accepts the `(Requires sign-off)`
+  label only when it names Rule 2, 3, 6, 9, or 22. A falsely marked
+  ordinary question no longer drops its recommendation. The Codex native
+  gate applies the same check. The gate checklist names the rule check.
+
 ## [2.64.0] (2026-12-01)
 
 ### Added
