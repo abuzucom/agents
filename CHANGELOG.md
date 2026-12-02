@@ -14,15 +14,34 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.65.3] (2026-12-02)
+## [2.66.0] (2026-12-02)
 
 ### Added
+- `hooks/_gate_core.py` runs a trial merge before every `git merge`. A merge
+  that would conflict on a gate manifest denies and names the file. A merge
+  without exactly one resolvable revision denies. The Bash, PowerShell, and
+  CMD gates share the check. Codex, Gemini, Antigravity, and Pi reach it
+  through `hooks/native_client_gate.py` and `hooks/pi_client_gate.py`.
+  `tests/test_merge_manifest_preflight.py` and
+  `tests/test_merge_preflight_branches.py` cover it.
+- `scripts/check_merge_safety.py` reports `gate manifest would conflict`
+  through the same core check.
+  `tests/test_merge_safety_manifest_conflict.py` covers it.
+- `.gitattributes` gives `policy-digests.json` the built-in `merge=binary`
+  driver. `tests/test_digest_index_merge_attribute.py` covers it.
+- The `commit-and-draft-pr` skill documents the merge order.
 - `scripts/check_gate_adoption.py` and `scripts/check_conflict_markers.py`
   get the built-in `merge=binary` driver. The gate-adoption hook runs both
   scripts on every tool call. `tests/test_gate_script_merge_attributes.py`
   covers both.
 
 ### Changed
+- The shell gates deny every `git pull`. Fetch with
+  `scripts/trusted_git.py` and then run `git merge`.
+  `tests/test_fetch_tag_gate.py` and `tests/test_gate_parity.py` assert the
+  denial with active human sign-off.
+- `docs/agent-policy/enforcement.md` and `docs/enforcement-matrix.md` name
+  the merge preflight and the pull denial.
 - The merge-abort exit in `hooks/enforce_gate_adoption.py` checks the
   permission mode against `core.INTERACTIVE_MODES` at the routing line.
   The verdicts stay the same. `core.decide` already denied every other mode.

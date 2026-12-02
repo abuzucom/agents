@@ -1,11 +1,11 @@
 {
   "note": "SHA-256 of every file that must stay byte-identical across the repositories adopting these gates. Line endings are normalized before hashing. Regenerate with scripts/sync.py --write-shared and commit the result in every one of them.",
   "shared": {
-    "docs/enforcement-matrix.md": "802c6775f081ba06ca2b6a843913843b95b28c218d1686e0ccad26c762bd2cb4",
+    "docs/enforcement-matrix.md": "92ce4c5eb13171eb53b7ddf52bdd8227687a64c3178a61a883ba008c4c390d55",
     "docs/gate-internals.md": "c7a67d9e8185176f17c620ad06906ec42fcee5fcb98e5fba50214c52d05cb4dd",
     "hooks/_bash_parser.py": "e5d35b99bc21ea94ea3f0cbc5e83da71359420fa60eeb0f1e7007259b6721f85",
     "hooks/_cmd_parser.py": "246febca4007230c77f0980bec98ee94e14e14b21d5dddf5567101a38c7d80b3",
-    "hooks/_gate_core.py": "1955f1e9dca5b9b9a34de3e24eb5c7d6a0f16ca2eb47e7a36f731d8b7abd15e3",
+    "hooks/_gate_core.py": "0e4f60cf9be0b21539761152d040f03cb30406a1b62e96a766178e14268d5f68",
     "hooks/_git_probe.py": "102376f55fe21f94b434a7843ad158a0dce55b9dbd5688e2e3f5b07ae1aa5c94",
     "hooks/_platform_policy.py": "c307db1286f61fa987bf898e9ec0843b33188ea56538a24d62fa0e98a968b24e",
     "hooks/_test_runners.py": "cf8db51dac329cbda8ee74fd5897f76504697cce102057014fad03ede997b3fa",
@@ -36,7 +36,7 @@
     "scripts/check_shared_neutrality.py": "1d2e69ca0c7b7db1bcf4c0b30bf2e7caa21c65a7a66c5d9c557f1f29677359ad",
     "scripts/complete_gate_adoption.py": "28cd8a77b12bbdb513210cd26908f8a099aa77d7c6b8204cb333e1a2e31b5188",
     "scripts/delete_zone_path.py": "03c2c8008e9bad0fae236916e270c505c95929423b7b641b5eedc3a0513ea1a8",
-    "skills/commit-and-draft-pr/SKILL.md": "adf27e23c494188a6db708d7f79a7b268e61deb5172f24039b8edbd55cf8c81f",
+    "skills/commit-and-draft-pr/SKILL.md": "9ae8b852435cafcda621c03c73a3bde111566f27a4a3ca8f3e2c4663bc425de0",
     "skills/compaction-replan/SKILL.md": "e1a1306a8337d7eec56fc374d797d3a639b150123af0d69e1cbd96db6f1461de",
     "skills/dependency-proposal/SKILL.md": "e29ca3587f96a0d19005b70fbe30dc390c1b20354672ea026742116394695f9a",
     "skills/destructive-act-authorization/SKILL.md": "0d763af8ec34d8bf47e60bcd83ff73f845f6a5769c3b164b87af548425d9a219",
