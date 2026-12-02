@@ -10,7 +10,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 try:
     import _gate_core as core
-except ImportError as error:
+except (ImportError, SyntaxError) as error:
+    # Conflict markers in a shared module raise SyntaxError. Deny the same way.
     print(f"shared gate core import failed ({error})", file=sys.stderr)
     sys.exit(2)
 
