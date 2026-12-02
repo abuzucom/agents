@@ -14,9 +14,13 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.65.5] (2026-12-02)
+## [2.65.6] (2026-12-02)
 
 ### Fixed
+- `CheckIndexTest` in `tests/test_sync_digest_index.py` builds and syncs its
+  synthetic tree once per class and copies it for each test. The class runs
+  eight `sync.py` child processes in place of 14. Its hook coverage shard
+  timed out at 30 seconds on the Windows runner.
 - A sign-off question label must name the rule behind its gated act.
   `hooks/enforce_single_question.py` accepts the `(Requires sign-off)`
   label only when it names Rule 2, 3, 6, 9, or 22. A falsely marked
