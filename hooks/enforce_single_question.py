@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
-"""Deny an AskUserQuestion call that is not one question with one recommendation.
+"""Deny an AskUserQuestion call that is not one question in an accepted shape.
 
 AGENTS.md requires one recommendation with its reason for each open choice,
-asked once. Claude Code registers this hook on PreToolUse for
-AskUserQuestion. A deny makes the agent write the question again. The hook
-checks shape only. It requires one question with non-empty text and two to
-four options with non-empty labels. Exactly one label ends with
-`(Recommended)`, and that option comes first. The client validates the
-other fields against its own schema.
+asked once. It also requires confirmation before each gated act. Claude Code
+registers this hook on PreToolUse for AskUserQuestion. A deny makes the agent
+write the question again. The hook checks shape only. It requires one
+question with non-empty text and two to four options with non-empty labels.
+The labels then take one of two shapes:
+
+- An open choice. Exactly one label ends with `(Recommended)`, and that
+  option comes first. No label ends with `(Requires sign-off)`.
+- A sign-off request for a gated act. No label ends with `(Recommended)`.
+  Exactly one label ends with `(Requires sign-off)`. The gate checklist in
+  `require_consent.py` forbids recommending the gated option.
+
+The client validates the other fields against its own schema.
 
 Other clients expose no structured question tool to repository hooks. The
 `interactive-decisions` skill carries the rule there.
@@ -20,15 +27,19 @@ GATE = "enforce_single_question.py"
 QUESTION_TOOL = "AskUserQuestion"
 REQUIRED_QUESTIONS = 1
 REQUIRED_RECOMMENDATIONS = 1
+REQUIRED_SIGN_OFFS = 1
 MIN_OPTIONS = 2
 MAX_OPTIONS = 4
 RECOMMENDED_SUFFIX = "(Recommended)"
+SIGN_OFF_SUFFIX = "(Requires sign-off)"
 MALFORMED_REASON = "the gate cannot read the question call or check its shape"
 COUNT_REASON = ("ask one question per call. Put each open choice in its own "
                 "AskUserQuestion call")
 OPTIONS_REASON = f"give each question {MIN_OPTIONS} to {MAX_OPTIONS} options"
-RECOMMENDATION_REASON = (f"mark one option label with a trailing {RECOMMENDED_SUFFIX} "
-                         "and put that option first")
+RECOMMENDATION_REASON = (f"for an open choice, mark one option label with a trailing "
+                         f"{RECOMMENDED_SUFFIX} and put that option first. For a sign-off "
+                         f"request on a gated act, mark the gated option with a trailing "
+                         f"{SIGN_OFF_SUFFIX} and mark no option {RECOMMENDED_SUFFIX}")
 
 
 def _filled(value) -> bool:
@@ -36,10 +47,23 @@ def _filled(value) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def _marked(labels: list, suffix: str) -> list:
+    """Return, per label, whether it ends with the suffix."""
+    return [label.rstrip().endswith(suffix) for label in labels]
+
+
 def _recommendation_first(labels: list) -> bool:
     """Return whether exactly one label carries the suffix and that label comes first."""
-    marked = [label.rstrip().endswith(RECOMMENDED_SUFFIX) for label in labels]
+    marked = _marked(labels, RECOMMENDED_SUFFIX)
     return marked[0] and sum(marked) == REQUIRED_RECOMMENDATIONS
+
+
+def _labels_accepted(labels: list) -> bool:
+    """Return whether labels form an open choice or a sign-off request."""
+    sign_offs = sum(_marked(labels, SIGN_OFF_SUFFIX))
+    if any(_marked(labels, RECOMMENDED_SUFFIX)):
+        return sign_offs == 0 and _recommendation_first(labels)
+    return sign_offs == REQUIRED_SIGN_OFFS
 
 
 def question_decision(payload: dict) -> tuple:
@@ -63,7 +87,7 @@ def question_decision(payload: dict) -> tuple:
     labels = [item.get("label") for item in options]
     if not all(_filled(label) for label in labels):
         return "deny", MALFORMED_REASON
-    if not _recommendation_first(labels):
+    if not _labels_accepted(labels):
         return "deny", RECOMMENDATION_REASON
     return "", ""
 
