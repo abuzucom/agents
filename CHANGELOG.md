@@ -22,6 +22,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   label only when it names Rule 2, 3, 6, 9, or 22. A falsely marked
   ordinary question no longer drops its recommendation. The Codex native
   gate applies the same check. The gate checklist names the rule check.
+  A subsection reference such as `Rule 2.1` names no gated rule.
+  `docs/agent-policy/enforcement.md` states that the gate checks rule
+  presence, not applicability. `tests/test_sign_off_rule_token.py` covers
+  subsections and punctuation.
 
 ### Added
 - `scripts/check_gate_adoption.py` and `scripts/check_conflict_markers.py`

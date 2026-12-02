@@ -926,7 +926,8 @@ through `scripts/delete_zone_path.py`. The helper routes to consent.
 The question gate accepts two shapes. An open choice marks one option
 `(Recommended)` and lists it first. A sign-off request on a gated act marks
 one option `(Requires sign-off)` and no option `(Recommended)`. That label
-names Rule 2, 3, 6, 9, or 22.
+names Rule 2, 3, 6, 9, or 22. The gate checks that the rule appears. It does
+not check that the rule governs the act.
 
 Designed denials, prompts, refusals, blocks of opaque commands, and exit code 2 on
 missing shared modules are policy outcomes. They are not defects.

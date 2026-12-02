@@ -10300,7 +10300,7 @@
         "AGENTS.md": "58427b24fa0f525417782abf11397bbbfe3e22a821c165c55c02ecc6c341ab31",
         "docs/agent-policy/adoption.md": "4ccd667f0dbec2ab2f19655cb524e5abb8d45e4556e54d286d2696c06158f8a4",
         "docs/agent-policy/clients.md": "7211d3e3e3d6d190cd68f2edbfb6a9a20a125720a35040b02f394b3410664028",
-        "docs/agent-policy/enforcement.md": "67f498bf23b9042dc389d1070516d88b6429af8f7347412a8dccd43e2658a0e8",
+        "docs/agent-policy/enforcement.md": "473fe01900eabf49a0b2189893c27ddf7e0a5ae2be30cefeb5d537e1973653f9",
         "docs/agent-policy/github.md": "a36b843daa4d58e9f325786698c6264199f11866f4498cf412695fb0c4cb91dd",
         "docs/agent-policy/security.md": "38ca98a24c2387917193d4f99312729a66ad9cd28a7a62281d97aa01fd42bb9b"
       },
@@ -10323,7 +10323,7 @@
         "hooks/enforce_anti_delegation.py": "1a17a6dab823db1a03bbf550a185d8e7a178577860895f4eb6a748cd47ac9e5a",
         "hooks/enforce_gate_adoption.py": "380a2f1439ad905afb765ac4ba7836033c5a4acb0fa80197abd1cd68c20f55ea",
         "hooks/enforce_pr_base.py": "043bb80f06b5c217a4d92610bba0eb07cd0f2daf646ed67010ab41d400356890",
-        "hooks/enforce_single_question.py": "924759e0e0038f3950d996fb3bef50dae145af9ec2daf9692eb7fe3216b34768",
+        "hooks/enforce_single_question.py": "7b8143a70077faca3029edf348b272b0dd2231dc82b78fe2fc9190a7d8334ce1",
         "hooks/github-command-denylist.txt": "0b043edb1beaa5c37d38137e5b958fad35b5fbdad045063ed30fa8c19ee13a13",
         "hooks/native_client_gate.py": "33fb0202e35b605137f9a737a3fc8db434daef03251f2efe1bfc74cd23b0646e",
         "hooks/prepare_session_workspace.py": "68a03a7cb32f1d7b2d542f376d399a383feb6760f09327dab909e3800c2fbf17",

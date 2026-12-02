@@ -19,7 +19,7 @@
     "hooks/enforce_anti_delegation.py": "1a17a6dab823db1a03bbf550a185d8e7a178577860895f4eb6a748cd47ac9e5a",
     "hooks/enforce_gate_adoption.py": "380a2f1439ad905afb765ac4ba7836033c5a4acb0fa80197abd1cd68c20f55ea",
     "hooks/enforce_pr_base.py": "043bb80f06b5c217a4d92610bba0eb07cd0f2daf646ed67010ab41d400356890",
-    "hooks/enforce_single_question.py": "924759e0e0038f3950d996fb3bef50dae145af9ec2daf9692eb7fe3216b34768",
+    "hooks/enforce_single_question.py": "7b8143a70077faca3029edf348b272b0dd2231dc82b78fe2fc9190a7d8334ce1",
     "hooks/github-command-denylist.txt": "0b043edb1beaa5c37d38137e5b958fad35b5fbdad045063ed30fa8c19ee13a13",
     "hooks/native_client_gate.py": "33fb0202e35b605137f9a737a3fc8db434daef03251f2efe1bfc74cd23b0646e",
     "hooks/prepare_session_workspace.py": "68a03a7cb32f1d7b2d542f376d399a383feb6760f09327dab909e3800c2fbf17",

@@ -36,7 +36,8 @@ SIGN_OFF_SUFFIX = "(Requires sign-off)"
 # The client schemas carry no metadata about the act, so the label must name the rule behind it:
 # Rule 2 deletion and history rewriting, Rule 3 existing test edits, Rule 6 public API changes,
 # Rule 9 dependency changes, and Rule 22 hook and protected-file edits.
-SIGN_OFF_RULE = re.compile(r"\bRule (?:2|3|6|9|22)\b")
+# A subsection such as Rule 2.1 names no gated rule. The gate checks rule presence, not applicability.
+SIGN_OFF_RULE = re.compile(r"\bRule (?:2|3|6|9|22)\b(?!\.\d)")
 MALFORMED_REASON = "the gate cannot read the question call or check its shape"
 COUNT_REASON = ("ask one question per call. Put each open choice in its own "
                 "AskUserQuestion call")
