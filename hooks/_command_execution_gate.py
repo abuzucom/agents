@@ -251,10 +251,13 @@ CHECK_MODE_FLAGS = frozenset({"-c", "--check"})
 # A zero-terminated manifest splits names on NUL, which the line parser does not model.
 ZERO_TERMINATED_FLAGS = frozenset({"-z", "--zero"})
 MAX_CHECKSUM_MANIFEST_BYTES = 256 * 1024
-# The shell and PowerShell expand these after the gate judges the literal operand.
-CHECKSUM_GLOB_CHARACTERS = frozenset("*?[")
+# The shell and PowerShell expand globs and braces after the gate judges the literal operand.
+CHECKSUM_EXPANSION_CHARACTERS = frozenset("*?[{}")
+# cmp reads standard input for an omitted second file, so both programs need two files.
+COMPARISON_PROGRAMS = frozenset({"cmp", "diff"})
+COMPARISON_OPERAND_COUNT = 2
 # diff reads every entry below a folder operand, so the gate walks that tree first.
-# The cap bounds the walk. A larger tree keeps the opaque denial.
+# The cap bounds the walk across every folder of one command. More entries keep the opaque denial.
 MAX_COMPARED_TREE_ENTRIES = 10000
 MANIFEST_FORBIDDEN_CHARACTERS = ("\r", "\x00")
 HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
@@ -1336,10 +1339,25 @@ def _tree_entries(directory: str, failures: list):
         yield from (os.path.join(parent, name) for name in folders + files)
 
 
-def _tree_verdict(project_dir: str, directory: str):
-    """Return the verdict for every entry below one folder, or None for an unbounded tree."""
+def _operand_folders(project_dir: str, operands: list) -> list:
+    """Return each distinct resolved folder operand once, in operand order."""
+    resolved = (core.resolved_under(project_dir, name.replace("\\", "/")) for name in operands)
+    # A manifest can list one folder many times, so each resolved folder is walked once.
+    return list(dict.fromkeys(path for path in resolved if path is not None and os.path.isdir(path)))
+
+
+def _folder_entries(folders: list, failures: list):
+    """Yield every entry below each folder in turn."""
+    for folder in folders:
+        yield from _tree_entries(folder, failures)
+
+
+def _operand_tree_verdict(project_dir: str, operands: list):
+    """Return the verdict for every entry below the folder operands, or None for an unchecked tree."""
     failures = []
-    for count, entry in enumerate(_tree_entries(directory, failures), start=1):
+    entries = _folder_entries(_operand_folders(project_dir, operands), failures)
+    # One budget covers every folder of the command.
+    for count, entry in enumerate(entries, start=1):
         if count > MAX_COMPARED_TREE_ENTRIES:
             return None
         if _tree_entry_verdict(project_dir, entry) == ASK:
@@ -1348,11 +1366,14 @@ def _tree_verdict(project_dir: str, directory: str):
     return None if failures else ALLOW
 
 
-def _operand_tree_verdicts(project_dir: str, operands: list) -> set:
-    """Return the tree verdict of each folder operand, with None for an unchecked tree."""
-    folders = (core.resolved_under(project_dir, name.replace("\\", "/")) for name in operands)
-    return {_tree_verdict(project_dir, folder) for folder in folders
-            if folder is not None and os.path.isdir(folder)}
+def _checksum_operands_inspectable(program: str, operands) -> bool:
+    """Return whether the operands name only literal files the gate can judge."""
+    # With no file operand, or with `-`, the program reads standard input the gate cannot inspect.
+    if not operands or STDIN_OPERAND in operands:
+        return False
+    if any(CHECKSUM_EXPANSION_CHARACTERS.intersection(name) for name in operands):
+        return False
+    return program not in COMPARISON_PROGRAMS or len(operands) == COMPARISON_OPERAND_COUNT
 
 
 def _checksum_verdict(tokens: list, project_dir: str) -> tuple:
@@ -1363,10 +1384,7 @@ def _checksum_verdict(tokens: list, project_dir: str) -> tuple:
         return "", "", False
     arguments = tokens[1:]
     operands = _checksum_call_operands(program, arguments)
-    # With no file operand, or with `-`, the program reads standard input the gate cannot inspect.
-    if not operands or STDIN_OPERAND in operands:
-        return "", "", False
-    if any(CHECKSUM_GLOB_CHARACTERS.intersection(name) for name in operands):
+    if not _checksum_operands_inspectable(program, operands):
         return "", "", False
     if program in CHECKSUM_PROGRAM_FLAGS and CHECK_MODE_FLAGS.intersection(arguments):
         operands = _checked_manifest_paths(project_dir, operands, arguments)
@@ -1375,10 +1393,10 @@ def _checksum_verdict(tokens: list, project_dir: str) -> tuple:
     decisions = {_checksum_path_verdict(project_dir, name) for name in operands}
     if ASK in decisions:
         return ASK, "", True
-    tree_decisions = _operand_tree_verdicts(project_dir, operands)
-    if None in tree_decisions:
+    tree_decision = _operand_tree_verdict(project_dir, operands)
+    if tree_decision is None:
         return "", "", False
-    return (ASK if ASK in tree_decisions else ALLOW), "", True
+    return tree_decision, "", True
 
 
 def _js_runner_error(program: str, project_dir: str) -> str:
