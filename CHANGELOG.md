@@ -14,9 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.70.1] (2026-12-03)
+## [2.70.2] (2026-12-03)
 
 ### Fixed
+- `scripts/trusted_gh.py`, `scripts/merge_checked.py`,
+  `scripts/delete_zone_path.py`, and `scripts/check_pr_base.py` append
+  `hooks/` to `sys.path` instead of inserting it at the front.
+  `scripts/check_hook_launchers.py` appends `scripts/` the same way. A
+  planted file named like a standard library module no longer replaces
+  that module for imports after the path change.
+  `tests/test_script_stdlib_shadowing.py` plants such files in a fixture
+  copy and runs each script's real path change.
 - Every hook entry point drops each `hooks/` entry from `sys.path` before any
   import outside the interpreter startup set. It appends `hooks/` once at the
   end. A file in `hooks/` named like a standard library module no longer
