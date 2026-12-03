@@ -11,11 +11,11 @@ from unittest.mock import patch
 
 from tests.test_command_execution_gate import _load_gate_module
 from tests.test_enforce_branch_name import HOOK_PATH, REPO_ROOT
+from tests.test_gate_hardening import _write_programs
 
 PROJECT_DIR = str(REPO_ROOT)
 TIMEOUT_SECONDS = 15
 BLOCKING_EXIT_CODE = 2
-EXECUTABLE_FILE_MODE = 0o755
 OPAQUE_REASON = "Opaque command execution requires an inspectable operation"
 
 ALLOWED_COMMANDS = (
@@ -68,6 +68,7 @@ UNMATCHED_COMMANDS = (
     "certutil -decode README.md out.bin",
     "certutil -hashfile",
     "certutil -hashfile README.md SHA256 extra",
+    "certutil -hashfile README.md WEAK",
     "Get-FileHash -Algorithm WEAK -Path README.md",
     "Get-FileHash -Path",
     "diff --to-file=other README.md",
@@ -112,10 +113,7 @@ class ChecksumVerdictModuleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             planted = root / "bin"
-            planted.mkdir()
-            launcher = planted / "sha256sum"
-            launcher.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-            launcher.chmod(EXECUTABLE_FILE_MODE)
+            _write_programs(planted, ("sha256sum",))
             path_value = os.pathsep.join((str(planted), os.environ.get("PATH", "")))
             with patch.dict(os.environ, {"PATH": path_value}):
                 decision, _reason = self.decide("sha256sum README.md", str(root))
