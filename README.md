@@ -933,12 +933,31 @@ These forms also run without a prompt:
 - `ruff check` without `--fix`, `ruff format --check`, and either command with
   `--diff`, including the `python -m ruff` spelling
 - a literal `rg` search with operands inside the repository
+- a literal checksum or comparison command with listed flags and operands
+  inside the repository: `md5sum`, `sha1sum`, `sha224sum`, `sha256sum`,
+  `sha384sum`, `sha512sum`, `b2sum`, `shasum`, `md5`, `cksum`, `sum`, `cmp`,
+  `diff`, `openssl dgst` with one digest flag, `Get-FileHash`, and
+  `certutil -hashfile`
 
 The gate denies `python -m unittest discover` over the whole suite when
 `scripts/run_tests.py` exists as a regular file or a link to one. A start
 directory that is the project root or its `tests` directory, under any
 spelling or link, counts as the whole suite unless its `-p` pattern holds a
 literal character after a `test_` prefix.
+
+A checksum command with an absolute, home-relative, parent, or drive operand
+requests consent. The same holds for an operand that resolves through a
+symlink outside the repository or names a special file. Check mode applies
+that check to every name the manifest lists. An unreadable or unparsed
+manifest, an unlisted flag, a redirect, or a pipe keeps the opaque denial.
+A call with no file operand or with `-` reads standard input and keeps the
+same denial. An operand with `*`, `?`, or `[` keeps it too, because the shell
+expands the pattern after the gate runs. A folder operand passes only after
+the gate walks its tree. A linked folder, an outside link, or a special file
+below it requests consent. A tree over 10000 entries keeps the opaque denial.
+The gate checks paths and manifests before the command runs. A concurrent
+change after that check stays outside its reach.
+`docs/gate-threat-model.md` records the limit. Permission to run `md5sum` or `sha1sum` grants no Rule 7 exception.
 
 `ruff format` and `ruff check --fix` rewrite files and request consent. Other
 `rg` searches, listed Makefile targets, `scripts/run_tests.py`, synchronization,

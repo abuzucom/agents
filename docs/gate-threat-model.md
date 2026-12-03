@@ -173,6 +173,15 @@ include the following actions:
   forms. It rejects wrappers, other operators, `#`, redirection, and shell
   expansion. A program that resolves inside the repository turns an unprompted form into a
   consent request.
+- Checksum and comparison commands run without a prompt when every operand
+  resolves inside the repository. Check mode applies the same check to every
+  name a manifest lists. The gate walks every folder operand and checks each
+  entry below it. A glob operand keeps the opaque denial. The gate judges paths and manifest bytes before the
+  command runs. A concurrent process can replace a manifest or swap an operand
+  for a symlink after that judgment. The command then reads the new target.
+  A pre-execution hook cannot bind execution to the inspected bytes. Plain
+  `cat` already reads paths outside the repository without a prompt. The race
+  therefore opens no read beyond the existing inspection commands.
 - Metadata checks classify the write destination separately from reference
   content. Linked worktrees use resolved administration paths. Unresolved
   directory-root writes deny. Copy options that name a target directory identify destinations.

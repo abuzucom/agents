@@ -14,7 +14,43 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.71.0] (2026-12-03)
+## [2.72.4] (2026-12-03)
+
+### Security
+- A checksum or comparison operand with `*`, `?`, or `[` keeps the opaque
+  denial in `hooks/_command_execution_gate.py`. The shell expands that
+  pattern after the gate judges the literal operand.
+- The gate walks each folder operand before `diff` runs. A linked folder, a
+  link outside the repository, a broken link, or a special file below it
+  requests consent. A tree over 10000 entries or an unreadable folder keeps
+  the opaque denial. `tests/test_checksum_glob_and_tree.py` covers each case.
+- A checksum or comparison call with no file operand or with `-` keeps the
+  opaque denial in `hooks/_command_execution_gate.py`. Such a call reads
+  standard input that the gate cannot inspect.
+  `tests/test_checksum_stdin_operands.py` covers each program.
+  `tests/test_checksum_unreached_branches.py` writes its fixtures as bytes.
+  Windows then reads the same LF content.
+- Checksum check mode in `hooks/_command_execution_gate.py` reads each
+  manifest and checks every listed name. A name outside the repository, a
+  symlink that resolves outside it, or a special file requests consent. A
+  missing, oversized, non-UTF-8, escaped, or malformed manifest keeps the
+  opaque denial. Direct checksum operands resolve symlinks the same way.
+  `tests/test_checksum_manifest_paths.py` covers each case.
+  `tests/test_checksum_unreached_branches.py` reaches the stat failure,
+  swapped manifest, directory manifest, and malformed tag line branches.
+  `docs/gate-threat-model.md` records the time-of-check limit for a
+  manifest or operand that changes after the gate judges it.
+
+### Added
+- `hooks/_command_execution_gate.py` allows literal checksum and comparison
+  commands with listed flags and operands inside the repository. The forms
+  cover `md5sum`, `sha1sum`, `sha224sum`, `sha256sum`, `sha384sum`,
+  `sha512sum`, `b2sum`, `shasum`, `md5`, `cksum`, `sum`, `cmp`, `diff`,
+  `openssl dgst` with one digest flag, `Get-FileHash`, and
+  `certutil -hashfile`. An operand outside the repository requests consent.
+  An unlisted flag, a redirect, or a pipe keeps the opaque denial.
+  `tests/test_checksum_commands_allowed.py` checks the verdicts through the
+  gate module and the registered branch hook.
 
 ### Changed
 - A chained call to an accepted repository script now denies with the

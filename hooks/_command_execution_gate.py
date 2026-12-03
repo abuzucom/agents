@@ -209,6 +209,61 @@ ZONE_SESSION_OPTION = "--session"
 ZONE_HELPER_MINIMUM_ARGUMENTS = 3
 ZONE_DELETE_REASON = ("Repository workflow requires execution consent. The zone delete helper "
                       "deletes inside this session's own zone folder.")
+# Checksum and comparison programs only read their operands. Flags that write a file, sign,
+# or fetch stay unlisted, so the opaque denial applies to them.
+SUM_FAMILY_FLAGS = frozenset({
+    "-c", "--check", "-b", "--binary", "-t", "--text", "--tag", "-z", "--zero",
+    "--ignore-missing", "--quiet", "--status", "--strict", "-w", "--warn",
+})
+CHECKSUM_PROGRAM_FLAGS = {
+    "md5sum": SUM_FAMILY_FLAGS, "sha1sum": SUM_FAMILY_FLAGS, "sha224sum": SUM_FAMILY_FLAGS,
+    "sha256sum": SUM_FAMILY_FLAGS, "sha384sum": SUM_FAMILY_FLAGS, "sha512sum": SUM_FAMILY_FLAGS,
+    "b2sum": SUM_FAMILY_FLAGS,
+    "shasum": frozenset({"-c", "--check", "-b", "-t"}),
+    "md5": frozenset({"-q", "-r"}),
+    "cksum": frozenset(),
+    "sum": frozenset(),
+    "cmp": frozenset({"-s", "-l", "-b"}),
+    "diff": frozenset({"-u", "-q", "-r", "--brief", "--unified"}),
+}
+# Each option consumes the next token, which must come from the listed values.
+CHECKSUM_VALUE_OPTIONS = {"shasum": {"-a": frozenset({"1", "224", "256", "384", "512"})}}
+OPTION_WITH_VALUE_WIDTH = 2
+STDIN_OPERAND = "-"
+DRIVE_SEPARATOR = ":"
+OPENSSL_PROGRAM = "openssl"
+OPENSSL_DIGEST_SUBCOMMAND = "dgst"
+OPENSSL_DIGEST_FLAGS = frozenset({
+    "-md5", "-sha1", "-sha256", "-sha384", "-sha512", "-sha3-256", "-sha3-512",
+})
+OPENSSL_FORMAT_FLAGS = frozenset({"-r"})
+FILE_HASH_CMDLET = "get-filehash"
+FILE_HASH_PATH_OPTIONS = frozenset({"-path", "-literalpath"})
+FILE_HASH_ALGORITHM_OPTION = "-algorithm"
+FILE_HASH_ALGORITHMS = frozenset({"sha1", "sha256", "sha384", "sha512", "md5"})
+CERTUTIL_PROGRAM = "certutil"
+CERTUTIL_HASH_VERB = "-hashfile"
+# The file operand and one optional algorithm name.
+CERTUTIL_MAX_HASH_VALUES = 2
+CERTUTIL_ALGORITHMS = frozenset({"md2", "md4", "md5", "sha1", "sha256", "sha384", "sha512"})
+# Check mode reads every file a manifest lists, so each listed name passes the same path check.
+CHECK_MODE_FLAGS = frozenset({"-c", "--check"})
+# A zero-terminated manifest splits names on NUL, which the line parser does not model.
+ZERO_TERMINATED_FLAGS = frozenset({"-z", "--zero"})
+MAX_CHECKSUM_MANIFEST_BYTES = 256 * 1024
+# The shell and PowerShell expand these after the gate judges the literal operand.
+CHECKSUM_GLOB_CHARACTERS = frozenset("*?[")
+# diff reads every entry below a folder operand, so the gate walks that tree first.
+# The cap bounds the walk. A larger tree keeps the opaque denial.
+MAX_COMPARED_TREE_ENTRIES = 10000
+MANIFEST_FORBIDDEN_CHARACTERS = ("\r", "\x00")
+HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
+# GNU lines read `<digest> <mode><name>`, where the mode is a space for text or `*` for binary.
+GNU_MODE_MARKERS = frozenset({" ", "*"})
+# BSD tag lines read `<ALGORITHM> (<name>) = <digest>`.
+TAG_NAME_OPENER = " ("
+TAG_DIGEST_SEPARATOR = ") = "
+ESCAPED_NAME_PREFIX = "\\"
 
 
 def segment_program_reason(segment: list) -> str:
@@ -1065,6 +1120,267 @@ def _search_verdict(tokens: list) -> tuple:
     return (ALLOW if _search_stays_in_repository(tokens[1:]) else ASK), "", True
 
 
+def _checksum_operands_inside(operands: list) -> bool:
+    """Return whether no checksum operand can name a path outside the repository.
+
+    PowerShell and CMD accept backslash separators and drive letters, so both
+    count as a way out of the repository.
+    """
+    normalized = [operand.replace("\\", "/") for operand in operands]
+    return (_search_stays_in_repository(normalized)
+            and not any(DRIVE_SEPARATOR in operand for operand in normalized))
+
+
+def _listed_flag_operands(program: str, arguments: list):
+    """Return the operands of a call that uses only listed flags, or None."""
+    flags = CHECKSUM_PROGRAM_FLAGS[program]
+    value_options = CHECKSUM_VALUE_OPTIONS.get(program, {})
+    operands = []
+    index = 0
+    while index < len(arguments):
+        token = arguments[index]
+        if token in value_options:
+            value = arguments[index + 1] if index + 1 < len(arguments) else ""
+            if value not in value_options[token]:
+                return None
+            index += OPTION_WITH_VALUE_WIDTH
+            continue
+        if token.startswith("-") and token != STDIN_OPERAND and token not in flags:
+            return None
+        if not token.startswith("-") or token == STDIN_OPERAND:
+            operands.append(token)
+        index += 1
+    return operands
+
+
+def _openssl_digest_operands(arguments: list):
+    """Return the operands of `openssl dgst` with exactly one listed digest, or None."""
+    if not arguments or arguments[0] != OPENSSL_DIGEST_SUBCOMMAND:
+        return None
+    options = [token for token in arguments[1:] if token.startswith("-")]
+    if any(option not in OPENSSL_DIGEST_FLAGS | OPENSSL_FORMAT_FLAGS for option in options):
+        return None
+    if len([option for option in options if option in OPENSSL_DIGEST_FLAGS]) != 1:
+        return None
+    return [token for token in arguments[1:] if not token.startswith("-")]
+
+
+def _file_hash_operands(arguments: list):
+    """Return the path values of a `Get-FileHash` call with named options only, or None."""
+    operands = []
+    for index in range(0, len(arguments), OPTION_WITH_VALUE_WIDTH):
+        option = arguments[index].casefold()
+        if index + 1 >= len(arguments):
+            return None
+        value = arguments[index + 1]
+        if option == FILE_HASH_ALGORITHM_OPTION and value.casefold() in FILE_HASH_ALGORITHMS:
+            continue
+        if option not in FILE_HASH_PATH_OPTIONS:
+            return None
+        operands.append(value)
+    return operands or None
+
+
+def _certutil_operands(arguments: list):
+    """Return the file of `certutil -hashfile <path> [algorithm]`, or None."""
+    if not arguments or arguments[0].casefold() != CERTUTIL_HASH_VERB:
+        return None
+    values = arguments[1:]
+    if not values or len(values) > CERTUTIL_MAX_HASH_VALUES:
+        return None
+    if len(values) == CERTUTIL_MAX_HASH_VALUES and values[1].casefold() not in CERTUTIL_ALGORITHMS:
+        return None
+    return values[:1]
+
+
+def _checksum_call_operands(program: str, arguments: list):
+    """Return the operands of one recognized checksum call, or None."""
+    if program in CHECKSUM_PROGRAM_FLAGS:
+        return _listed_flag_operands(program, arguments)
+    if program == OPENSSL_PROGRAM:
+        return _openssl_digest_operands(arguments)
+    if program == FILE_HASH_CMDLET:
+        return _file_hash_operands(arguments)
+    if program == CERTUTIL_PROGRAM:
+        return _certutil_operands(arguments)
+    return None
+
+
+def _checksum_path_verdict(project_dir: str, name: str) -> str:
+    """Return ALLOW for a name that resolves inside the repository to a file or folder, else ASK."""
+    if not _checksum_operands_inside([name]):
+        return ASK
+    # Canonical resolution follows symlinks, so a repository link to an outside file asks.
+    path = core.resolved_under(project_dir, name.replace("\\", "/"))
+    if path is None:
+        return ASK
+    try:
+        mode = os.stat(path).st_mode
+    except FileNotFoundError:
+        # The program reports a missing name and reads nothing.
+        return ALLOW
+    except OSError:
+        return ASK
+    # A FIFO, device, or socket can block or stream without end.
+    return ALLOW if stat.S_ISREG(mode) or stat.S_ISDIR(mode) else ASK
+
+
+def _read_checksum_manifest(project_dir: str, name: str):
+    """Return the bytes of one bounded regular manifest inside the repository, or None."""
+    path = core.resolved_under(project_dir, name.replace("\\", "/"))
+    if path is None:
+        return None
+    try:
+        details = os.lstat(path)
+        if not stat.S_ISREG(details.st_mode):
+            return None
+        descriptor = os.open(path, NPM_READ_FLAGS)
+        with os.fdopen(descriptor, "rb") as handle:
+            opened = os.fstat(handle.fileno())
+            # A swap between lstat and open could substitute a symlink target or a FIFO.
+            if (opened.st_dev, opened.st_ino) != (details.st_dev, details.st_ino):
+                return None
+            return handle.read(MAX_CHECKSUM_MANIFEST_BYTES + 1)
+    except OSError:
+        # An unreadable manifest cannot be inspected, so the opaque denial applies.
+        return None
+
+
+def _is_hex_digest(text: str) -> bool:
+    """Return whether text is a non-empty run of hexadecimal digits."""
+    return bool(text) and all(character in HEX_DIGITS for character in text)
+
+
+def _tag_line_name(line: str):
+    """Return the name in a BSD tag line `<ALGORITHM> (<name>) = <digest>`, or None."""
+    head, separator, digest = line.rpartition(TAG_DIGEST_SEPARATOR)
+    if not separator or not _is_hex_digest(digest):
+        return None
+    algorithm, opener, name = head.partition(TAG_NAME_OPENER)
+    if not opener or not algorithm:
+        return None
+    if not all(character.isalnum() or character == "-" for character in algorithm):
+        return None
+    return name
+
+
+def _manifest_line_name(line: str):
+    """Return the file name one manifest line lists, or None for a line the gate cannot read."""
+    if not line or any(character in line for character in MANIFEST_FORBIDDEN_CHARACTERS):
+        return None
+    digest, separator, rest = line.partition(" ")
+    if separator and _is_hex_digest(digest) and rest[:1] in GNU_MODE_MARKERS:
+        name = rest[1:]
+    else:
+        name = _tag_line_name(line)
+    # An escaped name holds backslash sequences the parser does not decode.
+    if not name or name == STDIN_OPERAND or name.startswith(ESCAPED_NAME_PREFIX):
+        return None
+    return name
+
+
+def _manifest_entry_names(content):
+    """Return every name a manifest lists, or None when any line is unreadable."""
+    if content is None or len(content) > MAX_CHECKSUM_MANIFEST_BYTES:
+        return None
+    try:
+        text = content.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    names = [_manifest_line_name(line) for line in lines]
+    return names if names and None not in names else None
+
+
+def _checked_manifest_paths(project_dir: str, manifests: list, arguments: list):
+    """Return the manifests plus every name they list, or None for an uninspectable check.
+
+    The gate judges each manifest before the command runs. An edit to a
+    manifest after that judgment is a race, as with the merge preview.
+    """
+    if not manifests or STDIN_OPERAND in manifests or ZERO_TERMINATED_FLAGS.intersection(arguments):
+        return None
+    paths = list(manifests)
+    for manifest in manifests:
+        # A manifest outside the repository already asks, so the gate never reads it.
+        if _checksum_path_verdict(project_dir, manifest) == ASK:
+            continue
+        entries = _manifest_entry_names(_read_checksum_manifest(project_dir, manifest))
+        if entries is None:
+            return None
+        paths.extend(entries)
+    return paths
+
+
+def _tree_entry_verdict(project_dir: str, entry: str) -> str:
+    """Return ALLOW for a tree entry that stays a repository file or folder, else ASK."""
+    base = os.path.realpath(project_dir)
+    path = core.resolved_under(base, os.path.relpath(entry, base))
+    if path is None:
+        return ASK
+    # The walk does not enter a linked folder, so its subtree stays unchecked.
+    if os.path.islink(entry) and os.path.isdir(path):
+        return ASK
+    try:
+        mode = os.stat(path).st_mode
+    except OSError:
+        return ASK
+    return ALLOW if stat.S_ISREG(mode) or stat.S_ISDIR(mode) else ASK
+
+
+def _tree_entries(directory: str, failures: list):
+    """Yield the path of every entry below one folder without following links."""
+    for parent, folders, files in os.walk(directory, onerror=failures.append):
+        yield from (os.path.join(parent, name) for name in folders + files)
+
+
+def _tree_verdict(project_dir: str, directory: str):
+    """Return the verdict for every entry below one folder, or None for an unbounded tree."""
+    failures = []
+    for count, entry in enumerate(_tree_entries(directory, failures), start=1):
+        if count > MAX_COMPARED_TREE_ENTRIES:
+            return None
+        if _tree_entry_verdict(project_dir, entry) == ASK:
+            return ASK
+    # An unreadable folder hides entries the walk cannot check.
+    return None if failures else ALLOW
+
+
+def _operand_tree_verdicts(project_dir: str, operands: list) -> set:
+    """Return the tree verdict of each folder operand, with None for an unchecked tree."""
+    folders = (core.resolved_under(project_dir, name.replace("\\", "/")) for name in operands)
+    return {_tree_verdict(project_dir, folder) for folder in folders
+            if folder is not None and os.path.isdir(folder)}
+
+
+def _checksum_verdict(tokens: list, project_dir: str) -> tuple:
+    """Return (decision, reason, read-only) for one checksum or file comparison command."""
+    program = core.normalize_windows_command_name(tokens[0])
+    # A path such as ./sha256sum names a repository file, not the listed program.
+    if tokens[0].casefold() not in (program, program + ".exe"):
+        return "", "", False
+    arguments = tokens[1:]
+    operands = _checksum_call_operands(program, arguments)
+    # With no file operand, or with `-`, the program reads standard input the gate cannot inspect.
+    if not operands or STDIN_OPERAND in operands:
+        return "", "", False
+    if any(CHECKSUM_GLOB_CHARACTERS.intersection(name) for name in operands):
+        return "", "", False
+    if program in CHECKSUM_PROGRAM_FLAGS and CHECK_MODE_FLAGS.intersection(arguments):
+        operands = _checked_manifest_paths(project_dir, operands, arguments)
+        if operands is None:
+            return "", "", False
+    decisions = {_checksum_path_verdict(project_dir, name) for name in operands}
+    if ASK in decisions:
+        return ASK, "", True
+    tree_decisions = _operand_tree_verdicts(project_dir, operands)
+    if None in tree_decisions:
+        return "", "", False
+    return (ASK if ASK in tree_decisions else ALLOW), "", True
+
+
 def _js_runner_error(program: str, project_dir: str) -> str:
     """Return the first deny reason for `pnpm test` or `yarn test`, or ""."""
     config = next((name for name in JS_RUNNER_CONFIGS[program]
@@ -1160,7 +1476,7 @@ def _program_verdict(tokens: list, project_dir: str, session_id: str = "") -> tu
         return (ASK if matched else ""), "", False
     if program == "rg":
         return _search_verdict(tokens)
-    return "", "", False
+    return _checksum_verdict(tokens, project_dir)
 
 
 def _part_verdict(tokens: list, project_dir: str, session_id: str = "") -> tuple:
