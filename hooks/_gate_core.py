@@ -15,8 +15,9 @@ Each gate keeps only what its shell spells differently:
 
 All gates call this module for shared decisions.
 
-A hook run as `python3 .../hooks/<gate>.py` gets `hooks/` as `sys.path[0]`,
-so `import _gate_core` resolves with no packaging. A gate that cannot import
+Each hook entry point removes `hooks/` from the front of `sys.path` and
+appends it at the end, so `import _gate_core` resolves with no packaging and
+the standard library keeps precedence over any file in `hooks/`. A gate that cannot import
 this module must fail closed instead of crashing. Claude Code treats a
 non-zero exit other than 2 as a non-blocking error. That error lets the
 command proceed.

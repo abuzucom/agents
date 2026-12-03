@@ -28,13 +28,20 @@ function, a module, or a variable holding a cmdlet name is invisible.
 Repository writers can alter this hook or its settings. Tamper resistance
 requires controls outside the writable repository.
 """
-import functools
-import json
 import os
-import shlex
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# Python puts the script directory first on sys.path. A hooks/ file named like a
+# standard library module would then replace that module in this gate. The
+# interpreter loads os and sys during startup, so these two imports skip hooks/.
+_HOOKS_DIRECTORY = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.realpath(entry or os.curdir) != _HOOKS_DIRECTORY]
+sys.path.append(_HOOKS_DIRECTORY)
+
+import functools
+import json
+import shlex
 
 _CWD = [""]
 # The payload permission mode for the current call. Plan mode denies git writes.

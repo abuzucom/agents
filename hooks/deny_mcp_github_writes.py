@@ -31,8 +31,18 @@ the known actions and treats a name with no match as unknown.
 Reasons are fixed constants. No tool name, server name, or argument reaches
 the reason text, so a hostile server cannot write into a consent prompt.
 """
-import json
+import os
 import sys
+
+# Python puts the script directory first on sys.path. A hooks/ file named like a
+# standard library module would then replace that module in this gate. The
+# interpreter loads os and sys during startup, so these two imports skip hooks/.
+_HOOKS_DIRECTORY = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.realpath(entry or os.curdir) != _HOOKS_DIRECTORY]
+sys.path.append(_HOOKS_DIRECTORY)
+
+import json
 
 import _gate_core as core
 
