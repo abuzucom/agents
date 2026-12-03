@@ -14,9 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.72.4] (2026-12-03)
+## [2.72.5] (2026-12-03)
 
 ### Security
+- A checksum or comparison operand with `{` or `}` keeps the opaque denial
+  in `hooks/_command_execution_gate.py`. Bash expands braces after the gate
+  judges the literal operand.
+- `cmp` and `diff` pass only with exactly two file operands. `cmp` reads
+  standard input for an omitted second file.
+- The folder walk visits each distinct resolved folder once. One budget of
+  10000 entries covers every folder of one command.
+  `tests/test_checksum_expansion_and_budget.py` covers each case.
 - A checksum or comparison operand with `*`, `?`, or `[` keeps the opaque
   denial in `hooks/_command_execution_gate.py`. The shell expands that
   pattern after the gate judges the literal operand.
