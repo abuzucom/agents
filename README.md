@@ -951,10 +951,12 @@ symlink outside the repository or names a special file. Check mode applies
 that check to every name the manifest lists. An unreadable or unparsed
 manifest, an unlisted flag, a redirect, or a pipe keeps the opaque denial.
 A call with no file operand or with `-` reads standard input and keeps the
-same denial. An operand with `*`, `?`, or `[` keeps it too, because the shell
-expands the pattern after the gate runs. A folder operand passes only after
-the gate walks its tree. A linked folder, an outside link, or a special file
-below it requests consent. A tree over 10000 entries keeps the opaque denial.
+same denial. An operand with `*`, `?`, `[`, `{`, or `}` keeps it too, because
+the shell expands the pattern after the gate runs. `cmp` and `diff` need
+exactly two file operands. A folder operand passes only after the gate walks
+its tree. A linked folder, an outside link, or a special file below it
+requests consent. The gate walks each distinct folder once. More than 10000
+entries across one command keep the opaque denial.
 The gate checks paths and manifests before the command runs. A concurrent
 change after that check stays outside its reach.
 `docs/gate-threat-model.md` records the limit. Permission to run `md5sum` or `sha1sum` grants no Rule 7 exception.
