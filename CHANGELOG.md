@@ -14,9 +14,15 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.72.2] (2026-12-03)
+## [2.72.3] (2026-12-03)
 
 ### Security
+- A checksum or comparison call with no file operand or with `-` keeps the
+  opaque denial in `hooks/_command_execution_gate.py`. Such a call reads
+  standard input that the gate cannot inspect.
+  `tests/test_checksum_stdin_operands.py` covers each program.
+  `tests/test_checksum_unreached_branches.py` writes its fixtures as bytes.
+  Windows then reads the same LF content.
 - Checksum check mode in `hooks/_command_execution_gate.py` reads each
   manifest and checks every listed name. A name outside the repository, a
   symlink that resolves outside it, or a special file requests consent. A

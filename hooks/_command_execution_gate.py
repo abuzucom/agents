@@ -1317,7 +1317,8 @@ def _checksum_verdict(tokens: list, project_dir: str) -> tuple:
         return "", "", False
     arguments = tokens[1:]
     operands = _checksum_call_operands(program, arguments)
-    if operands is None:
+    # With no file operand, or with `-`, the program reads standard input the gate cannot inspect.
+    if not operands or STDIN_OPERAND in operands:
         return "", "", False
     if program in CHECKSUM_PROGRAM_FLAGS and CHECK_MODE_FLAGS.intersection(arguments):
         operands = _checked_manifest_paths(project_dir, operands, arguments)

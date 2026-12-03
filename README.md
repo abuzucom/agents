@@ -950,6 +950,8 @@ requests consent. The same holds for an operand that resolves through a
 symlink outside the repository or names a special file. Check mode applies
 that check to every name the manifest lists. An unreadable or unparsed
 manifest, an unlisted flag, a redirect, or a pipe keeps the opaque denial.
+A call with no file operand or with `-` reads standard input and keeps the
+same denial.
 The gate checks paths and manifests before the command runs. A concurrent
 change after that check stays outside its reach.
 `docs/gate-threat-model.md` records the limit. Permission to run `md5sum` or `sha1sum` grants no Rule 7 exception.

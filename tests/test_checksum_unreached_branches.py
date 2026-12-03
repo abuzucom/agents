@@ -32,8 +32,9 @@ class ChecksumBranchTestBase(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
-        (self.root / "README.md").write_text("readme\n", encoding="utf-8")
-        (self.root / "OTHER.md").write_text("other\n", encoding="utf-8")
+        # Byte writes keep LF on Windows, where text mode writes CRLF.
+        (self.root / "README.md").write_bytes(b"readme\n")
+        (self.root / "OTHER.md").write_bytes(b"other\n")
 
 
 @unittest.skipIf(ON_WINDOWS, "Windows reports a file used as a folder as a missing path")
