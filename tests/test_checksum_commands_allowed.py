@@ -20,8 +20,6 @@ OPAQUE_REASON = "Opaque command execution requires an inspectable operation"
 
 ALLOWED_COMMANDS = (
     "sha256sum README.md",
-    "sha256sum -c SHA256SUMS.txt",
-    "sha256sum --check --ignore-missing --quiet SHA256SUMS.txt",
     "sha1sum README.md",
     "sha224sum README.md",
     "sha384sum README.md",
@@ -29,7 +27,6 @@ ALLOWED_COMMANDS = (
     "md5sum README.md",
     "b2sum README.md",
     "shasum -a 256 README.md",
-    "shasum -c SHA256SUMS.txt",
     "md5 -q README.md",
     "cksum README.md",
     "sum README.md",
@@ -52,6 +49,10 @@ CONSENT_COMMANDS = (
     "Get-FileHash -Path ../other/file",
 )
 UNMATCHED_COMMANDS = (
+    # The repository holds no such manifest, and a missing manifest cannot be inspected.
+    "sha256sum -c SHA256SUMS.txt",
+    "sha256sum --check --ignore-missing --quiet SHA256SUMS.txt",
+    "shasum -c SHA256SUMS.txt",
     "sha256sum README.md > tests/output.py",
     "sha256sum README.md | tee output.txt",
     "sha256sum --unknown README.md",
@@ -150,7 +151,7 @@ class ChecksumHookTest(unittest.TestCase):
         )
 
     def test_hook_allows_checksum_commands(self) -> None:
-        for command in ("sha256sum README.md", "md5sum -c MD5SUMS",
+        for command in ("sha256sum README.md", "sha512sum --tag README.md",
                         "openssl dgst -sha256 README.md"):
             for client in ("claude", "codex"):
                 with self.subTest(command=command, client=client):

@@ -246,6 +246,19 @@ CERTUTIL_HASH_VERB = "-hashfile"
 # The file operand and one optional algorithm name.
 CERTUTIL_MAX_HASH_VALUES = 2
 CERTUTIL_ALGORITHMS = frozenset({"md2", "md4", "md5", "sha1", "sha256", "sha384", "sha512"})
+# Check mode reads every file a manifest lists, so each listed name passes the same path check.
+CHECK_MODE_FLAGS = frozenset({"-c", "--check"})
+# A zero-terminated manifest splits names on NUL, which the line parser does not model.
+ZERO_TERMINATED_FLAGS = frozenset({"-z", "--zero"})
+MAX_CHECKSUM_MANIFEST_BYTES = 256 * 1024
+MANIFEST_FORBIDDEN_CHARACTERS = ("\r", "\x00")
+HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
+# GNU lines read `<digest> <mode><name>`, where the mode is a space for text or `*` for binary.
+GNU_MODE_MARKERS = frozenset({" ", "*"})
+# BSD tag lines read `<ALGORITHM> (<name>) = <digest>`.
+TAG_NAME_OPENER = " ("
+TAG_DIGEST_SEPARATOR = ") = "
+ESCAPED_NAME_PREFIX = "\\"
 
 
 def segment_program_reason(segment: list) -> str:
@@ -1188,16 +1201,130 @@ def _checksum_call_operands(program: str, arguments: list):
     return None
 
 
-def _checksum_verdict(tokens: list) -> tuple:
+def _checksum_path_verdict(project_dir: str, name: str) -> str:
+    """Return ALLOW for a name that resolves inside the repository to a file or folder, else ASK."""
+    if not _checksum_operands_inside([name]):
+        return ASK
+    # Canonical resolution follows symlinks, so a repository link to an outside file asks.
+    path = core.resolved_under(project_dir, name.replace("\\", "/"))
+    if path is None:
+        return ASK
+    try:
+        mode = os.stat(path).st_mode
+    except FileNotFoundError:
+        # The program reports a missing name and reads nothing.
+        return ALLOW
+    except OSError:
+        return ASK
+    # A FIFO, device, or socket can block or stream without end.
+    return ALLOW if stat.S_ISREG(mode) or stat.S_ISDIR(mode) else ASK
+
+
+def _read_checksum_manifest(project_dir: str, name: str):
+    """Return the bytes of one bounded regular manifest inside the repository, or None."""
+    path = core.resolved_under(project_dir, name.replace("\\", "/"))
+    if path is None:
+        return None
+    try:
+        details = os.lstat(path)
+        if not stat.S_ISREG(details.st_mode):
+            return None
+        descriptor = os.open(path, NPM_READ_FLAGS)
+        with os.fdopen(descriptor, "rb") as handle:
+            opened = os.fstat(handle.fileno())
+            # A swap between lstat and open could substitute a symlink target or a FIFO.
+            if (opened.st_dev, opened.st_ino) != (details.st_dev, details.st_ino):
+                return None
+            return handle.read(MAX_CHECKSUM_MANIFEST_BYTES + 1)
+    except OSError:
+        # An unreadable manifest cannot be inspected, so the opaque denial applies.
+        return None
+
+
+def _is_hex_digest(text: str) -> bool:
+    """Return whether text is a non-empty run of hexadecimal digits."""
+    return bool(text) and all(character in HEX_DIGITS for character in text)
+
+
+def _tag_line_name(line: str):
+    """Return the name in a BSD tag line `<ALGORITHM> (<name>) = <digest>`, or None."""
+    head, separator, digest = line.rpartition(TAG_DIGEST_SEPARATOR)
+    if not separator or not _is_hex_digest(digest):
+        return None
+    algorithm, opener, name = head.partition(TAG_NAME_OPENER)
+    if not opener or not algorithm:
+        return None
+    if not all(character.isalnum() or character == "-" for character in algorithm):
+        return None
+    return name
+
+
+def _manifest_line_name(line: str):
+    """Return the file name one manifest line lists, or None for a line the gate cannot read."""
+    if not line or any(character in line for character in MANIFEST_FORBIDDEN_CHARACTERS):
+        return None
+    digest, separator, rest = line.partition(" ")
+    if separator and _is_hex_digest(digest) and rest[:1] in GNU_MODE_MARKERS:
+        name = rest[1:]
+    else:
+        name = _tag_line_name(line)
+    # An escaped name holds backslash sequences the parser does not decode.
+    if not name or name == STDIN_OPERAND or name.startswith(ESCAPED_NAME_PREFIX):
+        return None
+    return name
+
+
+def _manifest_entry_names(content):
+    """Return every name a manifest lists, or None when any line is unreadable."""
+    if content is None or len(content) > MAX_CHECKSUM_MANIFEST_BYTES:
+        return None
+    try:
+        text = content.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    names = [_manifest_line_name(line) for line in lines]
+    return names if names and None not in names else None
+
+
+def _checked_manifest_paths(project_dir: str, manifests: list, arguments: list):
+    """Return the manifests plus every name they list, or None for an uninspectable check.
+
+    The gate judges each manifest before the command runs. An edit to a
+    manifest after that judgment is a race, as with the merge preview.
+    """
+    if not manifests or STDIN_OPERAND in manifests or ZERO_TERMINATED_FLAGS.intersection(arguments):
+        return None
+    paths = list(manifests)
+    for manifest in manifests:
+        # A manifest outside the repository already asks, so the gate never reads it.
+        if _checksum_path_verdict(project_dir, manifest) == ASK:
+            continue
+        entries = _manifest_entry_names(_read_checksum_manifest(project_dir, manifest))
+        if entries is None:
+            return None
+        paths.extend(entries)
+    return paths
+
+
+def _checksum_verdict(tokens: list, project_dir: str) -> tuple:
     """Return (decision, reason, read-only) for one checksum or file comparison command."""
     program = core.normalize_windows_command_name(tokens[0])
     # A path such as ./sha256sum names a repository file, not the listed program.
     if tokens[0].casefold() not in (program, program + ".exe"):
         return "", "", False
-    operands = _checksum_call_operands(program, tokens[1:])
+    arguments = tokens[1:]
+    operands = _checksum_call_operands(program, arguments)
     if operands is None:
         return "", "", False
-    return (ALLOW if _checksum_operands_inside(operands) else ASK), "", True
+    if program in CHECKSUM_PROGRAM_FLAGS and CHECK_MODE_FLAGS.intersection(arguments):
+        operands = _checked_manifest_paths(project_dir, operands, arguments)
+        if operands is None:
+            return "", "", False
+    decisions = {_checksum_path_verdict(project_dir, name) for name in operands}
+    return (ASK if ASK in decisions else ALLOW), "", True
 
 
 def _js_runner_error(program: str, project_dir: str) -> str:
@@ -1295,7 +1422,7 @@ def _program_verdict(tokens: list, project_dir: str, session_id: str = "") -> tu
         return (ASK if matched else ""), "", False
     if program == "rg":
         return _search_verdict(tokens)
-    return _checksum_verdict(tokens)
+    return _checksum_verdict(tokens, project_dir)
 
 
 def _part_verdict(tokens: list, project_dir: str, session_id: str = "") -> tuple:

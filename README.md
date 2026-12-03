@@ -946,8 +946,10 @@ spelling or link, counts as the whole suite unless its `-p` pattern holds a
 literal character after a `test_` prefix.
 
 A checksum command with an absolute, home-relative, parent, or drive operand
-requests consent. An unlisted flag, a redirect, or a pipe keeps the opaque
-denial. Permission to run `md5sum` or `sha1sum` grants no Rule 7 exception.
+requests consent. The same holds for an operand that resolves through a
+symlink outside the repository or names a special file. Check mode applies
+that check to every name the manifest lists. An unreadable or unparsed
+manifest, an unlisted flag, a redirect, or a pipe keeps the opaque denial. Permission to run `md5sum` or `sha1sum` grants no Rule 7 exception.
 
 `ruff format` and `ruff check --fix` rewrite files and request consent. Other
 `rg` searches, listed Makefile targets, `scripts/run_tests.py`, synchronization,

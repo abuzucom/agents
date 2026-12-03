@@ -14,7 +14,15 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.72.0] (2026-12-03)
+## [2.72.1] (2026-12-03)
+
+### Security
+- Checksum check mode in `hooks/_command_execution_gate.py` reads each
+  manifest and checks every listed name. A name outside the repository, a
+  symlink that resolves outside it, or a special file requests consent. A
+  missing, oversized, non-UTF-8, escaped, or malformed manifest keeps the
+  opaque denial. Direct checksum operands resolve symlinks the same way.
+  `tests/test_checksum_manifest_paths.py` covers each case.
 
 ### Added
 - `hooks/_command_execution_gate.py` allows literal checksum and comparison
