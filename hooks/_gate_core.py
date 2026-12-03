@@ -1601,6 +1601,12 @@ def read_payload(empty_is_session_start: bool = False):
 # instead of improvising a variant or a gate change (issue #102).
 DENIAL_RESPONSE = ("Stop. Report this denial to the active human. "
                    "Do not retry a variant or propose a gate change.")
+# A reason that opens with this prefix names one exact command that fixes the
+# denial. Asking the active human before that command adds no information.
+CORRECTION_PREFIX = "Chained repository script."
+CORRECTION_RESPONSE = ("Run the named command once as its own command without asking. "
+                       "If that run is denied, stop and report both denials to the active human. "
+                       "Do not propose a gate change.")
 
 
 def with_denial_response(message: str) -> str:
@@ -1608,7 +1614,10 @@ def with_denial_response(message: str) -> str:
     text = message.rstrip()
     if not text.endswith("."):
         text += "."
-    return f"{text} {DENIAL_RESPONSE}"
+    # Only the reason position counts. Gate prefixes hold no ": " themselves.
+    reason = text.split(": ", 1)[1] if ": " in text else ""
+    response = CORRECTION_RESPONSE if reason.startswith(CORRECTION_PREFIX) else DENIAL_RESPONSE
+    return f"{text} {response}"
 
 
 def emit(gate: str, decision: str, reason: str, prefix: str = "blocked by") -> int:

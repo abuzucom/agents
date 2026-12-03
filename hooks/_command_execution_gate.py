@@ -164,7 +164,8 @@ UNITTEST_HINT = ("Accepted unittest forms: python -m unittest [-v|-q] tests.<mod
 PYTEST_HINT = ("Accepted pytest forms: pytest [-q|-x|-v|--tb=short] [-k <expression>] <paths>, "
                "and the same after python -m pytest. A -k expression holds names joined by and, or, "
                "and not. Paths stay repository-relative. " + CHAIN_HINT)
-SCRIPT_HINT = (f"hooks/{WORKFLOW_SCRIPT_LIST} lists the accepted repository script forms. " + CHAIN_HINT)
+SCRIPT_HINT = (f"hooks/{WORKFLOW_SCRIPT_LIST} lists the accepted repository script forms. "
+               "Run each repository script as its own command.")
 # Prefix wrappers that only adjust the environment or skip shell lookup.
 TRANSPARENT_WRAPPERS = ("env", "command", "exec")
 WORKFLOW_CONSENT = "Repository workflow requires execution consent"
@@ -228,10 +229,34 @@ def segment_program_reason(segment: list) -> str:
     if any(token.startswith("-") for token in segment[:prefix_count]):
         return "Command wrapper changes unresolved execution settings"
     if program != "git" and program not in INSPECTABLE_PROGRAMS:
+        correction = _standalone_script_correction(program, executable)
+        if correction:
+            return correction
         reason = f"{OPAQUE_REASON} (rejected: {core.sanitize(program)})"
         hint = _accepted_forms_hint(program, executable[1:])
         return f"{reason}. {hint}" if hint else reason
     return ""
+
+
+def _standalone_script_correction(program: str, executable: list) -> str:
+    """Return a correction reason when one segment alone is a listed script form, or ""."""
+    # A listed form reaches this check only when other shell syntax surrounds it.
+    if not _python_program(program):
+        return ""
+    index = 1
+    while index < len(executable) and executable[index] in VALUELESS_INTERPRETER_OPTIONS:
+        index += 1
+    if index >= len(executable):
+        return ""
+    script = os.path.normpath(executable[index]).replace(os.sep, "/")
+    if os.path.isabs(script) or PARENT_DIRECTORY in script.split("/"):
+        return ""
+    verdict, error = _script_verdict(script, tuple(executable[index + 1:]))
+    if error or not verdict:
+        return ""
+    standalone = core.sanitize(" ".join(executable))
+    return (f"{core.CORRECTION_PREFIX} Repository scripts run alone. Run exactly '{standalone}' "
+            "as its own command. That run is the required correction and not a variant")
 
 
 def _accepted_forms_hint(program: str, arguments: list) -> str:
