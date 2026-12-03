@@ -14,9 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.72.5] (2026-12-03)
+## [2.72.6] (2026-12-03)
 
 ### Security
+- A folder operand that is a symlink requests consent in
+  `hooks/_command_execution_gate.py`. A linked folder below an operand
+  already requested consent.
+- An `rg` operand with a brace comma list or range requests consent. Bash
+  expands such an operand into words the gate never judged.
+- The folder walk reads one entry at a time with `os.scandir`. The entry
+  budget stops the walk before it lists the rest of a large folder.
+  `tests/test_gate_walk_link_and_search_braces.py` covers each case.
 - A checksum or comparison operand with `{` or `}` keeps the opaque denial
   in `hooks/_command_execution_gate.py`. Bash expands braces after the gate
   judges the literal operand.
@@ -61,6 +69,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   gate module and the registered branch hook.
 
 ### Changed
+- Each distinct checksum operand resolves once. The gate judges manifests
+  before it reads them and drops a test that earlier checks rule out. A
+  walked entry without a link skips canonical resolution.
 - A chained call to an accepted repository script now denies with the
   exact standalone command. The denial marks that command as the required
   correction. It tells the agent to run it once without asking.

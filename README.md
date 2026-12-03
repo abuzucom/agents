@@ -954,9 +954,11 @@ A call with no file operand or with `-` reads standard input and keeps the
 same denial. An operand with `*`, `?`, `[`, `{`, or `}` keeps it too, because
 the shell expands the pattern after the gate runs. `cmp` and `diff` need
 exactly two file operands. A folder operand passes only after the gate walks
-its tree. A linked folder, an outside link, or a special file below it
-requests consent. The gate walks each distinct folder once. More than 10000
-entries across one command keep the opaque denial.
+its tree. A linked folder operand, or a linked folder, an outside link, or a
+special file below it, requests consent. The gate walks each distinct folder
+once and reads one entry at a time. More than 10000 entries across one
+command keep the opaque denial. An `rg` operand with a brace comma list or
+range such as `{a,b}` requests consent, because Bash expands it.
 The gate checks paths and manifests before the command runs. A concurrent
 change after that check stays outside its reach.
 `docs/gate-threat-model.md` records the limit. Permission to run `md5sum` or `sha1sum` grants no Rule 7 exception.
