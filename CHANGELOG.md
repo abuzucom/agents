@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.72.1] (2026-12-03)
+## [2.72.2] (2026-12-03)
 
 ### Security
 - Checksum check mode in `hooks/_command_execution_gate.py` reads each
@@ -23,6 +23,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   missing, oversized, non-UTF-8, escaped, or malformed manifest keeps the
   opaque denial. Direct checksum operands resolve symlinks the same way.
   `tests/test_checksum_manifest_paths.py` covers each case.
+  `tests/test_checksum_unreached_branches.py` reaches the stat failure,
+  swapped manifest, directory manifest, and malformed tag line branches.
+  `docs/gate-threat-model.md` records the time-of-check limit for a
+  manifest or operand that changes after the gate judges it.
 
 ### Added
 - `hooks/_command_execution_gate.py` allows literal checksum and comparison
