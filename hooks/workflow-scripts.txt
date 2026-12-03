@@ -66,6 +66,7 @@ allow scripts/check_local_paths.py --report
 allow scripts/check_merge_safety.py <revision>
 allow scripts/check_merge_safety.py <revision> --root <path>
 consent-read scripts/check_merge_safety.py <revision> --run-tests
+consent-write scripts/merge_checked.py <revision> --message-file <path>
 allow scripts/check_persist_credentials.py <paths>
 allow scripts/check_policy_size.py
 allow scripts/check_policy_size.py --json

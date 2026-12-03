@@ -14,9 +14,19 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.68.0] (2026-12-02)
+## [2.69.0] (2026-12-02)
 
 ### Fixed
+- `.gitattributes` gives `policy-digests.json` the built-in `merge=binary`
+  driver. `scripts/sync.py` reads the index on every sync. A conflict now
+  keeps the current copy and writes no markers.
+  `tests/test_digest_index_merge_attribute.py` checks the attribute and a
+  real conflicted merge.
+- The `commit-and-draft-pr` skill documents the merge order. A preview deny
+  that names only regenerated files calls for a rebuild on the target
+  without a merge. `scripts/sync.py` regenerates the manifests after a
+  clean merge. The steps resolve one commit ID for the safety check and
+  the merge.
 - The other slow classes in `tests/test_sync_digest_index.py` fit the hook
   coverage shard limit on slow Windows runners. `RecordedIndexTest` shares
   one sync run among the three tests that only read its index.
@@ -39,6 +49,52 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   subsections and punctuation.
 
 ### Added
+- The shell gates deny a direct `git merge` that passes the conflict
+  preview. A conflicting or unpreviewable merge keeps its earlier reason.
+  The gate judges a command before it runs. A chained command or another
+  process could move HEAD between that verdict and the merge.
+  `scripts/merge_checked.py <commit-id> --message-file <path>` calls no
+  `git merge`. It requires a branch HEAD and a clean tracked tree. It reads
+  the message once from a regular file below `.scratch/` and refuses a
+  link. It previews the merge of HEAD and the target. `git merge-tree` and
+  `git commit-tree` build the merge commit. The pre-commit and commit-msg
+  hooks run on that merge in a temporary worktree. Right before the swap
+  the helper checks the tracked tree again and runs a `git read-tree`
+  dry run. `git update-ref` moves the branch only while it still names the
+  checked HEAD. A failed working tree update after the swap moves the
+  branch back by the same compare and swap. The commit takes its tree from
+  the hook worktree's index. A staged hook edit reaches the merge. The
+  helper captures Git and hook output in temporary files. Output past 8 MiB
+  or a run past its timeout stops the child and refuses the merge. A
+  relative message path resolves against the repository root. A linked
+  `.scratch` component and a message path swapped after the link check
+  refuse. On POSIX each message path component opens relative to its
+  parent with `O_NOFOLLOW`. A directory swapped for a link then fails to
+  open. Windows keeps the link and identity checks. A rollback that leaves
+  the index or tracked files apart from HEAD reports that state. Each Git
+  child leads its own process group. A stop ends the hook processes too.
+  The CLI keeps the `--root` spelling. A message path through a linked
+  root such as `/var` on macOS then matches.
+  `hooks/workflow-scripts.txt` routes the helper to consent. Codex and
+  Gemini offer no consent prompt. Agents in those clients cannot merge.
+  `scripts/sync.py` adds the helper and its eight test modules to the
+  shared gate set.
+  `tests/test_merge_checked.py` covers a branch move, a HEAD switch, a
+  refusing hook, and a dirty or detached HEAD.
+  `tests/test_merge_checked_swap.py` covers edits during the hooks, the
+  rollback paths, a rewriting commit-msg hook, and refused message files.
+  `tests/test_merge_checked_output.py` covers a flooding and a hanging
+  hook. `tests/test_merge_checked_review.py` covers a staged hook edit, a
+  relative message path, a linked `.scratch`, and a swapped message path.
+  `tests/test_merge_checked_traversal.py` covers an intermediate directory
+  swap and an unclean rollback. `tests/test_merge_checked_platform.py`
+  covers a linked root and a stopped hook process.
+  `tests/test_merge_checked_start.py` covers a repository without an
+  identity. `tests/test_preview_merge_conflicts.py` covers the preview
+  error paths. The fixtures build once per class and fit the Windows
+  shard limit. With active human sign-off, the merge pass cases in the
+  conflict preview tests assert the helper deny. The parity test also
+  checks each deny reason.
 - Claude Code skill-injected shell commands reach the shell gates. Both
   settings files register `PreSkillShellCommand` for
   `enforce_gate_adoption.py`, `enforce_branch_name.py`,

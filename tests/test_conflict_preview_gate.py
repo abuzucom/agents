@@ -19,6 +19,8 @@ BASH_GATE = REPOSITORY_ROOT / "hooks" / "block_destructive_bash.py"
 GIT_IDENTITY = ("-c", "user.name=test", "-c", "user.email=test@example.invalid",
                 "-c", "commit.gpgsign=false")
 CONFLICT_FILE = "file.txt"
+# A merge that passes the preview still denies and names the checked helper.
+MERGE_HELPER = "scripts/merge_checked.py"
 CLEAN_FILE = "other.txt"
 
 
@@ -113,11 +115,11 @@ class ConflictPreviewGateTest(unittest.TestCase):
     def test_conflicting_merge_names_path(self) -> None:
         self.assert_denied("git merge other", CONFLICT_FILE)
 
-    def test_clean_merge_passes(self) -> None:
-        self.assert_passes("git merge clean")
+    def test_clean_merge_routes_helper(self) -> None:
+        self.assert_denied("git merge clean", MERGE_HELPER)
 
-    def test_unknown_revision_passes_through(self) -> None:
-        self.assert_passes("git merge no-such-revision")
+    def test_unknown_revision_routes_helper(self) -> None:
+        self.assert_denied("git merge no-such-revision", MERGE_HELPER)
 
     def test_merge_control_passes(self) -> None:
         for command in ("git merge --abort", "git merge --continue", "git merge --quit"):
@@ -184,7 +186,7 @@ class ConflictPreviewGateTest(unittest.TestCase):
 
     def test_preview_writes_no_objects(self) -> None:
         before = loose_object_count(self.repository)
-        self.assert_passes("git merge clean")
+        self.assert_denied("git merge clean", MERGE_HELPER)
         self.assert_denied("git merge other", CONFLICT_FILE)
         self.assertEqual(loose_object_count(self.repository), before)
 
