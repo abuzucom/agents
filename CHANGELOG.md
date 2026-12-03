@@ -14,7 +14,15 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.70.2] (2026-12-03)
+## [2.70.3] (2026-12-03)
+
+### Changed
+- `security-review-pr.yml`, `quality-review-pr.yml`, and
+  `persona-review-labels.yml` pin every agents-personas wrapper and
+  `personas_ref` to commit `184ba25133d91581286055f92456170907f87d26`
+  (1.3.8). `.compliance-tree-exemptions.json` binds the three label
+  wrappers at that commit and pins the new caller SHA-256. The wiring tests
+  and `docs/pr-security-review.md` name the same commit.
 
 ### Fixed
 - `scripts/trusted_gh.py`, `scripts/merge_checked.py`,

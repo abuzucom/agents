@@ -21,7 +21,7 @@ report, and publishes a `foucault / security` check run.
 `euler / quality` check run.
 
 Both callers pin the reusable workflow and `personas_ref` to agents-personas
-commit `1649e5c9710fd85d6cca12006e344af27a5404a6`, version 1.0.0. Keeping one
+commit `184ba25133d91581286055f92456170907f87d26`, version 1.3.8. Keeping one
 revision for both means the policy and its runner never diverge. Change the
 pin only on purpose. Record the change in `CHANGELOG.md`.
 
