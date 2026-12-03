@@ -4471,11 +4471,51 @@ GH_BROAD_AUTH_SCOPES = frozenset({"admin:org", "admin:public_key",
 GH_LABEL_WRITE_COMMANDS = frozenset({
     ("pr", "create"), ("pr", "edit"), ("issue", "create"), ("issue", "edit"),
 })
+# Labels that a required CI check reads. The active human applies them and
+# needs no reminder, so agents never name them in outbound text (Rule 23).
+# tests/test_label_reminder_detector.py pins this set to the checker constant.
+CI_REQUIRED_LABELS = frozenset({"gate-change-approved"})
+CI_LABEL_PATTERN = re.compile(
+    "|".join(re.escape(label) for label in sorted(CI_REQUIRED_LABELS)), re.IGNORECASE)
+# The same alternation for `git diff -G`, a POSIX extended regex. Label names
+# hold only lowercase letters, digits, and hyphens, which match literally there.
+CI_LABEL_GIT_PATTERN = "|".join(sorted(CI_REQUIRED_LABELS))
+CI_LABEL_REASON = ("Never mention a CI-required label unless the active human asks (Rule 23). "
+                   "Remove the label reminder and retry.")
 GH_LABEL_OPTIONS = ("--label", "--add-label", "--remove-label")
 GH_LABEL_SHORT_OPTION = "-l"
 GH_API_METHOD_OPTIONS = frozenset({"--method", "-X", "-x"})
 GH_FALLBACK_CONFIG = "agents.githubfallback=confirmed"
 GH_COMMAND_DENYLIST = Path(__file__).with_name("github-command-denylist.txt")
+
+
+def mentions_ci_label(text: str) -> bool:
+    """Return whether `text` names a CI-required label in any letter case."""
+    return CI_LABEL_PATTERN.search(text) is not None
+
+
+def branch_changes_ci_label(project_dir) -> bool:
+    """Return whether the branch diff adds or removes a line naming a CI-required label.
+
+    Such a diff works on the label check itself, so its text may name the
+    label. The diff runs from the merge base with the primary branch and
+    includes uncommitted changes. Any probe failure returns False.
+    """
+    if not isinstance(project_dir, str) or not os.path.isdir(project_dir):
+        return False
+    try:
+        primary = primary_branch(project_dir)
+    except ValueError:
+        return False
+    # Only this check needs Git, so the other gates skip the probe import.
+    import _git_probe
+    base_refs = (f"refs/remotes/origin/{primary}", f"refs/heads/{primary}")
+    return _git_probe.diff_changes_lines(project_dir, base_refs, CI_LABEL_GIT_PATTERN) is True
+
+
+def ci_label_reminder_blocked(text: str, project_dir) -> bool:
+    """Return whether outbound text names a CI-required label outside label-check work."""
+    return mentions_ci_label(text) and not branch_changes_ci_label(project_dir)
 
 
 @lru_cache(maxsize=1)

@@ -134,3 +134,15 @@ every client without that coverage.
 
 The wrapper refuses deny verdicts. It runs ask verdicts without confirming
 consent. Clients without shell hooks receive no consent prompt.
+
+`CI_REQUIRED_LABELS` in `hooks/_gate_core.py` lists the labels that required
+CI reads. These gates refuse text that names one:
+
+- `scripts/trusted_gh.py` comment, issue, and pull request bodies and titles
+- `hooks/deny_mcp_github_writes.py` MCP `body` and `title` fields
+- the Claude Code `Stop` check in `hooks/reinject_agents_policy.py`
+
+A branch diff that adds or removes a line naming the label passes. The
+`Stop` check also passes when the latest human prompt names the label. The
+MCP and `Stop` exemptions read the payload `cwd`. Other clients have no
+`Stop` text check.

@@ -14,7 +14,19 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.70.2] (2026-12-03)
+## [2.71.0] (2026-12-03)
+
+### Added
+- Rule 23 bans naming a CI-required label unless the active human asks.
+  `CI_REQUIRED_LABELS` in `hooks/_gate_core.py` lists the labels.
+  `scripts/trusted_gh.py`, `hooks/deny_mcp_github_writes.py`, and the Claude
+  `Stop` check refuse text that names one. A branch diff that changes a line
+  naming the label passes. The new label reminder and branch exemption tests
+  cover each gate.
+
+### Changed
+- Rule 23 and `skills/pr-steward/SKILL.md` no longer ask agents to report a
+  label as a blocker.
 
 ### Fixed
 - `scripts/trusted_gh.py`, `scripts/merge_checked.py`,
