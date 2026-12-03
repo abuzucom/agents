@@ -14,7 +14,18 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.71.0] (2026-12-03)
+## [2.72.0] (2026-12-03)
+
+### Added
+- `hooks/_command_execution_gate.py` allows literal checksum and comparison
+  commands with listed flags and operands inside the repository. The forms
+  cover `md5sum`, `sha1sum`, `sha224sum`, `sha256sum`, `sha384sum`,
+  `sha512sum`, `b2sum`, `shasum`, `md5`, `cksum`, `sum`, `cmp`, `diff`,
+  `openssl dgst` with one digest flag, `Get-FileHash`, and
+  `certutil -hashfile`. An operand outside the repository requests consent.
+  An unlisted flag, a redirect, or a pipe keeps the opaque denial.
+  `tests/test_checksum_commands_allowed.py` checks the verdicts through the
+  gate module and the registered branch hook.
 
 ### Changed
 - A chained call to an accepted repository script now denies with the

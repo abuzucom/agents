@@ -933,12 +933,21 @@ These forms also run without a prompt:
 - `ruff check` without `--fix`, `ruff format --check`, and either command with
   `--diff`, including the `python -m ruff` spelling
 - a literal `rg` search with operands inside the repository
+- a literal checksum or comparison command with listed flags and operands
+  inside the repository: `md5sum`, `sha1sum`, `sha224sum`, `sha256sum`,
+  `sha384sum`, `sha512sum`, `b2sum`, `shasum`, `md5`, `cksum`, `sum`, `cmp`,
+  `diff`, `openssl dgst` with one digest flag, `Get-FileHash`, and
+  `certutil -hashfile`
 
 The gate denies `python -m unittest discover` over the whole suite when
 `scripts/run_tests.py` exists as a regular file or a link to one. A start
 directory that is the project root or its `tests` directory, under any
 spelling or link, counts as the whole suite unless its `-p` pattern holds a
 literal character after a `test_` prefix.
+
+A checksum command with an absolute, home-relative, parent, or drive operand
+requests consent. An unlisted flag, a redirect, or a pipe keeps the opaque
+denial. Permission to run `md5sum` or `sha1sum` grants no Rule 7 exception.
 
 `ruff format` and `ruff check --fix` rewrite files and request consent. Other
 `rg` searches, listed Makefile targets, `scripts/run_tests.py`, synchronization,

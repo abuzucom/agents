@@ -209,6 +209,43 @@ ZONE_SESSION_OPTION = "--session"
 ZONE_HELPER_MINIMUM_ARGUMENTS = 3
 ZONE_DELETE_REASON = ("Repository workflow requires execution consent. The zone delete helper "
                       "deletes inside this session's own zone folder.")
+# Checksum and comparison programs only read their operands. Flags that write a file, sign,
+# or fetch stay unlisted, so the opaque denial applies to them.
+SUM_FAMILY_FLAGS = frozenset({
+    "-c", "--check", "-b", "--binary", "-t", "--text", "--tag", "-z", "--zero",
+    "--ignore-missing", "--quiet", "--status", "--strict", "-w", "--warn",
+})
+CHECKSUM_PROGRAM_FLAGS = {
+    "md5sum": SUM_FAMILY_FLAGS, "sha1sum": SUM_FAMILY_FLAGS, "sha224sum": SUM_FAMILY_FLAGS,
+    "sha256sum": SUM_FAMILY_FLAGS, "sha384sum": SUM_FAMILY_FLAGS, "sha512sum": SUM_FAMILY_FLAGS,
+    "b2sum": SUM_FAMILY_FLAGS,
+    "shasum": frozenset({"-c", "--check", "-b", "-t"}),
+    "md5": frozenset({"-q", "-r"}),
+    "cksum": frozenset(),
+    "sum": frozenset(),
+    "cmp": frozenset({"-s", "-l", "-b"}),
+    "diff": frozenset({"-u", "-q", "-r", "--brief", "--unified"}),
+}
+# Each option consumes the next token, which must come from the listed values.
+CHECKSUM_VALUE_OPTIONS = {"shasum": {"-a": frozenset({"1", "224", "256", "384", "512"})}}
+OPTION_WITH_VALUE_WIDTH = 2
+STDIN_OPERAND = "-"
+DRIVE_SEPARATOR = ":"
+OPENSSL_PROGRAM = "openssl"
+OPENSSL_DIGEST_SUBCOMMAND = "dgst"
+OPENSSL_DIGEST_FLAGS = frozenset({
+    "-md5", "-sha1", "-sha256", "-sha384", "-sha512", "-sha3-256", "-sha3-512",
+})
+OPENSSL_FORMAT_FLAGS = frozenset({"-r"})
+FILE_HASH_CMDLET = "get-filehash"
+FILE_HASH_PATH_OPTIONS = frozenset({"-path", "-literalpath"})
+FILE_HASH_ALGORITHM_OPTION = "-algorithm"
+FILE_HASH_ALGORITHMS = frozenset({"sha1", "sha256", "sha384", "sha512", "md5"})
+CERTUTIL_PROGRAM = "certutil"
+CERTUTIL_HASH_VERB = "-hashfile"
+# The file operand and one optional algorithm name.
+CERTUTIL_MAX_HASH_VALUES = 2
+CERTUTIL_ALGORITHMS = frozenset({"md2", "md4", "md5", "sha1", "sha256", "sha384", "sha512"})
 
 
 def segment_program_reason(segment: list) -> str:
@@ -1065,6 +1102,104 @@ def _search_verdict(tokens: list) -> tuple:
     return (ALLOW if _search_stays_in_repository(tokens[1:]) else ASK), "", True
 
 
+def _checksum_operands_inside(operands: list) -> bool:
+    """Return whether no checksum operand can name a path outside the repository.
+
+    PowerShell and CMD accept backslash separators and drive letters, so both
+    count as a way out of the repository.
+    """
+    normalized = [operand.replace("\\", "/") for operand in operands]
+    return (_search_stays_in_repository(normalized)
+            and not any(DRIVE_SEPARATOR in operand for operand in normalized))
+
+
+def _listed_flag_operands(program: str, arguments: list):
+    """Return the operands of a call that uses only listed flags, or None."""
+    flags = CHECKSUM_PROGRAM_FLAGS[program]
+    value_options = CHECKSUM_VALUE_OPTIONS.get(program, {})
+    operands = []
+    index = 0
+    while index < len(arguments):
+        token = arguments[index]
+        if token in value_options:
+            value = arguments[index + 1] if index + 1 < len(arguments) else ""
+            if value not in value_options[token]:
+                return None
+            index += OPTION_WITH_VALUE_WIDTH
+            continue
+        if token.startswith("-") and token != STDIN_OPERAND and token not in flags:
+            return None
+        if not token.startswith("-") or token == STDIN_OPERAND:
+            operands.append(token)
+        index += 1
+    return operands
+
+
+def _openssl_digest_operands(arguments: list):
+    """Return the operands of `openssl dgst` with exactly one listed digest, or None."""
+    if not arguments or arguments[0] != OPENSSL_DIGEST_SUBCOMMAND:
+        return None
+    options = [token for token in arguments[1:] if token.startswith("-")]
+    if any(option not in OPENSSL_DIGEST_FLAGS | OPENSSL_FORMAT_FLAGS for option in options):
+        return None
+    if len([option for option in options if option in OPENSSL_DIGEST_FLAGS]) != 1:
+        return None
+    return [token for token in arguments[1:] if not token.startswith("-")]
+
+
+def _file_hash_operands(arguments: list):
+    """Return the path values of a `Get-FileHash` call with named options only, or None."""
+    operands = []
+    for index in range(0, len(arguments), OPTION_WITH_VALUE_WIDTH):
+        option = arguments[index].casefold()
+        if index + 1 >= len(arguments):
+            return None
+        value = arguments[index + 1]
+        if option == FILE_HASH_ALGORITHM_OPTION and value.casefold() in FILE_HASH_ALGORITHMS:
+            continue
+        if option not in FILE_HASH_PATH_OPTIONS:
+            return None
+        operands.append(value)
+    return operands or None
+
+
+def _certutil_operands(arguments: list):
+    """Return the file of `certutil -hashfile <path> [algorithm]`, or None."""
+    if not arguments or arguments[0].casefold() != CERTUTIL_HASH_VERB:
+        return None
+    values = arguments[1:]
+    if not values or len(values) > CERTUTIL_MAX_HASH_VALUES:
+        return None
+    if len(values) == CERTUTIL_MAX_HASH_VALUES and values[1].casefold() not in CERTUTIL_ALGORITHMS:
+        return None
+    return values[:1]
+
+
+def _checksum_call_operands(program: str, arguments: list):
+    """Return the operands of one recognized checksum call, or None."""
+    if program in CHECKSUM_PROGRAM_FLAGS:
+        return _listed_flag_operands(program, arguments)
+    if program == OPENSSL_PROGRAM:
+        return _openssl_digest_operands(arguments)
+    if program == FILE_HASH_CMDLET:
+        return _file_hash_operands(arguments)
+    if program == CERTUTIL_PROGRAM:
+        return _certutil_operands(arguments)
+    return None
+
+
+def _checksum_verdict(tokens: list) -> tuple:
+    """Return (decision, reason, read-only) for one checksum or file comparison command."""
+    program = core.normalize_windows_command_name(tokens[0])
+    # A path such as ./sha256sum names a repository file, not the listed program.
+    if tokens[0].casefold() not in (program, program + ".exe"):
+        return "", "", False
+    operands = _checksum_call_operands(program, tokens[1:])
+    if operands is None:
+        return "", "", False
+    return (ALLOW if _checksum_operands_inside(operands) else ASK), "", True
+
+
 def _js_runner_error(program: str, project_dir: str) -> str:
     """Return the first deny reason for `pnpm test` or `yarn test`, or ""."""
     config = next((name for name in JS_RUNNER_CONFIGS[program]
@@ -1160,7 +1295,7 @@ def _program_verdict(tokens: list, project_dir: str, session_id: str = "") -> tu
         return (ASK if matched else ""), "", False
     if program == "rg":
         return _search_verdict(tokens)
-    return "", "", False
+    return _checksum_verdict(tokens)
 
 
 def _part_verdict(tokens: list, project_dir: str, session_id: str = "") -> tuple:
