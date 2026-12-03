@@ -14,6 +14,32 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.70.0] (2026-12-03)
+
+### Fixed
+- The Claude `Stop` compaction disclosure check requires an exact copy.
+  `hooks/reinject_agents_policy.py` requires the compaction summary and
+  each `<tools-used-before-summary>` element as exact unbroken spans in
+  the fenced `COMPACTION TEXT DISCLOSURE` block. Only line endings may
+  differ. The block may add only whitespace and `<system-reminder>` tags.
+  A reflowed copy, an omitted reminder block, or other added text now
+  blocks the turn end. The block reason and the compaction directive
+  define an exact copy. A repeated failure in one turn ends the turn with
+  a notice to the active human instead of a silent pass.
+  `tests/test_compaction_disclosure_exact_copy.py` covers the new
+  behavior. `test_reflowed_disclosure_copy_blocks` replaces the whitespace
+  reflow pass test after active human sign-off.
+- `AGENTS.md` defines an exact copy compaction disclosure. It limits a
+  rejected disclosure to one fresh copy before a stop and a report. It
+  states the Claude Code `Stop` hook coverage. The `compaction-replan`
+  skill and `docs/gate-internals.md` match. The full exact copy definition
+  lives in `docs/agent-policy/enforcement.md`.
+- Five illustrative examples move from `AGENTS.md` to
+  `docs/agent-policy/adoption.md` after itemized active human approval.
+  The moved examples cover the banned model version scope, variable and
+  function names, literal escape sequences, and multiline tool input files.
+  Every illustrated rule stays in `AGENTS.md`.
+
 ## [2.69.0] (2026-12-02)
 
 ### Fixed

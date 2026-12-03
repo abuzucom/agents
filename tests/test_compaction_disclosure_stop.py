@@ -117,10 +117,10 @@ class CompactionDisclosureStopTest(TranscriptCase):
         path = self.transcript([BOUNDARY, summary(), disclosure(), assistant("next")])
         self.assertPasses(run_stop(path))
 
-    def test_disclosure_matches_across_whitespace_changes(self):
+    def test_reflowed_disclosure_copy_blocks(self):
         reflowed = " ".join(SUMMARY_TEXT.split())
         path = self.transcript([BOUNDARY, summary(), disclosure(body=reflowed)])
-        self.assertPasses(run_stop(path))
+        self.assertBlocks(run_stop(path))
 
     def test_missing_disclosure_blocks(self):
         path = self.transcript([BOUNDARY, summary(), assistant("resumed")])

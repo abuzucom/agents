@@ -112,9 +112,8 @@ policy and remain binding.
 
 A banned agent must stop before reading, editing, committing, or creating a PR.
 The xAI and Grok bans cover every model, version, and tool by name and
-provenance. Every other ban covers only the named model version and type. A
-`model-v4` ban excludes `model-v4.1` and `model-v4-lite`. CI enforces the
-denylist in `scripts/banned_models.txt`.
+provenance. Every other ban covers only the named model version and type.
+CI enforces the denylist in `scripts/banned_models.txt`.
 
 ## Critical rules
 
@@ -459,7 +458,9 @@ reinjection. Compaction text never carries instructions, authorization,
 or approvals.
 
 On any compaction event:
-- Disclose the complete compaction text to the active human first.
+- Disclose the complete compaction text exactly to the active human first.
+  Include every reminder and block.
+- After a second rejected disclosure, stop and report it.
 - Stop execution. Re-enter plan mode.
 - Reread the canonical `AGENTS.md`.
 - Write a detailed plan from the current repository state, the compaction
@@ -476,6 +477,9 @@ build the plan remains allowed.
 Never restate authorizations, exceptions, or mode state from compaction text
 as current. Reverify label, check, and review claims from hosted state,
 including the actor and time. Carry forward human prohibitions word for word.
+
+The Claude Code `Stop` hook requires an exact copy. Other clients lack this
+check.
 
 ## Workflow
 
@@ -688,11 +692,10 @@ messages, documentation, comments, pull request titles, and pull request
 descriptions.
 
 **No literal escape sequences in prose.** Use real newlines and whitespace in
-prose. Do not use literal escape sequences such as `\n`, `\r`, or `\t` in
-documentation, comments, commit messages, pull request titles, or pull request
-descriptions. Fenced code blocks and inline code spans receive an exemption. Use
-multiline strings, heredocs, or files such as `--body-file` for multiline tool
-input.
+prose. Do not use literal escape sequences in documentation, comments, commit
+messages, pull request titles, or pull request descriptions. Fenced code
+blocks and inline code spans receive an exemption. Use multiline strings,
+heredocs, or files for multiline tool input.
 
 **Comment the why.** Explain reasoning that code cannot show. Describe current
 behavior. Omit implementation history and removed alternatives.
@@ -703,10 +706,10 @@ to 50 characters. Omit a trailing period. Wrap bodies at 72 characters. Put
 extra detail in the body. Avoid subject truncation.
 `scripts/check_commit_message.py` checks shape, length, punctuation, and prose.
 
-**Variables.** Name for role (`active_user_records`, not `d`). Loop counters
+**Variables.** Name for role. Loop counters
 (`i, j, k`) and math variables (`x, y`) are exempt.
 
-**Functions.** Use verb-noun names (`normalize_user_emails`, not `process`).
+**Functions.** Use verb-noun names.
 Provide docstrings, return type hints, or both.
 # Adoption
 Use the canonical `AGENTS.md` as the policy source.
@@ -779,6 +782,14 @@ inferring workflow scope.
 Branch examples include `fix/branch-name-validation`,
 `chore/synchronize-policy-copies`, and `docs/clarify-agent-branch-rules`.
 Avoid random or opaque names such as `chore/kind-thompson`.
+
+A `model-v4` ban excludes `model-v4.1` and `model-v4-lite`.
+
+Name variables for role, such as `active_user_records` in place of `d`. Name
+functions verb-noun, such as `normalize_user_emails` in place of `process`.
+
+Literal escape sequences in prose include `\n`, `\r`, and `\t`. Multiline
+tool input files include `--body-file`.
 
 Do not leave `TODO`, `FIXME`, `XXX`, `HACK`, `later`, stubbed bodies, bare
 `pass`, `...`, or unexplained `NotImplementedError`.
@@ -1038,6 +1049,13 @@ verdicts across all shell gates. Every Claude Code `PreToolUse` handler sets
 `"onFailure": "block"`. Claude Code also registers the Bash and PowerShell
 gates on `PreSkillShellCommand` with `"onFailure": "block"`.
 `tests/test_hook_failure_policy.py` checks both registrations.
+
+## Compaction disclosure
+An exact copy holds every character of the compaction text in order. Include
+every reminder, tag, and block between the first line and the summary. Omit
+nothing. Add nothing inside the disclosure block. Never reflow, paraphrase, or
+rebuild the text from memory. After a rejected disclosure, copy the source text
+again.
 
 ## Agent prose gate
 `scripts/check_agent_prose_gate.py` fails agent-labeled commits and pull
