@@ -59,6 +59,25 @@ class ChainedScriptCorrectionTest(unittest.TestCase):
         self.assertTrue(result.stderr.strip().endswith(CORRECTION_RESPONSE), result.stderr)
         self.assertNotIn(DENIAL_RESPONSE, result.stderr)
 
+    def test_interpreter_option_stays_in_correction(self) -> None:
+        result = self.run_candidate(f"python -B {PREFLIGHT_SCRIPT} --strict-agent-preflight; echo done")
+        self.assertEqual(result.returncode, BLOCKING_EXIT_CODE, result.stdout)
+        self.assertIn(f"'python -B {PREFLIGHT_SCRIPT} --strict-agent-preflight'", result.stderr)
+        self.assertTrue(result.stderr.strip().endswith(CORRECTION_RESPONSE), result.stderr)
+
+    def test_bare_interpreter_keeps_response(self) -> None:
+        result = self.run_candidate("python -B; echo done")
+        self.assertEqual(result.returncode, BLOCKING_EXIT_CODE, result.stdout)
+        self.assertTrue(result.stderr.strip().endswith(DENIAL_RESPONSE), result.stderr)
+
+    def test_parent_path_keeps_response(self) -> None:
+        for script in (f"../{PREFLIGHT_SCRIPT}", f"/{PREFLIGHT_SCRIPT}"):
+            with self.subTest(script=script):
+                result = self.run_candidate(f"python {script} --strict-agent-preflight; echo done")
+                self.assertEqual(result.returncode, BLOCKING_EXIT_CODE, result.stdout)
+                self.assertTrue(result.stderr.strip().endswith(DENIAL_RESPONSE), result.stderr)
+                self.assertNotIn(CORRECTION_RESPONSE, result.stderr)
+
     def test_script_hint_omits_and_join(self) -> None:
         result = self.run_candidate(f"python {PREFLIGHT_SCRIPT} --unlisted-option; echo done")
         self.assertEqual(result.returncode, BLOCKING_EXIT_CODE, result.stdout)
