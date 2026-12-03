@@ -14,7 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.70.2] (2026-12-03)
+## [2.71.0] (2026-12-03)
+
+### Changed
+- A chained call to an accepted repository script now denies with the
+  exact standalone command. The denial marks that command as the required
+  correction. It tells the agent to run it once without asking.
+  `hooks/_gate_core.py` ends that denial with a correction response.
+  Every other denial keeps the fixed response. The script hint no longer
+  suggests `&&` joins. The `gate-denial-report` skill states the
+  exception. `tests/test_chained_script_correction.py` covers
+  the change.
 
 ### Fixed
 - `scripts/trusted_gh.py`, `scripts/merge_checked.py`,
