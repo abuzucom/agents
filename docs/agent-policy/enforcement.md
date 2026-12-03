@@ -172,6 +172,13 @@ verdicts across all shell gates. Every Claude Code `PreToolUse` handler sets
 gates on `PreSkillShellCommand` with `"onFailure": "block"`.
 `tests/test_hook_failure_policy.py` checks both registrations.
 
+## Compaction disclosure
+An exact copy holds every character of the compaction text in order. Include
+every reminder, tag, and block between the first line and the summary. Omit
+nothing. Add nothing inside the disclosure block. Never reflow, paraphrase, or
+rebuild the text from memory. After a rejected disclosure, copy the source text
+again.
+
 ## Agent prose gate
 `scripts/check_agent_prose_gate.py` fails agent-labeled commits and pull
 requests on the advisory prose findings. CI runs it on every pull request,
