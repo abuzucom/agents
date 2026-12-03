@@ -50,8 +50,10 @@ DESCRIPTOR_RELATIVE = (os.open in os.supports_dir_fd and hasattr(os, "O_DIRECTOR
 
 def _load_gate_core():
     """Import the shared gate core that owns the conflict preview."""
+    # A directory at the front of sys.path wins over the standard library for
+    # every later import. Appending keeps a planted hooks/ file from replacing it.
     if str(HOOKS_DIRECTORY) not in sys.path:
-        sys.path.insert(0, str(HOOKS_DIRECTORY))
+        sys.path.append(str(HOOKS_DIRECTORY))
     import _gate_core
     return _gate_core
 

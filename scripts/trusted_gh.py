@@ -628,8 +628,11 @@ def authenticated_account(repo_root) -> dict:
 
 def _load_gate_core():
     """Import and return the shared gate module for GitHub command checks."""
-    hooks_directory = Path(__file__).resolve().parent.parent / "hooks"
-    sys.path.insert(0, str(hooks_directory))
+    hooks_directory = str(Path(__file__).resolve().parent.parent / "hooks")
+    # A directory at the front of sys.path wins over the standard library for
+    # every later import. Appending keeps a planted hooks/ file from replacing it.
+    if hooks_directory not in sys.path:
+        sys.path.append(hooks_directory)
     import _gate_core as gate_core
     return gate_core
 
