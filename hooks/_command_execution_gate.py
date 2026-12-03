@@ -251,6 +251,11 @@ CHECK_MODE_FLAGS = frozenset({"-c", "--check"})
 # A zero-terminated manifest splits names on NUL, which the line parser does not model.
 ZERO_TERMINATED_FLAGS = frozenset({"-z", "--zero"})
 MAX_CHECKSUM_MANIFEST_BYTES = 256 * 1024
+# The shell and PowerShell expand these after the gate judges the literal operand.
+CHECKSUM_GLOB_CHARACTERS = frozenset("*?[")
+# diff reads every entry below a folder operand, so the gate walks that tree first.
+# The cap bounds the walk. A larger tree keeps the opaque denial.
+MAX_COMPARED_TREE_ENTRIES = 10000
 MANIFEST_FORBIDDEN_CHARACTERS = ("\r", "\x00")
 HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
 # GNU lines read `<digest> <mode><name>`, where the mode is a space for text or `*` for binary.
@@ -1309,6 +1314,47 @@ def _checked_manifest_paths(project_dir: str, manifests: list, arguments: list):
     return paths
 
 
+def _tree_entry_verdict(project_dir: str, entry: str) -> str:
+    """Return ALLOW for a tree entry that stays a repository file or folder, else ASK."""
+    base = os.path.realpath(project_dir)
+    path = core.resolved_under(base, os.path.relpath(entry, base))
+    if path is None:
+        return ASK
+    # The walk does not enter a linked folder, so its subtree stays unchecked.
+    if os.path.islink(entry) and os.path.isdir(path):
+        return ASK
+    try:
+        mode = os.stat(path).st_mode
+    except OSError:
+        return ASK
+    return ALLOW if stat.S_ISREG(mode) or stat.S_ISDIR(mode) else ASK
+
+
+def _tree_entries(directory: str, failures: list):
+    """Yield the path of every entry below one folder without following links."""
+    for parent, folders, files in os.walk(directory, onerror=failures.append):
+        yield from (os.path.join(parent, name) for name in folders + files)
+
+
+def _tree_verdict(project_dir: str, directory: str):
+    """Return the verdict for every entry below one folder, or None for an unbounded tree."""
+    failures = []
+    for count, entry in enumerate(_tree_entries(directory, failures), start=1):
+        if count > MAX_COMPARED_TREE_ENTRIES:
+            return None
+        if _tree_entry_verdict(project_dir, entry) == ASK:
+            return ASK
+    # An unreadable folder hides entries the walk cannot check.
+    return None if failures else ALLOW
+
+
+def _operand_tree_verdicts(project_dir: str, operands: list) -> set:
+    """Return the tree verdict of each folder operand, with None for an unchecked tree."""
+    folders = (core.resolved_under(project_dir, name.replace("\\", "/")) for name in operands)
+    return {_tree_verdict(project_dir, folder) for folder in folders
+            if folder is not None and os.path.isdir(folder)}
+
+
 def _checksum_verdict(tokens: list, project_dir: str) -> tuple:
     """Return (decision, reason, read-only) for one checksum or file comparison command."""
     program = core.normalize_windows_command_name(tokens[0])
@@ -1320,12 +1366,19 @@ def _checksum_verdict(tokens: list, project_dir: str) -> tuple:
     # With no file operand, or with `-`, the program reads standard input the gate cannot inspect.
     if not operands or STDIN_OPERAND in operands:
         return "", "", False
+    if any(CHECKSUM_GLOB_CHARACTERS.intersection(name) for name in operands):
+        return "", "", False
     if program in CHECKSUM_PROGRAM_FLAGS and CHECK_MODE_FLAGS.intersection(arguments):
         operands = _checked_manifest_paths(project_dir, operands, arguments)
         if operands is None:
             return "", "", False
     decisions = {_checksum_path_verdict(project_dir, name) for name in operands}
-    return (ASK if ASK in decisions else ALLOW), "", True
+    if ASK in decisions:
+        return ASK, "", True
+    tree_decisions = _operand_tree_verdicts(project_dir, operands)
+    if None in tree_decisions:
+        return "", "", False
+    return (ASK if ASK in tree_decisions else ALLOW), "", True
 
 
 def _js_runner_error(program: str, project_dir: str) -> str:

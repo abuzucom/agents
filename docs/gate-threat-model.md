@@ -175,7 +175,8 @@ include the following actions:
   consent request.
 - Checksum and comparison commands run without a prompt when every operand
   resolves inside the repository. Check mode applies the same check to every
-  name a manifest lists. The gate judges paths and manifest bytes before the
+  name a manifest lists. The gate walks every folder operand and checks each
+  entry below it. A glob operand keeps the opaque denial. The gate judges paths and manifest bytes before the
   command runs. A concurrent process can replace a manifest or swap an operand
   for a symlink after that judgment. The command then reads the new target.
   A pre-execution hook cannot bind execution to the inspected bytes. Plain

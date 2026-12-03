@@ -14,9 +14,16 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.72.3] (2026-12-03)
+## [2.72.4] (2026-12-03)
 
 ### Security
+- A checksum or comparison operand with `*`, `?`, or `[` keeps the opaque
+  denial in `hooks/_command_execution_gate.py`. The shell expands that
+  pattern after the gate judges the literal operand.
+- The gate walks each folder operand before `diff` runs. A linked folder, a
+  link outside the repository, a broken link, or a special file below it
+  requests consent. A tree over 10000 entries or an unreadable folder keeps
+  the opaque denial. `tests/test_checksum_glob_and_tree.py` covers each case.
 - A checksum or comparison call with no file operand or with `-` keeps the
   opaque denial in `hooks/_command_execution_gate.py`. Such a call reads
   standard input that the gate cannot inspect.
