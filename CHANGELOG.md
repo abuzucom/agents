@@ -14,9 +14,21 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.70.0] (2026-12-03)
+## [2.70.1] (2026-12-03)
 
 ### Fixed
+- Every hook entry point drops each `hooks/` entry from `sys.path` before any
+  import outside the interpreter startup set. It appends `hooks/` once at the
+  end. A file in `hooks/` named like a standard library module no longer
+  replaces that module in a gate process. `tests/test_hook_stdlib_shadowing.py`
+  plants such files in a fixture copy and checks every Claude registration,
+  the native launcher, and the pi adapter.
+- `hooks/enforce_anti_delegation.py` loads `scripts/check_anti_delegation.py`
+  from its fixed path. A planted `hooks/check_anti_delegation.py` no longer
+  replaces the checker. `tests/test_hook_local_shadowing.py` plants one and
+  checks that a delegating tool call still denies.
+  `tests/test_anti_delegation_checker_loader.py` covers the canonical load
+  and the missing and unloadable checker paths.
 - The Claude `Stop` compaction disclosure check requires an exact copy.
   `hooks/reinject_agents_policy.py` requires the compaction summary and
   each `<tools-used-before-summary>` element as exact unbroken spans in

@@ -28,11 +28,20 @@ arguments, the session working directory, and an optional parent call.
 Source: `integrations/pi` chain of the pi-neapple-pizza harness at commit
 65f441a5f3f872fddaee7dd72d06fe15bdcfc17b, adapted for the canonical gates.
 """
+import os
+import sys
+
+# Python puts the script directory first on sys.path. A hooks/ file named like a
+# standard library module would then replace that module in this gate. The
+# interpreter loads os and sys during startup, so these two imports skip hooks/.
+_HOOKS_DIRECTORY = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.realpath(entry or os.curdir) != _HOOKS_DIRECTORY]
+sys.path.append(_HOOKS_DIRECTORY)
+
 import argparse
 import json
-import os
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 

@@ -11,11 +11,20 @@ The hook is advisory. Phrase matching cannot prove that a message offers a
 choice. Any read or parse failure passes with a note on stderr, because a
 false block on every stop would trap the session.
 """
-import json
 import os
+import sys
+
+# Python puts the script directory first on sys.path. A hooks/ file named like a
+# standard library module would then replace that module in this gate. The
+# interpreter loads os and sys during startup, so these two imports skip hooks/.
+_HOOKS_DIRECTORY = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.realpath(entry or os.curdir) != _HOOKS_DIRECTORY]
+sys.path.append(_HOOKS_DIRECTORY)
+
+import json
 import re
 import stat
-import sys
 
 import _gate_core as core
 

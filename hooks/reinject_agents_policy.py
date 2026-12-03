@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
 """Inject the complete canonical AGENTS.md through client lifecycle hooks."""
+import os
+import sys
+
+# Python puts the script directory first on sys.path. A hooks/ file named like a
+# standard library module would then replace that module in this gate. The
+# interpreter loads os and sys during startup, so these two imports skip hooks/.
+_HOOKS_DIRECTORY = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.realpath(entry or os.curdir) != _HOOKS_DIRECTORY]
+sys.path.append(_HOOKS_DIRECTORY)
+
 import argparse
 import hashlib
 import json
-import os
 import re
 import stat
-import sys
 from pathlib import Path
 
 MAX_POLICY_BYTES = 64 * 1024
