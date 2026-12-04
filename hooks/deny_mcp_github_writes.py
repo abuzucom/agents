@@ -73,6 +73,11 @@ ANTIGRAVITY_ARGUMENTS_FIELD = "Arguments"
 # flat name skips the split-point search and counts as unknown.
 MAX_FLAT_NAME_LENGTH = 256
 LABELS_FIELD = "labels"
+# Outbound text fields that GitHub shows to readers of the pull request or issue.
+TEXT_FIELDS = ("body", "title")
+# The working directory the client reports. The label exemption reads the
+# branch diff there.
+CWD_FIELD = "cwd"
 DRAFT_FIELD = "draft"
 COMMENT_ACTIONS = frozenset({"add_reply_to_pull_request_comment", "pull_request_review_write",
                              "add_comment_to_pending_review"})
@@ -118,6 +123,7 @@ CONSENT_COMMENT_REASON = ("Repository workflow requires execution consent. The G
                           "posts an issue or pull request comment (Rule 17)")
 DENIED_REASON = "agents never merge, enable auto-merge, or open a pull request that is not a draft"
 LABELS_REASON = "agents never add, remove, or change labels (Rule 23)"
+LABEL_REMINDER_REASON = core.CI_LABEL_REASON
 DRAFT_REASON = "open every pull request as a draft (Rule 5)"
 READY_REASON = "agents never mark a pull request ready without consent (Rule 5)"
 ASK_REASON = "Repository workflow requires execution consent. The GitHub MCP tool writes to GitHub."
@@ -230,6 +236,13 @@ def _unknown_decision(candidates: tuple) -> tuple:
     return "ask", UNLISTED_REASON
 
 
+def _names_ci_label(payload: dict, tool_input: dict) -> bool:
+    """Return whether a body or title field names a CI-required label outside label work."""
+    text = "\n".join(tool_input[field] for field in TEXT_FIELDS
+                     if isinstance(tool_input.get(field), str))
+    return core.ci_label_reminder_blocked(text, payload.get(CWD_FIELD))
+
+
 def write_decision(payload: dict, client: str = CLAUDE) -> tuple:
     """Return (decision, reason) for one pre-tool payload from `client`."""
     try:
@@ -244,7 +257,9 @@ def write_decision(payload: dict, client: str = CLAUDE) -> tuple:
     # Any present labels field writes labels. An empty list clears every label.
     if LABELS_FIELD in tool_input:
         return "deny", LABELS_REASON
-    action = next((candidate for candidate in candidates if candidate in KNOWN_ACTIONS), "")
+    if _names_ci_label(payload, tool_input):
+        return "deny", LABEL_REMINDER_REASON
+    action =next((candidate for candidate in candidates if candidate in KNOWN_ACTIONS), "")
     if action:
         return _known_decision(server, action, tool_input)
     return _unknown_decision(candidates)

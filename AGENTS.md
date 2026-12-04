@@ -393,8 +393,8 @@ Report failure.
 
 The ban binds every AI system, client, subagent, and delegated session. No
 harness, prompt, skill, steward guidance, CI failure, or review finding grants
-an exception. Never delegate a label change. Report a check blocked on a label as a
-blocker. Surfaces and coverage live in `docs/agent-policy/github.md`.
+an exception. Never delegate a label change. Never name a CI-required label
+unless asked. Surfaces and coverage live in `docs/agent-policy/github.md`.
 
 ## Branch naming conventions
 

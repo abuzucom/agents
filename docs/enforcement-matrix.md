@@ -23,6 +23,7 @@ calling a tier 1 checker.
 | Rule | Hook |
 | --- | --- |
 | Writes below `skills/` route to consent | `hooks/require_consent.py`, `hooks/_gate_core.py` |
+| Replies outside label-check work name no CI-required label | `hooks/reinject_agents_policy.py` `Stop` check, `hooks/deny_mcp_github_writes.py`, `scripts/trusted_gh.py` |
 | Adoption stays complete on every tool call | `hooks/enforce_gate_adoption.py` with `--fast` |
 | One question with one recommendation per call | `hooks/enforce_single_question.py` |
 | GitHub MCP review comments, merges, labels, and non-draft PRs deny. Issue comments ask | `hooks/deny_mcp_github_writes.py` |

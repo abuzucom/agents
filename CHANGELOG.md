@@ -14,6 +14,40 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.73.3] (2026-12-04)
+
+### Added
+- Rule 23 bans naming a CI-required label unless the active human asks.
+  `CI_REQUIRED_LABELS` in `hooks/_gate_core.py` lists the labels.
+  `scripts/trusted_gh.py`, `hooks/deny_mcp_github_writes.py`, and the Claude
+  `Stop` check refuse text that names one. A branch diff that changes a line
+  naming the label passes. The new label reminder and branch exemption tests
+  cover each gate.
+
+### Changed
+- Rule 23 and `skills/pr-steward/SKILL.md` no longer ask agents to report a
+  label as a blocker.
+
+### Fixed
+- The CI label exemption counts only label lines in the integrity checker
+  protected paths. A label line elsewhere no longer unlocks it. A change to
+  a protected path needs the human approval label. The exemption therefore
+  costs that approval. `tests/test_ci_label_exemption_scope.py` covers an
+  unprotected path, protected prefixes and files, a case variant, and a
+  checker that fails to load.
+- The CI label exemption matches the label in any letter case.
+  `build_case_insensitive_ere` in `hooks/_gate_core.py` gives `git diff -G`
+  one bracket class per letter. `tests/test_ci_label_uppercase_exemption.py`
+  covers an uppercase protected line and a mixed-case unprotected line.
+
+### Security
+- The CI label exemption reads the protected path list from the integrity
+  checker as committed at HEAD. `parse_protected_paths` parses two literal
+  assignments and executes nothing. A working-tree edit to the checker no
+  longer widens the exemption. `tests/test_ci_label_committed_checker.py`
+  covers a working-tree edit, an uncommitted checker, and malformed shapes.
+  `tests/test_committed_file_probe.py` covers a probe without a trusted Git.
+
 ## [2.72.6] (2026-12-03)
 
 ### Security

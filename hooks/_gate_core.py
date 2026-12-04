@@ -22,6 +22,7 @@ this module must fail closed instead of crashing. Claude Code treats a
 non-zero exit other than 2 as a non-blocking error. That error lets the
 command proceed.
 """
+import ast
 import base64
 import binascii
 import fnmatch
@@ -4480,11 +4481,142 @@ GH_BROAD_AUTH_SCOPES = frozenset({"admin:org", "admin:public_key",
 GH_LABEL_WRITE_COMMANDS = frozenset({
     ("pr", "create"), ("pr", "edit"), ("issue", "create"), ("issue", "edit"),
 })
+# Labels that a required CI check reads. The active human applies them and
+# needs no reminder, so agents never name them in outbound text (Rule 23).
+# tests/test_label_reminder_detector.py pins this set to the checker constant.
+CI_REQUIRED_LABELS = frozenset({"gate-change-approved"})
+CI_LABEL_PATTERN = re.compile(
+    "|".join(re.escape(label) for label in sorted(CI_REQUIRED_LABELS)), re.IGNORECASE)
+
+
+def build_case_insensitive_ere(label: str) -> str:
+    """Return a POSIX extended regex that matches `label` in any letter case.
+
+    `git diff -G` matches case-sensitively, and no ignore-case flag reaches
+    it on every Git version. A `[gG]` class per letter gives the same match
+    as `CI_LABEL_PATTERN` everywhere. Label names hold only letters, digits,
+    and hyphens, and digits and hyphens match literally.
+    """
+    return "".join(f"[{char.lower()}{char.upper()}]" if char.isalpha() else char
+                   for char in label)
+
+
+# The same alternation for `git diff -G`, built from the fixed label set.
+CI_LABEL_GIT_PATTERN = "|".join(build_case_insensitive_ere(label)
+                                for label in sorted(CI_REQUIRED_LABELS))
+# The integrity checker lists the approval-protected paths. The gate reads
+# these two literal assignments from the committed file as data.
+CI_LABEL_CHECKER_PARTS = ("scripts", "check_gate_pr_integrity.py")
+CI_LABEL_PREFIXES_NAME = "PROTECTED_PREFIXES"
+CI_LABEL_FILES_NAME = "PROTECTED_FILES"
+FROZENSET_NAME = "frozenset"
+# Git pathspec magic: match the entry as a literal path prefix in any case,
+# the same comparison the integrity checker makes.
+LITERAL_ICASE_PATHSPEC = ":(literal,icase)"
+CI_LABEL_REASON = ("Never mention a CI-required label unless the active human asks (Rule 23). "
+                   "Remove the label reminder and retry.")
 GH_LABEL_OPTIONS = ("--label", "--add-label", "--remove-label")
 GH_LABEL_SHORT_OPTION = "-l"
 GH_API_METHOD_OPTIONS = frozenset({"--method", "-X", "-x"})
 GH_FALLBACK_CONFIG = "agents.githubfallback=confirmed"
 GH_COMMAND_DENYLIST = Path(__file__).with_name("github-command-denylist.txt")
+
+
+def mentions_ci_label(text: str) -> bool:
+    """Return whether `text` names a CI-required label in any letter case."""
+    return CI_LABEL_PATTERN.search(text) is not None
+
+
+def _top_level_assignments(tree: ast.Module) -> dict:
+    """Return the value node of each top-level single-name assignment by name."""
+    return {node.targets[0].id: node.value for node in tree.body
+            if isinstance(node, ast.Assign) and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)}
+
+
+def _frozenset_argument(node):
+    """Return the one positional argument of a `frozenset(...)` call, else None."""
+    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == FROZENSET_NAME and len(node.args) == 1 and not node.keywords):
+        return node.args[0]
+    return None
+
+
+def _all_strings(values) -> bool:
+    """Return whether every entry of `values` is a string."""
+    return all(isinstance(value, str) for value in values)
+
+
+def parse_protected_paths(source: bytes) -> tuple:
+    """Return the protected prefixes then sorted files from checker `source`.
+
+    The parse reads two literal assignments and executes nothing. Any other
+    shape yields an empty tuple, and the exemption then stays off.
+    """
+    try:
+        assignments = _top_level_assignments(ast.parse(source))
+        prefixes = ast.literal_eval(assignments[CI_LABEL_PREFIXES_NAME])
+        files = ast.literal_eval(_frozenset_argument(assignments[CI_LABEL_FILES_NAME]))
+    except (SyntaxError, ValueError, KeyError, TypeError) as error:
+        print(f"_gate_core: label check paths unreadable ({type(error).__name__})",
+              file=sys.stderr)
+        return ()
+    if not (isinstance(prefixes, tuple) and isinstance(files, set)
+            and _all_strings(prefixes) and _all_strings(files)):
+        return ()
+    return prefixes + tuple(sorted(files))
+
+
+@lru_cache(maxsize=1)
+def label_check_pathspecs() -> tuple:
+    """Return case-insensitive literal pathspecs for the approval-protected paths.
+
+    The list comes from the integrity checker as committed at HEAD of this
+    policy root. A working-tree edit to the checker costs nothing, so it has
+    no effect here. A change to one of these paths needs the human approval
+    label once pushed. A checker that is absent at HEAD or unreadable yields
+    no pathspecs, and the exemption then stays off.
+    """
+    # Only this check needs Git, so the other gates skip the probe import.
+    import _git_probe
+    source = _git_probe.read_committed_file(policy_root(),
+                                            posixpath.join(*CI_LABEL_CHECKER_PARTS))
+    if source is None:
+        print("_gate_core: label check paths unavailable (checker absent at HEAD)",
+              file=sys.stderr)
+        return ()
+    protected = parse_protected_paths(source)
+    return tuple(f"{LITERAL_ICASE_PATHSPEC}{entry}" for entry in protected)
+
+
+def branch_changes_ci_label(project_dir) -> bool:
+    """Return whether the branch diff changes a protected line naming a CI-required label.
+
+    Such a diff works on the label check itself, so its text may name the
+    label. Only approval-protected paths count. The diff runs from the merge
+    base with the primary branch and includes uncommitted changes. Any probe
+    failure returns False.
+    """
+    if not isinstance(project_dir, str) or not os.path.isdir(project_dir):
+        return False
+    pathspecs = label_check_pathspecs()
+    if not pathspecs:
+        return False
+    try:
+        primary = primary_branch(project_dir)
+    except ValueError:
+        return False
+    # Only this check needs Git, so the other gates skip the probe import.
+    import _git_probe
+    base_refs = (f"refs/remotes/origin/{primary}", f"refs/heads/{primary}")
+    changed = _git_probe.diff_changes_lines(project_dir, base_refs, CI_LABEL_GIT_PATTERN,
+                                            pathspecs)
+    return changed is True
+
+
+def ci_label_reminder_blocked(text: str, project_dir) -> bool:
+    """Return whether outbound text names a CI-required label outside label-check work."""
+    return mentions_ci_label(text) and not branch_changes_ci_label(project_dir)
 
 
 @lru_cache(maxsize=1)
