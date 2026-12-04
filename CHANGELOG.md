@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.73.2] (2026-12-04)
+## [2.73.3] (2026-12-04)
 
 ### Added
 - Rule 23 bans naming a CI-required label unless the active human asks.
@@ -46,6 +46,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   assignments and executes nothing. A working-tree edit to the checker no
   longer widens the exemption. `tests/test_ci_label_committed_checker.py`
   covers a working-tree edit, an uncommitted checker, and malformed shapes.
+  `tests/test_committed_file_probe.py` covers a probe without a trusted Git.
 
 ## [2.72.6] (2026-12-03)
 
