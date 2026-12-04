@@ -116,12 +116,15 @@ def _trusted_git(project_dir: str) -> str:
         return ""
 
 
+def _is_commit_id(text: str) -> bool:
+    """Return whether `text` is a full hex SHA-1 or SHA-256 object name."""
+    return len(text) in COMMIT_ID_LENGTHS and set(text) <= HEX_DIGITS
+
+
 def _commit_id(stdout):
     """Return Git output as a hex commit ID, else None."""
     commit = stdout.decode("ascii", errors="replace").strip() if stdout else ""
-    if len(commit) not in COMMIT_ID_LENGTHS or not set(commit) <= HEX_DIGITS:
-        return None
-    return commit
+    return commit if _is_commit_id(commit) else None
 
 
 def _merge_base(git: str, project_dir: str, base_ref: str, head: str = "HEAD"):
@@ -142,13 +145,22 @@ def pushed_head(project_dir: str):
         return None
     stdout = _run_bounded([git, "-C", project_dir, "-c", "core.fsmonitor=false",
                            "symbolic-ref", "--quiet", "HEAD"])
-    branch_ref = stdout.decode("utf-8", errors="replace").strip() if stdout else ""
+    try:
+        branch_ref = stdout.decode("utf-8").strip() if stdout else ""
+    except UnicodeDecodeError:
+        print("_git_probe: branch name is not UTF-8; the CI label exemption stays off",
+              file=sys.stderr)
+        return None
     if not branch_ref.startswith(BRANCH_REF_PREFIX):
         return None
     branch = branch_ref[len(BRANCH_REF_PREFIX):]
-    return _commit_id(_run_bounded([git, "-C", project_dir, "-c", "core.fsmonitor=false",
+    head = _commit_id(_run_bounded([git, "-C", project_dir, "-c", "core.fsmonitor=false",
                                     "rev-parse", "--verify", "--quiet",
                                     f"{ORIGIN_REF_PREFIX}{branch}^{{commit}}"]))
+    if head is None:
+        print("_git_probe: branch has no origin tracking ref; the CI label exemption "
+              "stays off", file=sys.stderr)
+    return head
 
 
 def read_committed_file(project_dir: str, relative_path: str):
@@ -177,6 +189,9 @@ def diff_changes_lines(project_dir: str, base_refs: tuple, pattern: str, paths: 
     limits the diff to those pathspecs. Returns None when no trusted Git
     exists, no base resolves, or Git fails.
     """
+    # A value that is not a commit ID could reach Git as an option.
+    if head is not None and not (isinstance(head, str) and _is_commit_id(head)):
+        return None
     git = _trusted_git(project_dir)
     if not git:
         return None

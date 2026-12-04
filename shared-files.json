@@ -6,7 +6,7 @@
     "hooks/_bash_parser.py": "e5d35b99bc21ea94ea3f0cbc5e83da71359420fa60eeb0f1e7007259b6721f85",
     "hooks/_cmd_parser.py": "246febca4007230c77f0980bec98ee94e14e14b21d5dddf5567101a38c7d80b3",
     "hooks/_gate_core.py": "5663b2d4a0c10fdf097c26c44ee8fd8457ddafd67c9fc522147a0d928c094503",
-    "hooks/_git_probe.py": "082fc3b9ae9f719926c7308c5993f497091ec62566c49c5ec4a544b9aa9ba5be",
+    "hooks/_git_probe.py": "2ca00fbe0be0a1a9e9efafe33791e926465e1140f0c5a54a76d68077f0fd7d68",
     "hooks/_platform_policy.py": "c307db1286f61fa987bf898e9ec0843b33188ea56538a24d62fa0e98a968b24e",
     "hooks/_test_runners.py": "cf8db51dac329cbda8ee74fd5897f76504697cce102057014fad03ede997b3fa",
     "hooks/_trust.py": "a2596c6bcea06033dd9df413a3b35aa57dc630953edfb32b277107d26662c4be",

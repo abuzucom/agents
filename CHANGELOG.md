@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.73.4] (2026-12-04)
+## [2.73.5] (2026-12-04)
 
 ### Added
 - Rule 23 bans naming a CI-required label unless the active human asks.
@@ -54,6 +54,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the label. Injected text can look like a human prompt in the transcript.
   The repeat `Stop` still only warns.
   `tests/test_ci_label_pushed_exemption.py` covers both changes.
+- The pushed branch probe in `hooks/_git_probe.py` rejects a `head` that is
+  not a commit ID before any Git call. It decodes the branch name as strict
+  UTF-8. A missing origin tracking ref prints a reason to stderr.
+  `tests/test_ci_label_real_push.py` covers a real push to a local bare
+  remote, a non-ASCII branch, a missing remote, and both rejections.
 
 ## [2.72.6] (2026-12-03)
 
