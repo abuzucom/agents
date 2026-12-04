@@ -723,7 +723,8 @@ Match the validation path to the change:
   editing. Do not create an artificial behavioral test.
 
 Run the focused test and related modules after implementation. Run the full
-suite once before the push. After a CI failure, read the logs and rerun only
+suite once per push. For a fix to an open pull request, push first and run
+the full suite after the push. After a CI failure, read the logs and rerun only
 failing modules. Run lint and static policy checks. Verify hook and CI wiring.
 Review the complete diff.
 

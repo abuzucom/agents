@@ -46,6 +46,10 @@ Merge same-day changes into that entry under the new version.
 Ask before each push. Name the branch explicitly:
 `git push -u origin <branch>`.
 
+For a fix to an open pull request, push as soon as the focused tests and
+lint pass. Run the full suite and coverage after the push. Never hold a
+verified commit for a slow local check.
+
 ## Draft PR
 
 1. Read the PR template when present. Fill its headings.

@@ -14,6 +14,15 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.72.5] (2026-12-04)
+
+### Changed
+- A fix to an open pull request now pushes as soon as the focused tests
+  and lint pass. The full suite and coverage run after the push.
+  `docs/agent-policy/adoption.md` and the `pr-steward` and
+  `commit-and-draft-pr` skills state the order. A held commit let a pull
+  request merge without its fix. No repository check observes this order.
+
 ## [2.72.4] (2026-12-03)
 
 ### Security
