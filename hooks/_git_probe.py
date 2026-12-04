@@ -1,4 +1,4 @@
-"""Hardened read-only Git calls for the zone delete check.
+"""Hardened read-only Git calls for the zone delete and CI label checks.
 
 Repository configuration can name commands Git runs, such as
 core.fsmonitor. The probe disables that hook, keeps an allowlisted
@@ -27,6 +27,9 @@ RESOLVER_PATH = Path(__file__).resolve().parent.parent / "scripts" / "trusted_gi
 # contending for the index lock with another session's commit.
 ENVIRONMENT_KEYS = ("PATH", "SYSTEMROOT", "HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP")
 FIXED_ENVIRONMENT = {"GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
+# SHA-1 and SHA-256 object names.
+COMMIT_ID_LENGTHS = (40, 64)
+HEX_DIGITS = frozenset("0123456789abcdef")
 
 
 def _environment() -> dict:
@@ -109,6 +112,40 @@ def _trusted_git(project_dir: str) -> str:
     except (OSError, ImportError, SyntaxError, AttributeError) as error:
         print(f"_git_probe: no trusted Git ({type(error).__name__})", file=sys.stderr)
         return ""
+
+
+def _merge_base(git: str, project_dir: str, base_ref: str):
+    """Return the merge base of HEAD and `base_ref` as a hex commit ID, else None."""
+    stdout = _run_bounded([git, "-C", project_dir, "-c", "core.fsmonitor=false",
+                           "merge-base", "HEAD", base_ref])
+    commit = stdout.decode("ascii", errors="replace").strip() if stdout else ""
+    if len(commit) not in COMMIT_ID_LENGTHS or not set(commit) <= HEX_DIGITS:
+        return None
+    return commit
+
+
+def diff_changes_lines(project_dir: str, base_refs: tuple, pattern: str, paths: tuple = ()):
+    """Return whether the working tree adds or removes a line matching `pattern`.
+
+    The diff runs from the merge base of HEAD and the first resolvable entry
+    of `base_refs`. `pattern` is a fixed POSIX extended regex from the
+    caller, never untrusted text. A nonempty `paths` limits the diff to those
+    pathspecs. Returns None when no trusted Git exists, no base resolves, or
+    Git fails.
+    """
+    git = _trusted_git(project_dir)
+    if not git:
+        return None
+    commit = next((found for found in (_merge_base(git, project_dir, ref) for ref in base_refs)
+                   if found), None)
+    if commit is None:
+        return None
+    stdout = _run_bounded([git, "-C", project_dir, "-c", "core.fsmonitor=false", "diff",
+                           "--no-ext-diff", "--no-textconv", "--name-only", "-z",
+                           "-G", pattern, commit, "--", *paths])
+    if stdout is None:
+        return None
+    return bool(stdout.strip(b"\0"))
 
 
 def tracked_paths(project_dir: str, paths: list):

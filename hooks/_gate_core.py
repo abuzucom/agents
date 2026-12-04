@@ -4480,11 +4480,87 @@ GH_BROAD_AUTH_SCOPES = frozenset({"admin:org", "admin:public_key",
 GH_LABEL_WRITE_COMMANDS = frozenset({
     ("pr", "create"), ("pr", "edit"), ("issue", "create"), ("issue", "edit"),
 })
+# Labels that a required CI check reads. The active human applies them and
+# needs no reminder, so agents never name them in outbound text (Rule 23).
+# tests/test_label_reminder_detector.py pins this set to the checker constant.
+CI_REQUIRED_LABELS = frozenset({"gate-change-approved"})
+CI_LABEL_PATTERN = re.compile(
+    "|".join(re.escape(label) for label in sorted(CI_REQUIRED_LABELS)), re.IGNORECASE)
+# The same alternation for `git diff -G`, a POSIX extended regex. Label names
+# hold only lowercase letters, digits, and hyphens, which match literally there.
+CI_LABEL_GIT_PATTERN = "|".join(sorted(CI_REQUIRED_LABELS))
+# The integrity checker lists the approval-protected paths.
+CI_LABEL_CHECKER_PARTS = ("scripts", "check_gate_pr_integrity.py")
+# Git pathspec magic: match the entry as a literal path prefix in any case,
+# the same comparison the integrity checker makes.
+LITERAL_ICASE_PATHSPEC = ":(literal,icase)"
+CI_LABEL_REASON = ("Never mention a CI-required label unless the active human asks (Rule 23). "
+                   "Remove the label reminder and retry.")
 GH_LABEL_OPTIONS = ("--label", "--add-label", "--remove-label")
 GH_LABEL_SHORT_OPTION = "-l"
 GH_API_METHOD_OPTIONS = frozenset({"--method", "-X", "-x"})
 GH_FALLBACK_CONFIG = "agents.githubfallback=confirmed"
 GH_COMMAND_DENYLIST = Path(__file__).with_name("github-command-denylist.txt")
+
+
+def mentions_ci_label(text: str) -> bool:
+    """Return whether `text` names a CI-required label in any letter case."""
+    return CI_LABEL_PATTERN.search(text) is not None
+
+
+@lru_cache(maxsize=1)
+def label_check_pathspecs() -> tuple:
+    """Return case-insensitive literal pathspecs for the approval-protected paths.
+
+    The list comes from the integrity checker in this policy root. A change
+    to one of these paths needs the human approval label, so a label line
+    there cannot unlock the exemption for free. A checker that fails to load
+    yields no pathspecs, and the exemption then stays off.
+    """
+    path = os.path.join(policy_root(), *CI_LABEL_CHECKER_PARTS)
+    spec = importlib.util.spec_from_file_location("_ci_label_integrity", path)
+    if spec is None or spec.loader is None:
+        return ()
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+        protected = (tuple(module.PROTECTED_PREFIXES)
+                     + tuple(sorted(module.PROTECTED_FILES)))
+    except (OSError, ImportError, SyntaxError, AttributeError, TypeError) as error:
+        print(f"_gate_core: label check paths unavailable ({type(error).__name__})",
+              file=sys.stderr)
+        return ()
+    return tuple(f"{LITERAL_ICASE_PATHSPEC}{entry}" for entry in protected)
+
+
+def branch_changes_ci_label(project_dir) -> bool:
+    """Return whether the branch diff changes a protected line naming a CI-required label.
+
+    Such a diff works on the label check itself, so its text may name the
+    label. Only approval-protected paths count. The diff runs from the merge
+    base with the primary branch and includes uncommitted changes. Any probe
+    failure returns False.
+    """
+    if not isinstance(project_dir, str) or not os.path.isdir(project_dir):
+        return False
+    pathspecs = label_check_pathspecs()
+    if not pathspecs:
+        return False
+    try:
+        primary = primary_branch(project_dir)
+    except ValueError:
+        return False
+    # Only this check needs Git, so the other gates skip the probe import.
+    import _git_probe
+    base_refs = (f"refs/remotes/origin/{primary}", f"refs/heads/{primary}")
+    changed = _git_probe.diff_changes_lines(project_dir, base_refs, CI_LABEL_GIT_PATTERN,
+                                            pathspecs)
+    return changed is True
+
+
+def ci_label_reminder_blocked(text: str, project_dir) -> bool:
+    """Return whether outbound text names a CI-required label outside label-check work."""
+    return mentions_ci_label(text) and not branch_changes_ci_label(project_dir)
 
 
 @lru_cache(maxsize=1)
