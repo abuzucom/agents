@@ -57,6 +57,10 @@ REVISION_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/~-]{0,199}")
 # `*` lets the shell expand a glob. Expansion of a relative pattern stays below the working directory.
 WORKFLOW_PATH_PATTERN = re.compile(r"[A-Za-z0-9._@+/*-]{1,512}")
 PARENT_DIRECTORY = ".."
+BRACE_OPEN = "{"
+BRACE_CLOSE = "}"
+# Bash expands a brace body that holds a comma list or a sequence range.
+BRACE_EXPANSION_MARKERS = (",", "..")
 SEARCH_FLAGS = frozenset({
     "-n", "--line-number", "-l", "--files-with-matches", "-i", "--ignore-case",
     "-F", "--fixed-strings", "--files", "--hidden", "-g", "--glob", "-e", "--regexp", "--",
@@ -1115,12 +1119,25 @@ def _search_stays_in_repository(arguments: list) -> bool:
                    for argument in arguments)
 
 
+def _has_brace_expansion(token: str) -> bool:
+    """Return whether Bash can expand one token into several words."""
+    start = token.find(BRACE_OPEN)
+    end = token.rfind(BRACE_CLOSE)
+    if start == -1 or end < start:
+        return False
+    # The outermost span covers nested braces, so `{a{2},b}` still counts.
+    body = token[start + 1:end]
+    return any(marker in body for marker in BRACE_EXPANSION_MARKERS)
+
+
 def _search_verdict(tokens: list) -> tuple:
     """Return (decision, reason, read-only) for one rg search."""
     if not all(not token.startswith("-") or token in SEARCH_FLAGS for token in tokens[1:]):
         return "", "", False
     # A pattern and a path look alike, so any operand that can leave the repository asks.
-    return (ALLOW if _search_stays_in_repository(tokens[1:]) else ASK), "", True
+    # The parsed token has lost its quotes, so a quoted regex such as `a{1,2}` also asks.
+    contained = _search_stays_in_repository(tokens[1:]) and not any(map(_has_brace_expansion, tokens[1:]))
+    return (ALLOW if contained else ASK), "", True
 
 
 def _checksum_operands_inside(operands: list) -> bool:
@@ -1209,23 +1226,36 @@ def _checksum_call_operands(program: str, arguments: list):
     return None
 
 
-def _checksum_path_verdict(project_dir: str, name: str) -> str:
-    """Return ALLOW for a name that resolves inside the repository to a file or folder, else ASK."""
+def _resolved_operand(project_dir: str, name: str) -> tuple:
+    """Return (verdict, folder) for one operand, with the resolved folder for a folder operand."""
     if not _checksum_operands_inside([name]):
-        return ASK
+        return ASK, None
+    relative = name.replace("\\", "/")
     # Canonical resolution follows symlinks, so a repository link to an outside file asks.
-    path = core.resolved_under(project_dir, name.replace("\\", "/"))
+    path = core.resolved_under(project_dir, relative)
     if path is None:
-        return ASK
+        return ASK, None
     try:
         mode = os.stat(path).st_mode
     except FileNotFoundError:
         # The program reports a missing name and reads nothing.
-        return ALLOW
+        return ALLOW, None
     except OSError:
-        return ASK
+        return ASK, None
+    if stat.S_ISREG(mode):
+        return ALLOW, None
     # A FIFO, device, or socket can block or stream without end.
-    return ALLOW if stat.S_ISREG(mode) or stat.S_ISDIR(mode) else ASK
+    if not stat.S_ISDIR(mode):
+        return ASK, None
+    # The walk asks for a linked folder below an operand, so a linked folder operand asks too.
+    if os.path.islink(os.path.join(project_dir, relative.rstrip("/"))):
+        return ASK, None
+    return ALLOW, path
+
+
+def _checksum_path_verdict(project_dir: str, name: str) -> str:
+    """Return ALLOW for a name that resolves inside the repository to a file or folder, else ASK."""
+    return _resolved_operand(project_dir, name)[0]
 
 
 def _read_checksum_manifest(project_dir: str, name: str):
@@ -1297,70 +1327,80 @@ def _manifest_entry_names(content):
     return names if names and None not in names else None
 
 
-def _checked_manifest_paths(project_dir: str, manifests: list, arguments: list):
-    """Return the manifests plus every name they list, or None for an uninspectable check.
+def _judged_operands_verdict(project_dir: str, names, folders: dict) -> str:
+    """Return ASK for the first name that asks, else ALLOW, and record each resolved folder once."""
+    for name in names:
+        verdict, folder = _resolved_operand(project_dir, name)
+        if verdict == ASK:
+            return ASK
+        if folder is not None:
+            folders[folder] = None
+    return ALLOW
+
+
+def _manifest_names_verdict(project_dir: str, manifests: list, folders: dict):
+    """Return the verdict for every name the judged manifests list, or None for an unreadable manifest.
 
     The gate judges each manifest before the command runs. An edit to a
     manifest after that judgment is a race, as with the merge preview.
     """
-    if not manifests or STDIN_OPERAND in manifests or ZERO_TERMINATED_FLAGS.intersection(arguments):
-        return None
-    paths = list(manifests)
+    listed = {}
+    judged = set(manifests)
     for manifest in manifests:
-        # A manifest outside the repository already asks, so the gate never reads it.
-        if _checksum_path_verdict(project_dir, manifest) == ASK:
-            continue
         entries = _manifest_entry_names(_read_checksum_manifest(project_dir, manifest))
         if entries is None:
             return None
-        paths.extend(entries)
-    return paths
+        listed.update(dict.fromkeys(entries))
+    # A manifest can list one name many times, and the manifests were judged already.
+    fresh = (name for name in listed if name not in judged)
+    return _judged_operands_verdict(project_dir, fresh, folders)
 
 
-def _tree_entry_verdict(project_dir: str, entry: str) -> str:
-    """Return ALLOW for a tree entry that stays a repository file or folder, else ASK."""
-    base = os.path.realpath(project_dir)
-    path = core.resolved_under(base, os.path.relpath(entry, base))
-    if path is None:
-        return ASK
-    # The walk does not enter a linked folder, so its subtree stays unchecked.
-    if os.path.islink(entry) and os.path.isdir(path):
-        return ASK
+def _tree_entry_verdict(base: str, entry) -> str:
+    """Return ALLOW for a walked entry that stays a repository file or folder, else ASK."""
     try:
-        mode = os.stat(path).st_mode
+        if not entry.is_symlink():
+            # A plain entry name holds no separator, so it stays inside its contained parent folder.
+            plain = entry.is_file(follow_symlinks=False) or entry.is_dir(follow_symlinks=False)
+            return ALLOW if plain else ASK
+        path = core.resolved_under(base, entry.path)
+        # The walk does not enter a linked folder, so a link to a folder asks with a link outside.
+        return ALLOW if path is not None and stat.S_ISREG(os.stat(path).st_mode) else ASK
     except OSError:
         return ASK
-    return ALLOW if stat.S_ISREG(mode) or stat.S_ISDIR(mode) else ASK
 
 
-def _tree_entries(directory: str, failures: list):
-    """Yield the path of every entry below one folder without following links."""
-    for parent, folders, files in os.walk(directory, onerror=failures.append):
-        yield from (os.path.join(parent, name) for name in folders + files)
+def _folder_listing(folder: str, failures: list):
+    """Yield the entries of one folder one at a time and record a read failure."""
+    try:
+        with os.scandir(folder) as listing:
+            yield from listing
+    except OSError as error:
+        failures.append(error)
 
 
-def _operand_folders(project_dir: str, operands: list) -> list:
-    """Return each distinct resolved folder operand once, in operand order."""
-    resolved = (core.resolved_under(project_dir, name.replace("\\", "/")) for name in operands)
-    # A manifest can list one folder many times, so each resolved folder is walked once.
-    return list(dict.fromkeys(path for path in resolved if path is not None and os.path.isdir(path)))
+def _tree_entries(folders: list, failures: list):
+    """Yield every entry below the folders one at a time without following links."""
+    pending = list(folders)
+    while pending:
+        for entry in _folder_listing(pending.pop(), failures):
+            yield entry
+            # The consumer stops on an asking entry, so a resumed walk follows only an allowed entry.
+            if entry.is_dir(follow_symlinks=False):
+                pending.append(entry.path)
 
 
-def _folder_entries(folders: list, failures: list):
-    """Yield every entry below each folder in turn."""
-    for folder in folders:
-        yield from _tree_entries(folder, failures)
-
-
-def _operand_tree_verdict(project_dir: str, operands: list):
+def _operand_tree_verdict(project_dir: str, folders: list):
     """Return the verdict for every entry below the folder operands, or None for an unchecked tree."""
+    if not folders:
+        return ALLOW
     failures = []
-    entries = _folder_entries(_operand_folders(project_dir, operands), failures)
+    base = os.path.realpath(project_dir)
     # One budget covers every folder of the command.
-    for count, entry in enumerate(entries, start=1):
+    for count, entry in enumerate(_tree_entries(folders, failures), start=1):
         if count > MAX_COMPARED_TREE_ENTRIES:
             return None
-        if _tree_entry_verdict(project_dir, entry) == ASK:
+        if _tree_entry_verdict(base, entry) == ASK:
             return ASK
     # An unreadable folder hides entries the walk cannot check.
     return None if failures else ALLOW
@@ -1386,17 +1426,20 @@ def _checksum_verdict(tokens: list, project_dir: str) -> tuple:
     operands = _checksum_call_operands(program, arguments)
     if not _checksum_operands_inspectable(program, operands):
         return "", "", False
-    if program in CHECKSUM_PROGRAM_FLAGS and CHECK_MODE_FLAGS.intersection(arguments):
-        operands = _checked_manifest_paths(project_dir, operands, arguments)
-        if operands is None:
-            return "", "", False
-    decisions = {_checksum_path_verdict(project_dir, name) for name in operands}
-    if ASK in decisions:
-        return ASK, "", True
-    tree_decision = _operand_tree_verdict(project_dir, operands)
-    if tree_decision is None:
+    checks_manifests = program in CHECKSUM_PROGRAM_FLAGS and CHECK_MODE_FLAGS.intersection(arguments)
+    if checks_manifests and ZERO_TERMINATED_FLAGS.intersection(arguments):
         return "", "", False
-    return tree_decision, "", True
+    operands = list(dict.fromkeys(operands))
+    folders = {}
+    # The operands are judged before any manifest read, so an asking manifest is never read.
+    decision = _judged_operands_verdict(project_dir, operands, folders)
+    if decision == ALLOW and checks_manifests:
+        decision = _manifest_names_verdict(project_dir, operands, folders)
+    if decision == ALLOW:
+        decision = _operand_tree_verdict(project_dir, list(folders))
+    if decision is None:
+        return "", "", False
+    return decision, "", True
 
 
 def _js_runner_error(program: str, project_dir: str) -> str:
