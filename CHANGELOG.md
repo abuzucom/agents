@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.73.1] (2026-12-04)
+## [2.73.2] (2026-12-04)
 
 ### Added
 - Rule 23 bans naming a CI-required label unless the active human asks.
@@ -39,6 +39,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `build_case_insensitive_ere` in `hooks/_gate_core.py` gives `git diff -G`
   one bracket class per letter. `tests/test_ci_label_uppercase_exemption.py`
   covers an uppercase protected line and a mixed-case unprotected line.
+
+### Security
+- The CI label exemption reads the protected path list from the integrity
+  checker as committed at HEAD. `parse_protected_paths` parses two literal
+  assignments and executes nothing. A working-tree edit to the checker no
+  longer widens the exemption. `tests/test_ci_label_committed_checker.py`
+  covers a working-tree edit, an uncommitted checker, and malformed shapes.
 
 ## [2.72.6] (2026-12-03)
 

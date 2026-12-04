@@ -124,6 +124,20 @@ def _merge_base(git: str, project_dir: str, base_ref: str):
     return commit
 
 
+def read_committed_file(project_dir: str, relative_path: str):
+    """Return the bytes of `relative_path` as committed at HEAD, else None.
+
+    `relative_path` is a fixed path from the caller, never untrusted text.
+    A working-tree edit does not change the result. Returns None when no
+    trusted Git exists, the path is absent at HEAD, or Git fails.
+    """
+    git = _trusted_git(project_dir)
+    if not git:
+        return None
+    return _run_bounded([git, "-C", project_dir, "-c", "core.fsmonitor=false", "cat-file",
+                         "blob", f"HEAD:{relative_path}"])
+
+
 def diff_changes_lines(project_dir: str, base_refs: tuple, pattern: str, paths: tuple = ()):
     """Return whether the working tree adds or removes a line matching `pattern`.
 
