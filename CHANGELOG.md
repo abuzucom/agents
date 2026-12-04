@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.73.3] (2026-12-04)
+## [2.73.6] (2026-12-04)
 
 ### Added
 - Rule 23 bans naming a CI-required label unless the active human asks.
@@ -27,6 +27,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 - Rule 23 and `skills/pr-steward/SKILL.md` no longer ask agents to report a
   label as a blocker.
+- `_latest_turn` in `hooks/reinject_agents_policy.py` returns only the
+  replies after the latest human prompt. `hooks/_git_probe.py` explains its
+  strict branch name decode. `tests/test_ci_label_real_push.py` asserts that
+  an option-shaped `head` reaches no Git call.
 
 ### Fixed
 - The CI label exemption counts only label lines in the integrity checker
@@ -47,6 +51,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   longer widens the exemption. `tests/test_ci_label_committed_checker.py`
   covers a working-tree edit, an uncommitted checker, and malformed shapes.
   `tests/test_committed_file_probe.py` covers a probe without a trusted Git.
+- The CI label exemption counts only the branch as pushed to `origin`.
+  `pushed_head` in `hooks/_git_probe.py` reads the remote-tracking ref.
+  Uncommitted edits, unpushed commits, and a detached HEAD keep the block.
+- The Claude `Stop` check no longer exempts a reply when the prompt names
+  the label. Injected text can look like a human prompt in the transcript.
+  The repeat `Stop` still only warns.
+  `tests/test_ci_label_pushed_exemption.py` covers both changes.
+- The pushed branch probe in `hooks/_git_probe.py` rejects a `head` that is
+  not a commit ID before any Git call. It decodes the branch name as strict
+  UTF-8. A missing origin tracking ref prints a reason to stderr.
+  `tests/test_ci_label_real_push.py` covers a real push to a local bare
+  remote, a non-ASCII branch, a missing remote, and both rejections.
 
 ## [2.72.6] (2026-12-03)
 

@@ -4594,8 +4594,9 @@ def branch_changes_ci_label(project_dir) -> bool:
 
     Such a diff works on the label check itself, so its text may name the
     label. Only approval-protected paths count. The diff runs from the merge
-    base with the primary branch and includes uncommitted changes. Any probe
-    failure returns False.
+    base with the primary branch to the current branch as pushed to
+    `origin`. Uncommitted edits, unpushed commits, and a detached HEAD do not
+    count. Any probe failure returns False.
     """
     if not isinstance(project_dir, str) or not os.path.isdir(project_dir):
         return False
@@ -4608,9 +4609,14 @@ def branch_changes_ci_label(project_dir) -> bool:
         return False
     # Only this check needs Git, so the other gates skip the probe import.
     import _git_probe
+    # A push runs the approval check. Local edits and unpushed commits cost
+    # nothing, so only the pushed branch counts.
+    head = _git_probe.pushed_head(project_dir)
+    if head is None:
+        return False
     base_refs = (f"refs/remotes/origin/{primary}", f"refs/heads/{primary}")
     changed = _git_probe.diff_changes_lines(project_dir, base_refs, CI_LABEL_GIT_PATTERN,
-                                            pathspecs)
+                                            pathspecs, head)
     return changed is True
 
 
