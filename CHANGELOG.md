@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.73.5] (2026-12-04)
+## [2.73.6] (2026-12-04)
 
 ### Added
 - Rule 23 bans naming a CI-required label unless the active human asks.
@@ -27,6 +27,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 - Rule 23 and `skills/pr-steward/SKILL.md` no longer ask agents to report a
   label as a blocker.
+- `_latest_turn` in `hooks/reinject_agents_policy.py` returns only the
+  replies after the latest human prompt. `hooks/_git_probe.py` explains its
+  strict branch name decode. `tests/test_ci_label_real_push.py` asserts that
+  an option-shaped `head` reaches no Git call.
 
 ### Fixed
 - The CI label exemption counts only label lines in the integrity checker

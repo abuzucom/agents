@@ -145,6 +145,9 @@ def pushed_head(project_dir: str):
         return None
     stdout = _run_bounded([git, "-C", project_dir, "-c", "core.fsmonitor=false",
                            "symbolic-ref", "--quiet", "HEAD"])
+    # Commit IDs are ASCII hex. A branch name can hold any UTF-8 text. A
+    # strict decode keeps the name exact. A replaced byte would name a
+    # different ref.
     try:
         branch_ref = stdout.decode("utf-8").strip() if stdout else ""
     except UnicodeDecodeError:

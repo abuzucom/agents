@@ -600,9 +600,8 @@ def _is_human_prompt(entry: dict) -> bool:
     return TEXT_BLOCK_TYPE in kinds and TOOL_RESULT_BLOCK_TYPE not in kinds
 
 
-def _latest_turn(transcript: str) -> tuple:
-    """Return (latest human prompt text, assistant texts after that prompt)."""
-    prompt = ""
+def _latest_turn(transcript: str) -> list:
+    """Return the assistant texts after the latest human prompt."""
     replies = []
     for line in transcript.splitlines():
         try:
@@ -612,11 +611,10 @@ def _latest_turn(transcript: str) -> tuple:
         if not isinstance(entry, dict):
             continue
         if _is_human_prompt(entry):
-            prompt = _entry_text(entry)
             replies = []
         elif entry.get("type") == "assistant":
             replies.append(_entry_text(entry))
-    return prompt, replies
+    return replies
 
 
 def label_reminder_verdict(transcript: str, payload: dict):
@@ -629,7 +627,7 @@ def label_reminder_verdict(transcript: str, payload: dict):
     # Only the Stop event needs the shared gate module, so the other lifecycle
     # events skip its import cost.
     import _gate_core as core
-    _, replies = _latest_turn(transcript)
+    replies = _latest_turn(transcript)
     last_message = payload.get("last_assistant_message")
     if isinstance(last_message, str):
         replies.append(last_message)

@@ -84,7 +84,7 @@ class TranscriptShapeTest(unittest.TestCase):
         lines = ["not json", json.dumps(["a", "list"]),
                  json.dumps({"type": "user", "message": {"content": "Hi."}}),
                  json.dumps({"type": "assistant", "message": {"content": REMINDER}})]
-        self.assertEqual(self.hook._latest_turn("\n".join(lines)), ("Hi.", [REMINDER]))
+        self.assertEqual(self.hook._latest_turn("\n".join(lines)), [REMINDER])
 
 
 class UnreadableTranscriptTest(unittest.TestCase):

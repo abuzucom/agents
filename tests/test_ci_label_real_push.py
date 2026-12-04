@@ -95,8 +95,14 @@ class ProbeInputTest(unittest.TestCase):
 
     def test_option_head_rejected(self) -> None:
         root = labeled_branch(self, FEATURE_BRANCH, with_remote=False)
-        self.assertIsNone(_git_probe.diff_changes_lines(
-            str(root), ("refs/heads/main",), LABEL, (), "--output=probe.txt"))
+        # The wrap keeps real Git behavior and records each call. Without the
+        # guard, the merge base lookup would reach Git before failing.
+        with patch.object(_git_probe, "_run_bounded",
+                          wraps=_git_probe._run_bounded) as git_runner:
+            verdict = _git_probe.diff_changes_lines(
+                str(root), ("refs/heads/main",), LABEL, (), "--output=probe.txt")
+        self.assertIsNone(verdict)
+        git_runner.assert_not_called()
         self.assertFalse((root / "probe.txt").exists())
 
     def test_undecodable_branch_rejected(self) -> None:
