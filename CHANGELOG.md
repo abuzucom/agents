@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.73.8] (2026-12-04)
+## [2.73.7] (2026-12-04)
 
 ### Added
 - Rule 23 bans naming a CI-required label unless the active human asks.
@@ -31,10 +31,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   replies after the latest human prompt. `hooks/_git_probe.py` explains its
   strict branch name decode. `tests/test_ci_label_real_push.py` asserts that
   an option-shaped `head` reaches no Git call.
-- A fix to an open pull request that touches no file under `hooks/` or
-  `scripts/` now pushes right after the focused tests, lint, and full suite
-  pass. The slow coverage check runs after the push. A fix under `hooks/`
-  or `scripts/` keeps coverage before the push.
+- A fix to an open pull request that touches no file under `hooks/`,
+  `scripts/`, or `tests/` now pushes right after the focused tests, lint,
+  and full suite pass. The slow coverage check runs after the push. A fix
+  under `hooks/`, `scripts/`, or `tests/` keeps coverage before the push.
   `docs/agent-policy/adoption.md` and the `pr-steward` and
   `commit-and-draft-pr` skills state the order. A commit held for coverage
   let a pull request merge without its fix. No repository check observes

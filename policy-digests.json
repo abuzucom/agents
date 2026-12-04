@@ -13832,7 +13832,7 @@
     "2.73.7": {
       "policy": {
         "AGENTS.md": "4a2d76392bee6c01c826d5c8d516df066f0718a1a42699d315f655d4309270e1",
-        "docs/agent-policy/adoption.md": "b93ed63f07fde98da04a4f5399fe3977d8403885c9a0effa16f284523c946310",
+        "docs/agent-policy/adoption.md": "88b9f5c8102627bddb9fdfa48b3d04bc10bdf14ac197c26253d6ecb711899ba5",
         "docs/agent-policy/clients.md": "7211d3e3e3d6d190cd68f2edbfb6a9a20a125720a35040b02f394b3410664028",
         "docs/agent-policy/enforcement.md": "b8fb9d397b193b1c056d2f50aa821dd3fe50b0f5399107923cea07382ac8135c",
         "docs/agent-policy/github.md": "f5e16df01158babc79eb3b1de6ac0e02cb48dd374ab441dc4ced9aa75b3c56a7",
@@ -13875,7 +13875,7 @@
         "scripts/complete_gate_adoption.py": "28cd8a77b12bbdb513210cd26908f8a099aa77d7c6b8204cb333e1a2e31b5188",
         "scripts/delete_zone_path.py": "88f2a563a266100697a44d052224ad72dd1012bf028a75fa4c17cc73e2865874",
         "scripts/merge_checked.py": "46d521548b4e3c635522ce0f7df175307bb527da151116700306e01eff9b9e55",
-        "skills/commit-and-draft-pr/SKILL.md": "51c52f247670ea69f35173c3636dba10caa54c7eb1177abdbf6df2e7fe6638c9",
+        "skills/commit-and-draft-pr/SKILL.md": "5386dac7625c63e8e78324d5c382e8a4deacf0edcee4f213e855cabb66f97b0f",
         "skills/compaction-replan/SKILL.md": "8c706f23a9320261b98d57a4b8e7834a79807eebf5e64f4d5426b7efeafd15be",
         "skills/dependency-proposal/SKILL.md": "e29ca3587f96a0d19005b70fbe30dc390c1b20354672ea026742116394695f9a",
         "skills/destructive-act-authorization/SKILL.md": "0d763af8ec34d8bf47e60bcd83ff73f845f6a5769c3b164b87af548425d9a219",
@@ -13884,7 +13884,7 @@
         "skills/git-identity-recovery/SKILL.md": "cce674a52cded9a8e7cc42647c537b6c2fc857fc05077f26f850ea78cff78516",
         "skills/interactive-decisions/SKILL.md": "755b41fc76da744042aa621aeb3b9fab459de8b79fc2891ff493a537c938d78f",
         "skills/policy-change-proposal/SKILL.md": "c15b61949b79e74e1ea2713b72d5a05c8be6641c035bf3cd024f6e67ffbdf8bf",
-        "skills/pr-steward/SKILL.md": "5f05d5199a9a1f80567143f6a59f2eb655d5b4c7a8e01461c696f49570be06a1",
+        "skills/pr-steward/SKILL.md": "45a206436cee532be8f4e983d6aa8078cf6a90c62596a2999c058a6a3c9e8fba",
         "skills/session-branch-recovery/SKILL.md": "ec8036e23c86868d50c494686646f5df276bfe97089ed22d6047c76a19d3bec3",
         "skills/session-handoff/SKILL.md": "f4ad6e518b9272f17e902a746e7f83661520b09cbef165cc49943c96a58426ff",
         "skills/test-defect-report/SKILL.md": "35c134d000eb843e0758c0812613c9cca792e4bd73f22342f873d408dee6cbea",

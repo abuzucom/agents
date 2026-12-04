@@ -11,8 +11,8 @@ Match the validation path to the change:
 
 Run the focused test and related modules after implementation. Run the full
 suite once before the push. For a fix to an open pull request that touches
-no file under `hooks/` or `scripts/`, push right after the full suite
-passes. Run the slow coverage check after the push.
+no file under `hooks/`, `scripts/`, or `tests/`, push right after the full
+suite passes. Run the slow coverage check after the push.
 After a CI failure, read the logs and rerun only
 failing modules. Run lint and static policy checks. Verify hook and CI wiring.
 Review the complete diff.

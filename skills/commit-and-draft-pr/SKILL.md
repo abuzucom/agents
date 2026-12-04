@@ -46,8 +46,9 @@ Merge same-day changes into that entry under the new version.
 Ask before each push. Name the branch explicitly:
 `git push -u origin <branch>`.
 
-For a fix to an open pull request that touches no file under `hooks/` or
-`scripts/`, push right after the focused tests, lint, and full suite pass.
+For a fix to an open pull request that touches no file under `hooks/`,
+`scripts/`, or `tests/`, push right after the focused tests, lint, and full
+suite pass.
 Run the slow coverage check after the push.
 
 ## Draft PR
