@@ -31,10 +31,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   replies after the latest human prompt. `hooks/_git_probe.py` explains its
   strict branch name decode. `tests/test_ci_label_real_push.py` asserts that
   an option-shaped `head` reaches no Git call.
-- A fix to an open pull request that touches no file under `hooks/`,
-  `scripts/`, or `tests/` now pushes right after the focused tests, lint,
-  and full suite pass. The slow coverage check runs after the push. A fix
-  under `hooks/`, `scripts/`, or `tests/` keeps coverage before the push.
+- A fix to an open pull request now runs the slow coverage check after the
+  push when it adds, changes, moves, or deletes no file under `hooks/`,
+  `scripts/`, or `tests/`. A fix under those paths keeps coverage before
+  the push. Every push still needs approval.
   `docs/agent-policy/adoption.md` and the `pr-steward` and
   `commit-and-draft-pr` skills state the order. A commit held for coverage
   let a pull request merge without its fix. No repository check observes
