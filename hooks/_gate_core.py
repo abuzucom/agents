@@ -4486,9 +4486,23 @@ GH_LABEL_WRITE_COMMANDS = frozenset({
 CI_REQUIRED_LABELS = frozenset({"gate-change-approved"})
 CI_LABEL_PATTERN = re.compile(
     "|".join(re.escape(label) for label in sorted(CI_REQUIRED_LABELS)), re.IGNORECASE)
-# The same alternation for `git diff -G`, a POSIX extended regex. Label names
-# hold only lowercase letters, digits, and hyphens, which match literally there.
-CI_LABEL_GIT_PATTERN = "|".join(sorted(CI_REQUIRED_LABELS))
+
+
+def build_case_insensitive_ere(label: str) -> str:
+    """Return a POSIX extended regex that matches `label` in any letter case.
+
+    `git diff -G` matches case-sensitively, and no ignore-case flag reaches
+    it on every Git version. A `[gG]` class per letter gives the same match
+    as `CI_LABEL_PATTERN` everywhere. Label names hold only letters, digits,
+    and hyphens, and digits and hyphens match literally.
+    """
+    return "".join(f"[{char.lower()}{char.upper()}]" if char.isalpha() else char
+                   for char in label)
+
+
+# The same alternation for `git diff -G`, built from the fixed label set.
+CI_LABEL_GIT_PATTERN = "|".join(build_case_insensitive_ere(label)
+                                for label in sorted(CI_REQUIRED_LABELS))
 # The integrity checker lists the approval-protected paths.
 CI_LABEL_CHECKER_PARTS = ("scripts", "check_gate_pr_integrity.py")
 # Git pathspec magic: match the entry as a literal path prefix in any case,
