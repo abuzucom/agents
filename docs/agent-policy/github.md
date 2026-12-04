@@ -145,7 +145,7 @@ CI reads. These gates refuse text that names one:
 A branch diff that adds or removes a line naming the label passes only when
 that line sits in a path from `scripts/check_gate_pr_integrity.py`
 `PROTECTED_PREFIXES` or `PROTECTED_FILES`. The gates read that list from the
-committed checker. A local commit that is not yet pushed still counts. The
-`Stop` check also passes when the latest human prompt names the label. The
-MCP and `Stop` exemptions read the payload `cwd`. Other clients have no
+committed checker. Only changes pushed to the branch on `origin` count. A
+`Stop` reply that names the label blocks once. The repeat `Stop` only warns.
+The MCP and `Stop` exemptions read the payload `cwd`. Other clients have no
 `Stop` text check.

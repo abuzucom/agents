@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The Claude Stop check blocks a turn report that names a CI-required label.
 
-The check reads assistant text after the latest human prompt. A human prompt
-that names the label lets the reply name it too (Rule 23).
+The check reads assistant text after the latest human prompt. A prompt that
+names the label grants no exemption (Rule 23). The repeat Stop only warns.
 """
 import json
 import os
@@ -78,10 +78,10 @@ class StopLabelReminderTest(unittest.TestCase):
         output = self.run_stop([human("Add the hook."), assistant(CLEAN)])
         self.assertEqual(output, {})
 
-    def test_stop_allows_human_question(self) -> None:
+    def test_stop_blocks_human_question(self) -> None:
         prompt = "What does gate-change-approved do?"
         output = self.run_stop([human(prompt), assistant(REMINDER)])
-        self.assertEqual(output, {})
+        self.assertEqual(output.get("decision"), "block")
 
     def test_stop_ignores_earlier_turns(self) -> None:
         entries = [human("Old task."), assistant(REMINDER), human("New task."), assistant(CLEAN)]

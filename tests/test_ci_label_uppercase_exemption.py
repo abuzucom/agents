@@ -42,6 +42,8 @@ def repository_with_line(test_case: unittest.TestCase, relative_path: str, line:
     target.write_text(line + "\n", encoding="utf-8")
     run_git(root, "add", relative_path)
     run_git(root, "commit", "-q", "-m", "feature")
+    # Stand in for a push. Only the pushed branch counts as label-check work.
+    run_git(root, "update-ref", "refs/remotes/origin/feat/example-work", "HEAD")
     return root
 
 

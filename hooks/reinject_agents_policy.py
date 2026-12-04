@@ -622,17 +622,17 @@ def _latest_turn(transcript: str) -> tuple:
 def label_reminder_verdict(transcript: str, payload: dict):
     """Return ("block", reason) when this turn's replies name a CI-required label.
 
-    A latest human prompt that names such a label lets the reply answer it.
+    A prompt that names the label grants no exemption. Injected text can
+    look like a human prompt in the transcript. The repeat Stop only warns,
+    so a reply to a real question still ends the turn.
     """
     # Only the Stop event needs the shared gate module, so the other lifecycle
     # events skip its import cost.
     import _gate_core as core
-    prompt, replies = _latest_turn(transcript)
+    _, replies = _latest_turn(transcript)
     last_message = payload.get("last_assistant_message")
     if isinstance(last_message, str):
         replies.append(last_message)
-    if core.mentions_ci_label(prompt):
-        return None
     if not core.ci_label_reminder_blocked("\n".join(replies), payload.get("cwd")):
         return None
     return "block", LABEL_REMINDER_REASON

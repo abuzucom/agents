@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Work on a CI label check may name the label (Rule 23 exemption).
 
-A branch diff from the primary branch merge base that adds or removes a line
-naming a CI-required label works on the label check. Text from that branch
-passes. Any other branch keeps the block.
+A pushed branch diff from the primary branch merge base that adds or removes
+a line naming a CI-required label works on the label check. Text from that
+branch passes. Uncommitted edits and any other branch keep the block.
 """
 import json
 import os
@@ -51,6 +51,8 @@ def build_repository(test_case: unittest.TestCase, feature_line: str, commit: bo
         handle.write(feature_line + "\n")
     if commit:
         run_git(root, "commit", "-q", "-am", "feature")
+    # Stand in for a push. Only the pushed branch counts as label-check work.
+    run_git(root, "update-ref", "refs/remotes/origin/feat/example-work", "HEAD")
     return root
 
 
@@ -61,9 +63,9 @@ class BranchExemptionTest(unittest.TestCase):
         root = build_repository(self, f"require {LABEL}", commit=True)
         self.assertTrue(core.branch_changes_ci_label(str(root)))
 
-    def test_uncommitted_label_change_exempts(self) -> None:
+    def test_uncommitted_label_change_blocks(self) -> None:
         root = build_repository(self, f"require {LABEL}", commit=False)
-        self.assertTrue(core.branch_changes_ci_label(str(root)))
+        self.assertFalse(core.branch_changes_ci_label(str(root)))
 
     def test_unrelated_change_keeps_block(self) -> None:
         root = build_repository(self, "an unrelated line", commit=True)
