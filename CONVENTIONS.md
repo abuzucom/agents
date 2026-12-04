@@ -723,13 +723,18 @@ Match the validation path to the change:
   editing. Do not create an artificial behavioral test.
 
 Run the focused test and related modules after implementation. Run the full
-suite once before the push. For a fix to an open pull request, run the slow
-coverage check after the push when the fix adds, changes, moves, or deletes
-no file under `hooks/`, `scripts/`, or `tests/`. Every push still needs
-approval.
-After a CI failure, read the logs and rerun only
+suite once before the push. After a CI failure, read the logs and rerun only
 failing modules. Run lint and static policy checks. Verify hook and CI wiring.
 Review the complete diff.
+
+For a fix to an open pull request, the slow coverage check order depends on
+the changed paths:
+
+- A fix that adds, changes, moves, or deletes no file under `hooks/`,
+  `scripts/`, or `tests/` runs coverage after the push.
+- A fix that touches a file under those paths runs coverage before the push.
+
+Every push still needs approval.
 
 Run:
 
