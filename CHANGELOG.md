@@ -69,9 +69,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   gate module and the registered branch hook.
 
 ### Changed
-- Each distinct checksum operand resolves once. The gate judges manifests
-  before it reads them and drops a test that earlier checks rule out. A
-  walked entry without a link skips canonical resolution.
+- Each distinct checksum operand resolves once. The gate judges each
+  manifest path before the manifest read. A test that earlier checks rule
+  out is gone. A walked entry without a link skips canonical resolution.
 - A chained call to an accepted repository script now denies with the
   exact standalone command. The denial marks that command as the required
   correction. It tells the agent to run it once without asking.
