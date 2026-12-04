@@ -14,9 +14,12 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.73.7] (2026-12-04)
+## [2.74.0] (2026-12-04)
 
 ### Added
+- Run the Freeman test review after Convention Sync Check and Immutable
+  Compliance pass. Review every pull request path. Fail the check on a BLOCK
+  verdict and skip heads that already have a Freeman verdict from this caller.
 - Rule 23 bans naming a CI-required label unless the active human asks.
   `CI_REQUIRED_LABELS` in `hooks/_gate_core.py` lists the labels.
   `scripts/trusted_gh.py`, `hooks/deny_mcp_github_writes.py`, and the Claude
@@ -25,6 +28,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   cover each gate.
 
 ### Changed
+- Pin all persona review workflows to agents-personas 1.3.8. Update the
+  workflow inputs, wiring tests, and compliance exemptions together.
 - Rule 23 and `skills/pr-steward/SKILL.md` no longer ask agents to report a
   label as a blocker.
 - `_latest_turn` in `hooks/reinject_agents_policy.py` returns only the
