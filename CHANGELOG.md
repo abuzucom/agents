@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.73.6] (2026-12-04)
+## [2.73.7] (2026-12-04)
 
 ### Added
 - Rule 23 bans naming a CI-required label unless the active human asks.
@@ -31,6 +31,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   replies after the latest human prompt. `hooks/_git_probe.py` explains its
   strict branch name decode. `tests/test_ci_label_real_push.py` asserts that
   an option-shaped `head` reaches no Git call.
+- A fix to an open pull request now runs the slow coverage check after the
+  push when it adds, changes, moves, or deletes no file under `hooks/`,
+  `scripts/`, or `tests/`. A fix under those paths keeps coverage before
+  the push. Every push still needs approval.
+  `docs/agent-policy/adoption.md` and the `pr-steward` and
+  `commit-and-draft-pr` skills state the order. A commit held for coverage
+  let a pull request merge without its fix. No repository check observes
+  this order.
 
 ### Fixed
 - The CI label exemption counts only label lines in the integrity checker
