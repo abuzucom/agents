@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.74.1] (2026-12-05)
+## [2.74.2] (2026-12-05)
 
 ### Added
 - `tests/test_freeman_skip_scope.py` runs the `quality-review-pr.yml` resolve
@@ -34,9 +34,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The resolve job checks euler and Freeman verdicts through one
   `verdictFromCaller` helper. Both personas share one filter chain. The
   comment states the `workflow_run` scope the filter enforces.
-- The `freeman` job states `critical_flows`, `test_layout`, and
-  `include_advisory` with the 1.3.8 wrapper default values. A later pin move
-  cannot change the review scope without a caller edit.
+- The `freeman` job sets `critical_flows: ""`, `test_layout: ""`, and
+  `include_advisory: false`. The caller sets these values itself. A later pin
+  move cannot change these values without a caller edit.
 
 ## [2.74.0] (2026-12-04)
 
