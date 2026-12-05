@@ -75,12 +75,15 @@ def collect_claude_commands(repository: Path) -> list:
     """Return every distinct hook argument list registered in the fixture settings."""
     settings = json.loads((repository / ".claude" / "settings.json").read_text(encoding="utf-8"))
     commands = []
+    seen = set()
     for groups in settings["hooks"].values():
         for group in groups:
             for hook in group["hooks"]:
                 arguments = [argument.replace(PROJECT_PLACEHOLDER, str(repository))
                              for argument in hook.get("args", [])]
-                if arguments and arguments not in commands:
+                key = tuple(arguments)
+                if arguments and key not in seen:
+                    seen.add(key)
                     commands.append(arguments)
     return commands
 
