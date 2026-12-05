@@ -16,6 +16,7 @@ from pathlib import Path
 # `unittest tests.<module>` run does not, and CI uses both.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_block_destructive_bash import BLOCKING_EXIT_CODE, run_hook, run_hook_in
+from test_tag_push_resolution import _gate_core
 
 STABLE_DESTINATION_PUSHES = (
     "git push --force-with-lease origin HEAD:main",
@@ -86,6 +87,13 @@ class ForcedPushDestinationTest(unittest.TestCase):
                 "git push --force-with-lease origin feat/x", directory)
         self.assertEqual(decision, "deny")
         self.assertEqual(code, BLOCKING_EXIT_CODE)
+
+    def test_unresolved_repository_location_denies(self):
+        """An unresolved GIT_DIR leaves the stable branches unknown."""
+        with tempfile.TemporaryDirectory() as directory:
+            verdict = _gate_core.git_verdict(
+                ["push", "--force", "origin", "feat/x"], directory, [("GIT_DIR", "")])
+        self.assertEqual(verdict[0], "deny")
 
     def test_plain_directory_feature_push_asks(self):
         """The malformed file, not the plain directory, causes the deny above."""

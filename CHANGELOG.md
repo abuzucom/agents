@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.2] (2026-12-05)
+## [2.76.3] (2026-12-05)
 
 ### Added
 - `AGENTS.md` Authorization requires each recommendation to carry its true
@@ -64,8 +64,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   destination. `--mirror`, `--all`, and an unreadable
   `hooks/primary-branch.txt` also deny. A forced push to a named feature
   branch still asks. `tests/test_forced_push_destination.py` covers each
-  form. `tests/test_tag_push_resolution.py` now expects a `--mirror` push to
-  deny.
+  form, an unresolved `GIT_DIR` included. `tests/test_tag_push_resolution.py`
+  now expects a `--mirror` push to deny. The `--mirror` consent reason in
+  `_push_flag_reason` goes away because the destination check denies first.
 - Remove seven `AGENTS.md` sentences that repeat a non-negotiable rule.
   Non-negotiable rules 5 and 9 now require explicit consent and
   authorization. The removal keeps the policy within its size limits.

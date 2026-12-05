@@ -232,8 +232,7 @@ def _push_flag_reason(token: str, name: str) -> str:
     """Return why a git push flag needs consent, or an empty string."""
     if name.startswith("--force") or long_option_matches(name, "--force-with-lease"):
         return "git push with a --force variant: a lease is not consent to rewrite pushed history"
-    if long_option_matches(name, "--mirror"):
-        return "git push --mirror: this overwrites and deletes published refs"
+    # forced_push_destination_verdict denies every --mirror push before this runs.
     if long_option_matches(name, "--delete") or (is_short_group(token) and "d" in token):
         return "git push --delete: this removes a published ref"
     if long_option_matches(name, "--prune"):
