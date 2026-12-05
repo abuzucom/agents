@@ -47,10 +47,33 @@ The gates refuse destructive commands, unsafe infrastructure access, direct
 GitHub CLI lookup, unsafe GitHub HTTP substitutes, credential manager access,
 browser token recovery, and incomplete policy loading.
 
+The command gate denies serial full-suite unittest discovery when
+`scripts/run_tests.py` exists as a regular file or a link to one. A start
+directory that is the project root or its `tests` directory, under any
+spelling or link, counts as the full suite unless its `-p` pattern holds a
+literal character after a `test_` prefix. No check covers the rest of the
+`AGENTS.md` test discipline rule.
+
 The gates route acts that need consent to the active human. Unattended sessions
 refuse those acts.
 Delete inside the session's own `.scratch/<id>/` or `.worktrees/<id>/` only
 through `scripts/delete_zone_path.py`. The helper routes to consent.
+
+The question gate accepts two shapes. An open choice marks one option
+`(Recommended)` and lists it first. A sign-off request on a gated act marks
+one option `(Requires sign-off)` and no option `(Recommended)`. That label
+names Rule 2, 3, 6, 9, or 22. The gate checks that the rule appears. It does
+not check that the rule governs the act.
+
+The question gate denies every question that names the `Assisted-by`
+trailer in its text, an option label, or an option description. Rule 14
+makes the trailer mandatory. Attribution is never a question. Codex reaches
+the same check through `hooks/native_client_gate.py`.
+
+The Claude Stop check in `hooks/reinject_agents_policy.py` requires the
+compaction disclosure block to hold every `<tools-used-before-summary>`
+element. The check collects each element from the entries between the last
+compaction boundary and the first assistant reply.
 
 Designed denials, prompts, refusals, blocks of opaque commands, and exit code 2 on
 missing shared modules are policy outcomes. They are not defects.
@@ -69,6 +92,67 @@ External controls must enforce controls beyond repository coverage.
 Policy files must use LF line endings in the working tree. The policy size
 checker validates the checked-out bytes and rejects CRLF line endings.
 
+## Merge conflicts in gate files
+`.gitattributes` sets the built-in `merge=binary` driver for every path in
+the protected inventory. The same driver covers `shared-files.json`,
+`scripts/check_gate_adoption.py`, and `scripts/check_conflict_markers.py`.
+The gate-adoption hook reads these three files on every tool call. A
+conflicting merge keeps the current copy in the working tree. Git records the
+path as unmerged and writes no conflict markers.
+`tests/test_protected_inventory_merge_coverage.py` checks that every
+inventory path and each of the three files resolves to the binary driver.
+`policy-digests.json` gets the same driver. `scripts/sync.py` reads it on
+every sync. `tests/test_digest_index_merge_attribute.py` checks it.
+
+When the gate set check fails during a merge, rebase, cherry-pick, revert, or
+`git am`, `hooks/enforce_gate_adoption.py` names the operation. The hook
+routes the one matching abort command to the active human. The command must
+match exactly and run from the working tree that holds the operation state.
+Plan mode, unattended modes, Gemini, and Antigravity deny the abort.
+
+An agent prevents the broken state. The shell gates preview every merge,
+pull, rebase, cherry-pick, revert, `git am`, stash apply, and merge checkout
+before the command runs. The preview runs in a scratch object store and
+writes nothing into the repository. A conflicting operation denies and names
+up to 20 conflicting paths. A form the gate cannot preview denies:
+
+- a pull without `--ff-only`
+- an interactive, exec, or root rebase
+- `git am`
+- a merge of several revisions or with another strategy
+- a checkout, switch, or restore with `--merge` or `--conflict`
+- a stash apply or pop onto uncommitted tracked changes or with `--index`
+- a fork-point rebase, including a rebase without an upstream operand
+
+A preview that times out or exceeds its output bound denies. Claude Code
+runs the shell gates directly. Codex, Gemini, and Antigravity reach them
+through `hooks/native_client_gate.py`. Pi reaches them through
+`hooks/pi_client_gate.py`. `tests/test_conflict_preview_gate.py`,
+`tests/test_conflict_preview_parity.py`,
+`tests/test_conflict_preview_clients.py`, and
+`tests/test_conflict_preview_failures.py` back the gate.
+
+A merge that passes the preview still denies. The gate judges a command
+before it runs. A chained command or another process can move HEAD between
+that verdict and the merge. Merges run through
+`scripts/merge_checked.py <commit-id> --message-file <path>`, which routes
+to consent. The helper takes one full commit ID. It requires a branch HEAD
+and a clean tracked tree. It previews the merge of HEAD and the target and
+refuses a conflict. It builds the merge commit with `git merge-tree` and
+`git commit-tree`. The pre-commit and commit-msg hooks run on that merge
+in a temporary worktree. `git update-ref` moves the branch only while it
+still names the checked HEAD. The working tree changes only after that
+swap. A failed working tree update after the swap moves the branch back by
+the same compare and swap. The hooks are the repository's own commit hooks.
+Each hook keeps the trust it has under `git commit`. The helper bounds hook
+output and run time. On POSIX the message file opens component by component
+below `.scratch/` with `O_NOFOLLOW`. Windows lacks that open. There a swap
+of an intermediate directory stays a narrower race. The helper, its tests, and its
+`hooks/workflow-scripts.txt` consent entry belong to the adopted gate set.
+Codex and Gemini offer no consent prompt. Agents in those clients cannot merge. A pull, rebase,
+cherry-pick, revert, or stash apply keeps the hook-time preview and its
+race. `tests/test_merge_checked.py` backs the helper.
+
 ## Windows test environment
 A defect report about a designed denial includes the exact input, contradictory policy
 text, and a reproduction. Report a blocked file, command, and message. A
@@ -77,7 +161,17 @@ blocking gate does not authorize another act.
 The destructive gate set includes the Bash, PowerShell, CMD, shared parser,
 platform policy, shared gate, and parity test files. Register Bash, PowerShell,
 and available CMD `PreToolUse` matchers. Require matching Git and destructive
-verdicts across all shell gates.
+verdicts across all shell gates. Every Claude Code `PreToolUse` handler sets
+`"onFailure": "block"`. Claude Code also registers the Bash and PowerShell
+gates on `PreSkillShellCommand` with `"onFailure": "block"`.
+`tests/test_hook_failure_policy.py` checks both registrations.
+
+## Compaction disclosure
+An exact copy holds every character of the compaction text in order. Include
+every reminder, tag, and block between the first line and the summary. Omit
+nothing. Add nothing inside the disclosure block. Never reflow, paraphrase, or
+rebuild the text from memory. After a rejected disclosure, copy the source text
+again.
 
 ## Agent prose gate
 `scripts/check_agent_prose_gate.py` fails agent-labeled commits and pull

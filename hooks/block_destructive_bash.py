@@ -45,12 +45,19 @@ variable holding the program name is invisible. Repository writers can alter
 this hook or its settings. Tamper resistance requires controls outside the
 writable repository.
 """
-import functools
-import json
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# Python puts the script directory first on sys.path. A hooks/ file named like a
+# standard library module would then replace that module in this gate. The
+# interpreter loads os and sys during startup, so these two imports skip hooks/.
+_HOOKS_DIRECTORY = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.realpath(entry or os.curdir) != _HOOKS_DIRECTORY]
+sys.path.append(_HOOKS_DIRECTORY)
+
+import functools
+import json
 
 POLICY_DENIAL_EXIT_CODE = 2
 
@@ -58,7 +65,9 @@ try:
     import _gate_core as core
     import _bash_parser as bash_parser
     import _platform_policy as platform_policy
-except ImportError as error:
+except (ImportError, SyntaxError) as error:
+    # A merge can leave conflict markers in a shared module. That raises
+    # SyntaxError, which must deny like an absent module.
     # The adoption test exercises this import failure.
     # Fail closed. Claude Code treats any non-zero exit other than 2 as a
     # non-blocking error, so an unhandled ImportError would wave the command

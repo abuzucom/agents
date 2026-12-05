@@ -7,7 +7,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+SCRIPTS_DIRECTORY = str(Path(__file__).resolve().parent)
+# A directory at the front of sys.path wins over the standard library for every
+# later import. Appending keeps a planted scripts/ file from replacing it.
+if SCRIPTS_DIRECTORY not in sys.path:
+    sys.path.append(SCRIPTS_DIRECTORY)
 from check_native_hook_launchers import check_native_launchers
 
 GATE_PROBES = (

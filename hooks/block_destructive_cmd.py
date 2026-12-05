@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
 """Gate CMD commands through behavior-based operation policies."""
-import ntpath
 import os
 import sys
 
+# Python puts the script directory first on sys.path. A hooks/ file named like a
+# standard library module would then replace that module in this gate. The
+# interpreter loads os and sys during startup, so these two imports skip hooks/.
+_HOOKS_DIRECTORY = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.realpath(entry or os.curdir) != _HOOKS_DIRECTORY]
+sys.path.append(_HOOKS_DIRECTORY)
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ntpath
 
 POLICY_DENIAL_EXIT_CODE = 2
 
 try:
     import _cmd_parser as cmd_parser
     import _gate_core as core
-except ImportError as error:
+except (ImportError, SyntaxError) as error:
+    # Conflict markers in a shared module raise SyntaxError. Deny the same way.
     failure_reason = (f"shared CMD parser or core import failed ({error}). "
                       "Stop. Report this denial to the active human. Do not "
                       "retry a variant or propose a gate change.")

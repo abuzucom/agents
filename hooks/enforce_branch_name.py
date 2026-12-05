@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
 """Enforce strict branch preflight through supported agent hook schemas."""
+import os
+import sys
+
+# Python puts the script directory first on sys.path. A hooks/ file named like a
+# standard library module would then replace that module in this gate. The
+# interpreter loads os and sys during startup, so these two imports skip hooks/.
+_HOOKS_DIRECTORY = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.realpath(entry or os.curdir) != _HOOKS_DIRECTORY]
+sys.path.append(_HOOKS_DIRECTORY)
+
 import argparse
 import functools
 import json
 import ntpath
-import os
 import re
 import shlex
 import stat
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 POLICY_DENIAL_EXIT_CODE = 2
 
@@ -22,7 +29,9 @@ try:
     import _bash_parser as bash_parser
     import _cmd_parser as cmd_parser
     import _command_execution_gate as command_gate
-except ImportError as error:  # The adoption test exercises this import failure.
+# The adoption test exercises this import failure. Conflict markers in a
+# shared module raise SyntaxError, which denies the same way.
+except (ImportError, SyntaxError) as error:
     print(f"shared hook parser, core, or command gate import failed ({error}). "
           "Restore the missing file. Stop. Report this denial to the active "
           "human. Do not retry a variant or propose a gate change.",
@@ -59,6 +68,11 @@ SHELL_TOOLS = frozenset({
     "run_command", "run_shell_command",
 })
 CMD_TOOLS = frozenset({"CMD", "Cmd", "CommandPrompt"})
+# Claude Code sends skill-injected shell commands to this event and never to
+# PreToolUse. The payload carries tool_name and tool_input like a tool call,
+# so the PreToolUse checks apply unchanged.
+SKILL_SHELL_EVENT = "PreSkillShellCommand"
+TOOL_CALL_EVENTS = ("PreToolUse", "BeforeTool", SKILL_SHELL_EVENT)
 FILE_WRITE_TOOLS = frozenset({"Edit", "MultiEdit", "NotebookEdit", "Write"})
 BRANCH_MUTATION_SUBCOMMANDS = frozenset({
     "branch",
@@ -1312,7 +1326,7 @@ def _run(args: argparse.Namespace) -> int:
     else:
         project_dir = core.project_dir(payload)
     event = payload.get("hook_event_name", "SessionStart")
-    if event in ("PreToolUse", "BeforeTool") or args.client == "antigravity":
+    if event in TOOL_CALL_EVENTS or args.client == "antigravity":
         return _handle_pre_tool_use(payload, project_dir, args.client)
     if event in ("Stop", "SubagentStop"):
         return handle_stop_event(payload, project_dir)

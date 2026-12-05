@@ -173,6 +173,17 @@ include the following actions:
   forms. It rejects wrappers, other operators, `#`, redirection, and shell
   expansion. A program that resolves inside the repository turns an unprompted form into a
   consent request.
+- Checksum and comparison commands run without a prompt when every operand
+  resolves inside the repository. Check mode applies the same check to every
+  name a manifest lists. The gate walks every folder operand and checks each
+  entry below it. The walk reads one entry at a time and stops at the entry
+  budget. A linked folder operand requests consent. A glob or brace operand
+  keeps the opaque denial. An `rg` brace list or range requests consent. The gate judges paths and manifest bytes before the
+  command runs. A concurrent process can replace a manifest or swap an operand
+  for a symlink after that judgment. The command then reads the new target.
+  A pre-execution hook cannot bind execution to the inspected bytes. Plain
+  `cat` already reads paths outside the repository without a prompt. The race
+  therefore opens no read beyond the existing inspection commands.
 - Metadata checks classify the write destination separately from reference
   content. Linked worktrees use resolved administration paths. Unresolved
   directory-root writes deny. Copy options that name a target directory identify destinations.
@@ -422,10 +433,12 @@ reason.
   representative fail-closed classes and executable settings. Equivalent arms
   remain outside coverage.
 - The commit and push context helpers, `git_checker_environment`,
-  `_alias_write_label`, `_shell_alias_write_label`, and both enforcement
-  handlers retain malformed global options. The same functions retain
-  alias-depth variants and shell-alias variants. Absent config sources and
-  error-reporting arms also remain.
+  `_alias_write_label`, and both enforcement handlers retain malformed global
+  options. The same functions retain alias-cycle and alias-depth variants.
+  Absent config sources and error-reporting arms also remain.
+  `tests/test_gate_core_unreached_branches.py` reaches every statement of
+  `_shell_alias_write_label`, `_account_delete_command`, and
+  `_github_command_args`.
 - `_is_system_root`, `_mentions_device`,
   `device_write_verdict`, `forge_verdict`,
   `logging_verdict`, `mass_operation_verdict`, `posix_delete_verdict`,

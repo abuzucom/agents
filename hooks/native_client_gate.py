@@ -21,12 +21,21 @@ Source: `hooks/native_client_gate.py` of the pi-neapple-pizza harness at
 commit 65f441a5f3f872fddaee7dd72d06fe15bdcfc17b, adapted for the canonical
 gates and output formats.
 """
+import os
+import sys
+
+# Python puts the script directory first on sys.path. A hooks/ file named like a
+# standard library module would then replace that module in this gate. The
+# interpreter loads os and sys during startup, so these two imports skip hooks/.
+_HOOKS_DIRECTORY = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.realpath(entry or os.curdir) != _HOOKS_DIRECTORY]
+sys.path.append(_HOOKS_DIRECTORY)
+
 import argparse
 import json
-import os
 import re
 import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
@@ -82,6 +91,10 @@ MAX_MULTI_READ_ENTRIES = 64
 NON_FILE_TOOLS = frozenset({"update_plan", "spawn_agent", "write_todos", "TodoWrite", "WebFetch",
                             "WebSearch", "web_fetch", "web_search", "google_web_search",
                             "search_web", "read_url_content"})
+# Codex renders option buttons only for this tool. The Claude question gate
+# checks the same one-question, one-recommendation shape.
+QUESTION_TOOLS = {"request_user_input": "AskUserQuestion"}
+QUESTION_GATE = "enforce_single_question.py"
 SHELL_GATES = (("block_destructive_bash.py", "Bash"),
                ("block_destructive_powershell.py", "PowerShell"),
                ("block_destructive_cmd.py", "Cmd"))
@@ -342,6 +355,8 @@ def inspect_call(name: str, arguments: dict, cwd: str, deadline: float = None) -
         inspect_file(FILE_TOOLS[name], arguments, cwd, asks, deadline)
     elif name in MULTI_READ_TOOLS:
         inspect_many(arguments, cwd, asks, deadline)
+    elif name in QUESTION_TOOLS:
+        require_gate(QUESTION_GATE, QUESTION_TOOLS[name], arguments, cwd, asks, deadline)
     elif name not in NON_FILE_TOOLS:
         raise ValueError("the native policy gate has no inspection path for the tool")
     return asks

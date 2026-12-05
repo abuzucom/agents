@@ -14,33 +14,497 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.61.3] (2026-12-03)
+## [2.73.9] (2026-12-05)
 
 ### Changed
-- Shorten rules for destructive actions, tests, draft PRs, checkout credentials,
-  ASCII prose, and gate adoption. Keep the recommended input examples.
+- Condense agent policy and supporting guidance. Keep the current compaction
+  and gate requirements. Regenerate policy copies and digests.
 
-## [2.61.2] (2026-12-02)
-
-### Changed
-- Shorten authorization, gate adoption, and GitHub guidance. Fold the
-  covered input surfaces into the Rule 1 prohibition.
-
-## [2.61.1] (2026-12-01)
-
-### Changed
-- Shorten canonical and supporting policy text. Remove repeated branch
-  examples and point source setup instructions to the README.
-
-## [2.61.0] (2026-11-30)
+## [2.73.7] (2026-12-04)
 
 ### Added
+- Rule 23 bans naming a CI-required label unless the active human asks.
+  `CI_REQUIRED_LABELS` in `hooks/_gate_core.py` lists the labels.
+  `scripts/trusted_gh.py`, `hooks/deny_mcp_github_writes.py`, and the Claude
+  `Stop` check refuse text that names one. A branch diff that changes a line
+  naming the label passes. The new label reminder and branch exemption tests
+  cover each gate.
+
+### Changed
+- Rule 23 and `skills/pr-steward/SKILL.md` no longer ask agents to report a
+  label as a blocker.
+- `_latest_turn` in `hooks/reinject_agents_policy.py` returns only the
+  replies after the latest human prompt. `hooks/_git_probe.py` explains its
+  strict branch name decode. `tests/test_ci_label_real_push.py` asserts that
+  an option-shaped `head` reaches no Git call.
+- A fix to an open pull request now runs the slow coverage check after the
+  push when it adds, changes, moves, or deletes no file under `hooks/`,
+  `scripts/`, or `tests/`. A fix under those paths keeps coverage before
+  the push. Every push still needs approval.
+  `docs/agent-policy/adoption.md` and the `pr-steward` and
+  `commit-and-draft-pr` skills state the order. A commit held for coverage
+  let a pull request merge without its fix. No repository check observes
+  this order.
+
+### Fixed
+- The CI label exemption counts only label lines in the integrity checker
+  protected paths. A label line elsewhere no longer unlocks it. A change to
+  a protected path needs the human approval label. The exemption therefore
+  costs that approval. `tests/test_ci_label_exemption_scope.py` covers an
+  unprotected path, protected prefixes and files, a case variant, and a
+  checker that fails to load.
+- The CI label exemption matches the label in any letter case.
+  `build_case_insensitive_ere` in `hooks/_gate_core.py` gives `git diff -G`
+  one bracket class per letter. `tests/test_ci_label_uppercase_exemption.py`
+  covers an uppercase protected line and a mixed-case unprotected line.
+
+### Security
+- The CI label exemption reads the protected path list from the integrity
+  checker as committed at HEAD. `parse_protected_paths` parses two literal
+  assignments and executes nothing. A working-tree edit to the checker no
+  longer widens the exemption. `tests/test_ci_label_committed_checker.py`
+  covers a working-tree edit, an uncommitted checker, and malformed shapes.
+  `tests/test_committed_file_probe.py` covers a probe without a trusted Git.
+- The CI label exemption counts only the branch as pushed to `origin`.
+  `pushed_head` in `hooks/_git_probe.py` reads the remote-tracking ref.
+  Uncommitted edits, unpushed commits, and a detached HEAD keep the block.
+- The Claude `Stop` check no longer exempts a reply when the prompt names
+  the label. Injected text can look like a human prompt in the transcript.
+  The repeat `Stop` still only warns.
+  `tests/test_ci_label_pushed_exemption.py` covers both changes.
+- The pushed branch probe in `hooks/_git_probe.py` rejects a `head` that is
+  not a commit ID before any Git call. It decodes the branch name as strict
+  UTF-8. A missing origin tracking ref prints a reason to stderr.
+  `tests/test_ci_label_real_push.py` covers a real push to a local bare
+  remote, a non-ASCII branch, a missing remote, and both rejections.
+
+## [2.72.6] (2026-12-03)
+
+### Security
+- A folder operand that is a symlink requests consent in
+  `hooks/_command_execution_gate.py`. A linked folder below an operand
+  already requested consent.
+- An `rg` operand with a brace comma list or range requests consent. Bash
+  expands such an operand into words the gate never judged.
+- The folder walk reads one entry at a time with `os.scandir`. The entry
+  budget stops the walk before it lists the rest of a large folder.
+  `tests/test_gate_walk_link_and_search_braces.py` covers each case.
+- A checksum or comparison operand with `{` or `}` keeps the opaque denial
+  in `hooks/_command_execution_gate.py`. Bash expands braces after the gate
+  judges the literal operand.
+- `cmp` and `diff` pass only with exactly two file operands. `cmp` reads
+  standard input for an omitted second file.
+- The folder walk visits each distinct resolved folder once. One budget of
+  10000 entries covers every folder of one command.
+  `tests/test_checksum_expansion_and_budget.py` covers each case.
+- A checksum or comparison operand with `*`, `?`, or `[` keeps the opaque
+  denial in `hooks/_command_execution_gate.py`. The shell expands that
+  pattern after the gate judges the literal operand.
+- The gate walks each folder operand before `diff` runs. A linked folder, a
+  link outside the repository, a broken link, or a special file below it
+  requests consent. A tree over 10000 entries or an unreadable folder keeps
+  the opaque denial. `tests/test_checksum_glob_and_tree.py` covers each case.
+- A checksum or comparison call with no file operand or with `-` keeps the
+  opaque denial in `hooks/_command_execution_gate.py`. Such a call reads
+  standard input that the gate cannot inspect.
+  `tests/test_checksum_stdin_operands.py` covers each program.
+  `tests/test_checksum_unreached_branches.py` writes its fixtures as bytes.
+  Windows then reads the same LF content.
+- Checksum check mode in `hooks/_command_execution_gate.py` reads each
+  manifest and checks every listed name. A name outside the repository, a
+  symlink that resolves outside it, or a special file requests consent. A
+  missing, oversized, non-UTF-8, escaped, or malformed manifest keeps the
+  opaque denial. Direct checksum operands resolve symlinks the same way.
+  `tests/test_checksum_manifest_paths.py` covers each case.
+  `tests/test_checksum_unreached_branches.py` reaches the stat failure,
+  swapped manifest, directory manifest, and malformed tag line branches.
+  `docs/gate-threat-model.md` records the time-of-check limit for a
+  manifest or operand that changes after the gate judges it.
+
+### Added
+- `hooks/_command_execution_gate.py` allows literal checksum and comparison
+  commands with listed flags and operands inside the repository. The forms
+  cover `md5sum`, `sha1sum`, `sha224sum`, `sha256sum`, `sha384sum`,
+  `sha512sum`, `b2sum`, `shasum`, `md5`, `cksum`, `sum`, `cmp`, `diff`,
+  `openssl dgst` with one digest flag, `Get-FileHash`, and
+  `certutil -hashfile`. An operand outside the repository requests consent.
+  An unlisted flag, a redirect, or a pipe keeps the opaque denial.
+  `tests/test_checksum_commands_allowed.py` checks the verdicts through the
+  gate module and the registered branch hook.
+
+### Changed
+- Each distinct checksum operand resolves once. The gate judges each
+  manifest path before the manifest read. A test that earlier checks rule
+  out is gone. A walked entry without a link skips canonical resolution.
+- A chained call to an accepted repository script now denies with the
+  exact standalone command. The denial marks that command as the required
+  correction. It tells the agent to run it once without asking.
+  `hooks/_gate_core.py` ends that denial with a correction response.
+  Every other denial keeps the fixed response. The script hint no longer
+  suggests `&&` joins. The `gate-denial-report` skill states the
+  exception. `tests/test_chained_script_correction.py` covers
+  the change.
+
+### Fixed
+- `scripts/trusted_gh.py`, `scripts/merge_checked.py`,
+  `scripts/delete_zone_path.py`, and `scripts/check_pr_base.py` append
+  `hooks/` to `sys.path` instead of inserting it at the front.
+  `scripts/check_hook_launchers.py` appends `scripts/` the same way. A
+  planted file named like a standard library module no longer replaces
+  that module for imports after the path change.
+  `tests/test_script_stdlib_shadowing.py` plants such files in a fixture
+  copy and runs each script's real path change.
+- Every hook entry point drops each `hooks/` entry from `sys.path` before any
+  import outside the interpreter startup set. It appends `hooks/` once at the
+  end. A file in `hooks/` named like a standard library module no longer
+  replaces that module in a gate process. `tests/test_hook_stdlib_shadowing.py`
+  plants such files in a fixture copy and checks every Claude registration,
+  the native launcher, and the pi adapter.
+- `hooks/enforce_anti_delegation.py` loads `scripts/check_anti_delegation.py`
+  from its fixed path. A planted `hooks/check_anti_delegation.py` no longer
+  replaces the checker. `tests/test_hook_local_shadowing.py` plants one and
+  checks that a delegating tool call still denies.
+  `tests/test_anti_delegation_checker_loader.py` covers the canonical load
+  and the missing and unloadable checker paths.
+- The Claude `Stop` compaction disclosure check requires an exact copy.
+  `hooks/reinject_agents_policy.py` requires the compaction summary and
+  each `<tools-used-before-summary>` element as exact unbroken spans in
+  the fenced `COMPACTION TEXT DISCLOSURE` block. Only line endings may
+  differ. The block may add only whitespace and `<system-reminder>` tags.
+  A reflowed copy, an omitted reminder block, or other added text now
+  blocks the turn end. The block reason and the compaction directive
+  define an exact copy. A repeated failure in one turn ends the turn with
+  a notice to the active human instead of a silent pass.
+  `tests/test_compaction_disclosure_exact_copy.py` covers the new
+  behavior. `test_reflowed_disclosure_copy_blocks` replaces the whitespace
+  reflow pass test after active human sign-off.
+- `AGENTS.md` defines an exact copy compaction disclosure. It limits a
+  rejected disclosure to one fresh copy before a stop and a report. It
+  states the Claude Code `Stop` hook coverage. The `compaction-replan`
+  skill and `docs/gate-internals.md` match. The full exact copy definition
+  lives in `docs/agent-policy/enforcement.md`.
+- Five illustrative examples move from `AGENTS.md` to
+  `docs/agent-policy/adoption.md` after itemized active human approval.
+  The moved examples cover the banned model version scope, variable and
+  function names, literal escape sequences, and multiline tool input files.
+  Every illustrated rule stays in `AGENTS.md`.
+
+## [2.69.0] (2026-12-02)
+
+### Fixed
+- `.gitattributes` gives `policy-digests.json` the built-in `merge=binary`
+  driver. `scripts/sync.py` reads the index on every sync. A conflict now
+  keeps the current copy and writes no markers.
+  `tests/test_digest_index_merge_attribute.py` checks the attribute and a
+  real conflicted merge.
+- The `commit-and-draft-pr` skill documents the merge order. A preview deny
+  that names only regenerated files calls for a rebuild on the target
+  without a merge. `scripts/sync.py` regenerates the manifests after a
+  clean merge. The steps resolve one commit ID for the safety check and
+  the merge.
+- The other slow classes in `tests/test_sync_digest_index.py` fit the hook
+  coverage shard limit on slow Windows runners. `RecordedIndexTest` shares
+  one sync run among the three tests that only read its index.
+  `BackfillIndexTest` runs `--backfill-digests` once for its three
+  read-only tests. `RepeatedBackfillTest` moves the double backfill out of
+  `BackfillExistingIndexTest` into its own shard. The assertions stay the
+  same.
+- `CheckIndexTest` in `tests/test_sync_digest_index.py` builds and syncs its
+  synthetic tree once per class and copies it for each test. The class runs
+  eight `sync.py` child processes in place of 14. Its hook coverage shard
+  timed out at 30 seconds on the Windows runner.
+- A sign-off question label must name the rule behind its gated act.
+  `hooks/enforce_single_question.py` accepts the `(Requires sign-off)`
+  label only when it names Rule 2, 3, 6, 9, or 22. A falsely marked
+  ordinary question no longer drops its recommendation. The Codex native
+  gate applies the same check. The gate checklist names the rule check.
+  A subsection reference such as `Rule 2.1` names no gated rule.
+  `docs/agent-policy/enforcement.md` states that the gate checks rule
+  presence, not applicability. `tests/test_sign_off_rule_token.py` covers
+  subsections and punctuation.
+
+### Added
+- The shell gates deny a direct `git merge` that passes the conflict
+  preview. A conflicting or unpreviewable merge keeps its earlier reason.
+  The gate judges a command before it runs. A chained command or another
+  process could move HEAD between that verdict and the merge.
+  `scripts/merge_checked.py <commit-id> --message-file <path>` calls no
+  `git merge`. It requires a branch HEAD and a clean tracked tree. It reads
+  the message once from a regular file below `.scratch/` and refuses a
+  link. It previews the merge of HEAD and the target. `git merge-tree` and
+  `git commit-tree` build the merge commit. The pre-commit and commit-msg
+  hooks run on that merge in a temporary worktree. Right before the swap
+  the helper checks the tracked tree again and runs a `git read-tree`
+  dry run. `git update-ref` moves the branch only while it still names the
+  checked HEAD. A failed working tree update after the swap moves the
+  branch back by the same compare and swap. The commit takes its tree from
+  the hook worktree's index. A staged hook edit reaches the merge. The
+  helper captures Git and hook output in temporary files. Output past 8 MiB
+  or a run past its timeout stops the child and refuses the merge. A
+  relative message path resolves against the repository root. A linked
+  `.scratch` component and a message path swapped after the link check
+  refuse. On POSIX each message path component opens relative to its
+  parent with `O_NOFOLLOW`. A directory swapped for a link then fails to
+  open. Windows keeps the link and identity checks. A rollback that leaves
+  the index or tracked files apart from HEAD reports that state. Each Git
+  child leads its own process group. A stop ends the hook processes too.
+  The CLI keeps the `--root` spelling. A message path through a linked
+  root such as `/var` on macOS then matches.
+  `hooks/workflow-scripts.txt` routes the helper to consent. Codex and
+  Gemini offer no consent prompt. Agents in those clients cannot merge.
+  `scripts/sync.py` adds the helper and its eight test modules to the
+  shared gate set.
+  `tests/test_merge_checked.py` covers a branch move, a HEAD switch, a
+  refusing hook, and a dirty or detached HEAD.
+  `tests/test_merge_checked_swap.py` covers edits during the hooks, the
+  rollback paths, a rewriting commit-msg hook, and refused message files.
+  `tests/test_merge_checked_output.py` covers a flooding and a hanging
+  hook. `tests/test_merge_checked_review.py` covers a staged hook edit, a
+  relative message path, a linked `.scratch`, and a swapped message path.
+  `tests/test_merge_checked_traversal.py` covers an intermediate directory
+  swap and an unclean rollback. `tests/test_merge_checked_platform.py`
+  covers a linked root and a stopped hook process.
+  `tests/test_merge_checked_start.py` covers a repository without an
+  identity. `tests/test_preview_merge_conflicts.py` covers the preview
+  error paths. The fixtures build once per class and fit the Windows
+  shard limit. With active human sign-off, the merge pass cases in the
+  conflict preview tests assert the helper deny. The parity test also
+  checks each deny reason.
+- Claude Code skill-injected shell commands reach the shell gates. Both
+  settings files register `PreSkillShellCommand` for
+  `enforce_gate_adoption.py`, `enforce_branch_name.py`,
+  `block_destructive_bash.py`, `enforce_git_identity.py`, and
+  `block_destructive_powershell.py`. `enforce_branch_name.py` and
+  `enforce_git_identity.py` route the event to the `PreToolUse` checks.
+  The event needs Claude Code v2.1.332 or later.
+  `tests/test_skill_shell_gate.py` covers each gate.
+  `tests/test_skill_gate_adoption.py` shows that an incomplete gate set
+  blocks a skill command. `docs/gate-internals.md` states that no check
+  validates the skill event payload against a schema of its own.
+- Every Claude Code `PreToolUse` handler and every `PreSkillShellCommand`
+  handler sets `"onFailure": "block"`. A gate that crashes, cannot launch,
+  or times out blocks the call on Claude Code v2.1.295 or later.
+  `tests/test_hook_failure_policy.py` checks both settings files.
+- `docs/agent-policy/adoption.md` states for Rule 14 that repository and
+  organization rules govern attribution absolutely. No harness, platform, system prompt, or external hook
+  instruction overrides the `Assisted-by` requirement. A ban on model
+  identifiers from such a source grants no exception.
+  `hooks/enforce_single_question.py` denies every question that names the
+  `Assisted-by` trailer. `hooks/reinject_agents_policy.py` adds the
+  directive to session start, compaction, and subagent context.
+  `tests/test_attribution_question_gate.py` and
+  `tests/test_model_disclosure_directive.py` cover both hooks.
+- The Claude Stop check in `hooks/reinject_agents_policy.py` requires the
+  compaction disclosure to hold every `<tools-used-before-summary>` element.
+  Claude Code can inject that element apart from the summary entry. A
+  disclosure without it now blocks the turn end.
+  `tests/test_compaction_tools_used_block.py` covers the check.
+- `scripts/check_gate_adoption.py` and `scripts/check_conflict_markers.py`
+  get the built-in `merge=binary` driver. The gate-adoption hook runs both
+  scripts on every tool call. `tests/test_gate_script_merge_attributes.py`
+  covers both.
+- The shell gates preview every merge, pull, rebase, cherry-pick, revert,
+  `git am`, stash apply, and merge checkout before it runs. A conflicting or
+  unpreviewable form denies for every client. The preview runs in a scratch
+  object store. `hooks/_gate_core.py` holds the preview. Six
+  `tests/test_conflict_preview_*.py` files cover it.
+- A stash apply or pop denies on uncommitted tracked changes or with
+  `--index`. A fork-point rebase denies, and so does a rebase without an
+  upstream operand unless `--no-fork-point` is set. One preview gets a
+  10 s total deadline across its Git calls.
+- `tests/test_protected_inventory_merge_coverage.py` reads the protected
+  inventory from `docs/agent-policy/enforcement.md`. It requires the binary
+  merge driver on every listed path.
+- `docs/agent-policy/enforcement.md` gains a "Merge conflicts in gate files"
+  section.
+
+### Changed
+- `git pull` without `--ff-only` and an interactive rebase now deny. The
+  shared corpus and the Bash, parity, and fetch tag tests record the new
+  verdicts.
+- The serial full-suite denial follows a `scripts/run_tests.py` link to its
+  target. A link to a regular file enables the denial. A link to a
+  directory and a dangling link leave the earlier verdict in place.
+- The merge-abort exit in `hooks/enforce_gate_adoption.py` checks the
+  permission mode against `core.INTERACTIVE_MODES` at the routing line.
+  The verdicts stay the same. `core.decide` already denied every other mode.
+  `tests/test_abort_permission_modes.py` pins each mode at the hook
+  boundary.
+- `tests/test_identity_alias_scope.py` covers inline aliases and attached
+  file scopes through the real hook entrypoints.
+- `tests/test_identity_key_case.py` checks uppercase and mixed-case
+  identity and include keys. A `GIT_CONFIG_COUNT` vector, a `-c` override,
+  and a `git config` write each deny the case variants.
+- `hook-coverage-baseline.json` drops the `_exec_capable_key` entry. The
+  include tests reach its include branch.
+- `tests/test_identity_config_edges.py` covers a `git config` call without
+  a key operand. The identity gate returns no deny for it.
+- `tests/test_block_destructive_bash.py` checks the global option spelling
+  with `-c core.quotepath=false`. The earlier `-c user.name=x` form now
+  denies as a name override.
+- `tests/test_identity_rewrite_gate.py` keeps the non-identity override
+  case. The exact operator cases moved to the temporary repository tests.
+
+### Fixed
+- An inline alias through `-c`, `--config-env`, or a `GIT_CONFIG_COUNT`
+  vector denies on every git command. Alias expansion reads repository
+  config only.
+- `git config` treats an attached `-f<file>` token as a file scope. An
+  identity write with that token denies.
+- Config includes on a subcommand that records an identity deny. The gate
+  cannot read the identity an included file sets. The rule covers
+  `include.path` and `includeIf.*.path` through `-c`, `--config-env`, and
+  `GIT_CONFIG_COUNT`.
+- `git config` writes of an include key ask. A global, system, or file
+  include write denies.
+- A repository config with an include supplies no operator identity. Every
+  per-command identity override then denies.
+- `tests/test_identity_include_sources.py` covers each include source.
+- `tests/test_identity_override_edges.py` covers a `--author` value without
+  an email and an unreadable `GIT_CONFIG_COUNT` vector on a commit. Both
+  deny.
+- Every per-command identity override must equal the operator identity in
+  the repository config. A `-c`, `--author`, `GIT_*_EMAIL`, `EMAIL`, or
+  `GIT_*_NAME` override with another value denies. An override without an
+  operator identity in the repository config denies.
+- `git -c` and `--config-env` overrides of `user.name`, `author.name`, and
+  `committer.name` deny unless the value equals the configured name.
+- Identity keys in a `GIT_CONFIG_COUNT` vector get the same check. A
+  subcommand that records an identity denies with `GIT_CONFIG_PARAMETERS`
+  or an unreadable vector.
+- Inherited identity variables gate only subcommands that record an
+  identity.
+  Command-line assignments gate every git command.
+- `git config user.email` with a `[bot]` noreply address denies.
+- `tests/test_identity_override_sources.py` covers each override source in
+  a temporary repository.
+
+## [2.65.0] (2026-12-01)
+
+### Added
+- `.gitattributes` sets the built-in `merge=binary` driver for the protected
+  gate inventory. A conflicting merge keeps the current version in the working
+  tree and records the path as unmerged. Git writes no conflict markers
+  into a hook, a hook registration, or `scripts/banned_models.txt`.
+  `tests/test_protected_merge_attributes.py` covers the rule.
+  `shared-files.json` gets the same driver. The gate-adoption check parses
+  it on every tool call. `tests/test_gate_manifest_merge_attributes.py`
+  covers it.
+- `hooks/enforce_gate_adoption.py` names an in-progress merge, rebase,
+  cherry-pick, revert, or `git am` when the gate set check fails. It routes
+  the one matching abort command to the active human. Plan mode, unattended
+  modes, chained commands, and Gemini and Antigravity still deny.
+- `scripts/check_gate_adoption.py` reports unresolved merge conflict
+  markers in a hook by name. A plain syntax error keeps the unreadable
+  finding.
+- `tests/test_abort_routing_boundaries.py` covers linked worktree merge
+  state and inexact abort spellings.
+  `tests/test_conflict_scanner_contract.py` covers the scanner contract and
+  the fallback for an absent or malformed scanner.
+  `tests/test_rebase_apply_recovery.py` covers a rebase on the apply
+  backend.
+- A sign-off question shape. `hooks/enforce_single_question.py` accepts a
+  question with no `(Recommended)` option and exactly one option ending
+  with `(Requires sign-off)`. An open choice keeps the one `(Recommended)`
+  option first and carries no sign-off marker. The gate denies a question
+  that mixes the two markers. The Codex native gate applies the same check.
+- The gate checklist in `hooks/require_consent.py` tells agents to end a
+  gated option label with `(Requires sign-off)`. It still forbids marking
+  that option `(Recommended)`.
+
+### Changed
+- `hooks/_command_execution_gate.py` denies serial full-suite
+  `python -m unittest discover` when `scripts/run_tests.py` exists. A start
+  directory that is the project root or its `tests` directory counts as the
+  full suite unless its `-p` pattern holds a literal character after a
+  `test_` prefix. The gate compares file identity. Case variants and links
+  to those directories count. Broad patterns such as `t*.py` and
+  `*test*.py` count as the full suite. The denial names
+  the parallel runner and the narrowing form. Module runs and narrowed
+  discovery stay allowed. Projects without the parallel runner keep the
+  earlier verdict. Repeated long and short spellings of `-s` and `-p`
+  resolve to the last value, as in unittest. A start directory that
+  resolves outside the project matches neither full-suite directory.
+- `docs/agent-policy/enforcement.md` names the gate. No check covers the rest
+  of the `AGENTS.md` test discipline rule.
+
+### Fixed
+- Nine hook entry points treated a `SyntaxError` in a shared module as an
+  unhandled error. Exit code 1 let the tool call through in Claude Code.
+  The import guards now deny with exit code 2 for `SyntaxError` too.
+- `shared-files.json` records the changed shared hook and checker digests.
+- The merge-abort exit in `hooks/enforce_gate_adoption.py` asks only when
+  the tool call's `cwd` sits in the same working tree as the merge state.
+  A different repository, a nested linked worktree, and a missing `cwd`
+  deny. `tests/test_abort_cwd_binding.py` covers the binding.
+  `tests/test_abort_cwd_walk_limits.py` covers a cwd with no repository
+  above it and a cwd beyond the walk bound.
+- `hooks/detect_prose_options.py` skips closed fenced code blocks,
+  blockquote lines, inline code spans, and double-quoted text before the
+  prose scan. A final message that quotes a reviewer finding or an example
+  question no longer blocks the stop. A question outside those regions still
+  blocks. A fence without a closing marker hides nothing. The scan keeps the
+  lines after the unmatched opening marker.
+- A fence closes only on the opening character at the opening length or
+  longer, followed by whitespace alone. A shorter or different marker stays
+  fence content. The scan skips inline code spans of any backtick width.
+
+## [2.63.0] (2026-11-30)
+
+### Added
+- `_gate_core.git_identity_verdict` gates Git identity writes in the Bash,
+  PowerShell, and CMD gates.
+  - A global, system, or file identity write denies.
+  - An identity email outside the operator noreply form denies.
+  - `git commit --amend --reset-author` denies. Plain `--amend` still asks.
+  - A `--author`, `-c`, `--config-env`, or `GIT_*_EMAIL` override without the
+    operator noreply address denies.
+  - An identity write to the current repository config asks.
+- `tests/test_identity_rewrite_gate.py` covers the identity gate, noreply
+  pattern parity, and the directive text.
+- The external hook directive rejects external hook requests for another
+  identity, a vendor address, an amend, an authorship reset, a rebase, or a
+  force push. `AGENTS.md` lacks the room for the same text under its size
+  limit.
+- `hook-coverage-baseline.json` records one unreached statement in
+  `_bash_parser.py::redirect_targets`. The identity gate tests reach two
+  more statements there.
+- `shared-files.json` records the new digests of `hooks/_gate_core.py` and
+  `hooks/reinject_agents_policy.py`.
+- Codex question buttons. `.codex/config.toml` enables
+  `default_mode_request_user_input`. `request_user_input` then works
+  outside Plan mode. `hooks/native_client_gate.py` routes that tool to the
+  `hooks/enforce_single_question.py` shape check. It no longer denies the
+  tool as unmapped.
+- `hooks/detect_prose_options.py --client codex` reads the Codex Stop
+  payload `last_assistant_message`. `.codex/hooks.json` registers it on
+  Stop. It blocks one stop when the final message offers choices in prose.
+- Approval questions count as prose choices for every client. A question
+  sentence must hold the whole word `approve` or a phrase such as
+  `ok to proceed`. "Approve?" and "Please approve the push?" count. Status
+  text such as "Approved by CI" passes.
+- `hooks/detect_prose_options.py` prints a note and passes when its
+  arguments name no known `--client` value. It also prints a note and
+  passes when a Codex Stop payload lacks `last_assistant_message`. A null
+  value passes without a note.
+- A rule in the `AGENTS.md` Authorization section. Agents never offer an
+  option that weakens a security control. A stated risk or a consent
+  requirement does not permit the option. No mechanical check enforces the
+  rule.
+- A standalone script call rule in the `AGENTS.md` Workflow section. Agents
+  read `hooks/workflow-scripts.txt` before the first script call. Each
+  repository script runs alone. `hooks/_command_execution_gate.py` denies
+  chained script calls in Claude Code shell sessions. Clients without shell
+  hooks receive no mechanical coverage.
 - A test discipline rule in the `AGENTS.md` Workflow section. Agents read CI
   logs before a local rerun and rerun only failing modules. The full suite
   runs at most once per push with the parallel runner. No mechanical check
   enforces the rule.
 
 ### Changed
+- Six `AGENTS.md` sentences use shorter wording or drop duplicate text to
+  stay under the policy size limit. The approved items cover Rule 5, Rule 15,
+  Rule 16, Rule 18, and branch naming. No requirement changes.
 - The `docs/agent-policy/adoption.md` validation path runs the full suite
   once before the push.
 - Every Codex, Gemini, and Antigravity hook command runs through one isolated
@@ -59,6 +523,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   each client's root mode, and a `.py` hook name for every native command. It launches each
   native gate command from the client start directory. Codex and Gemini also
   launch from `hooks/`.
+- `sync-check.yml` caches pip downloads in every job that installs the
+  checker requirements. The Windows job runs `tests.test_trusted_gh` and
+  `tests.test_gate_parity` once through `scripts/run_tests.py`.
 - The Banned agents section states that xAI and Grok bans cover every model,
   version, and tool by name and provenance. Every other ban covers only the
   named model version and type.
@@ -69,8 +536,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Removed
 - The DeepSeek V4 Flash ban in `AGENTS.md`, its synchronized copies,
   `scripts/banned_models.txt`, and `scripts/check_banned_agents.py`.
+- `RELEASE_JOB_PERMISSIONS` in `scripts/release.py`. The release workflow
+  test holds the expected permission mapping.
 
 ### Fixed
+- New tests run the release draft steps against a fake `gh`, the review
+  callers' resolve scripts under Node, `complete_gate_adoption.py
+  --candidate` end to end, the tag list size bound, and the gate branches
+  for account deletion, Git shell aliases, and `gh` global options.
+- The release edit check fails when the job runs no `gh release edit` line.
+- The conflict check test scans with the real `check_file`.
+- The rollback test counts every leftover entry in the install root.
+- The broker tests keep fixtures outside the checkout, isolate the state
+  home, and share one gate root copy per class.
+- The forge verdict and marker name tests check behavior in place of
+  internal constants and call counts.
+- `hook-coverage-baseline.json` drops the entries the new gate tests reach.
 - Require a host rerun before a sign-in request.
 - The pi broker unlocks each state lock before it closes the lock file.
   Windows can free a lock at close only after a delay.

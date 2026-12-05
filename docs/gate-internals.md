@@ -67,8 +67,34 @@ Claude Code, Codex, and Gemini pass `session_id` to hooks. Their
 no native consent prompt. Its zone deletes still deny. Antigravity
 passes no session id. The zone helper stays denied there.
 
+Every Claude Code `PreToolUse` handler sets `"onFailure": "block"`. A gate
+that crashes, cannot launch, or times out then blocks the tool call. Claude
+Code v2.1.295 or later honors the field. Earlier versions ignore it and let
+the call run. `UserPromptSubmit` keeps the default, because a broken hook
+there would block every prompt. `Stop` and `SubagentStop` ignore the field.
+
+Skill-injected shell commands skip `PreToolUse`. Claude Code sends each one
+to `PreSkillShellCommand` only. The registrations for that event run
+`enforce_gate_adoption.py`, `enforce_branch_name.py`,
+`block_destructive_bash.py`, `enforce_git_identity.py`, and
+`block_destructive_powershell.py` with `"onFailure": "block"`. Both
+`enforce_branch_name.py` and `enforce_git_identity.py` route the event to the
+`PreToolUse` checks. No check validates the event payload against a schema of
+its own. The gates read `tool_name` and `tool_input` as for a tool call. The
+event can only block. Claude Code blocks an ask
+there the same way as a deny. The event needs Claude Code v2.1.332 or later.
+Earlier versions run injected commands with no gate and warn about an
+unknown event. `requiredMinimumVersion` takes effect only in managed
+settings. Organization administrators set it there to enforce the floor.
+No repository check enforces it. Codex, Gemini, Antigravity, and Pi expose
+no skill-injected command surface to hooks.
+
 Claude Code hooks check the `AskUserQuestion` shape. A Stop hook flags prose
-choices as advice. Other clients expose neither to hooks.
+choices as advice. The Codex native gate sends `request_user_input` to the
+same shape check. The Codex Stop hook reads `last_assistant_message` and flags
+prose choices as advice. Codex rejects `request_user_input` outside Plan mode
+unless `.codex/config.toml` enables `default_mode_request_user_input`. Gemini
+and Antigravity expose neither to hooks.
 
 ## Cloud sessions
 A setup script running `pre-commit install --hook-type pre-push` restores the
@@ -82,6 +108,13 @@ context for those events.
 
 Claude and Codex deliver policy through hook context. Gemini prepends a
 system message. Antigravity uses an ephemeral message.
+
+In Claude Code the `Stop` hook reads the transcript after the last compaction
+boundary. It blocks the turn end until one response holds a fenced
+`COMPACTION TEXT DISCLOSURE` block with an exact copy of the compaction
+summary and of each `<tools-used-before-summary>` element. Only line endings
+may differ. The block may add only whitespace and `<system-reminder>` tags. A
+repeated failure in one turn ends the turn with a notice to the active human.
 
 Gemini and Antigravity expose no compaction event to repository hooks. No
 repository hook can verify disclosure, the stop, plan mode, or continuation
@@ -103,6 +136,22 @@ Antigravity recovery accepts `view_file`, `list_dir`, `find_by_name`, and
 `TargetFile` resolves below `.gate-staging/`.
 `scripts/check_hook_launchers.py` launches the transaction hook through every
 configured launcher. `scripts/check_hook_coverage.py` requires test reachability.
+
+## Conflict preview
+`conflict_preview_verdict` in `hooks/_gate_core.py` runs inside `git_verdict`.
+It previews each conflict-capable Git operation with `git merge-tree
+--write-tree`. A rebase replays its commits one at a time, at most 100. Every
+preview run sets `GIT_OBJECT_DIRECTORY` to a scratch directory and lists the
+repository's object store as an alternate. The preview therefore writes no
+object into the repository. Each Git run has a 5 second timeout and a 256 KiB
+output bound. One preview has a 10 second total deadline across its runs. A
+stash preview models HEAD only. Uncommitted tracked changes and `--index`
+therefore deny. A rebase in fork-point mode denies. Git uses that mode by
+default without an upstream operand. Trusted Git comes from `scripts/trusted_git.py`. Fixed settings
+override user `-c` values for `core.fsmonitor`, `core.hooksPath`, commit
+signing, and identity. An unresolvable revision or a directory outside a
+repository passes the earlier verdict through. Git fails on those inputs and
+writes nothing.
 
 ## Adoption layout
 Create `docs/project-orientation.md` for the adopter's own commands, protected

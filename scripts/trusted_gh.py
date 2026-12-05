@@ -628,8 +628,11 @@ def authenticated_account(repo_root) -> dict:
 
 def _load_gate_core():
     """Import and return the shared gate module for GitHub command checks."""
-    hooks_directory = Path(__file__).resolve().parent.parent / "hooks"
-    sys.path.insert(0, str(hooks_directory))
+    hooks_directory = str(Path(__file__).resolve().parent.parent / "hooks")
+    # A directory at the front of sys.path wins over the standard library for
+    # every later import. Appending keeps a planted hooks/ file from replacing it.
+    if hooks_directory not in sys.path:
+        sys.path.append(hooks_directory)
     import _gate_core as gate_core
     return gate_core
 
@@ -700,7 +703,19 @@ def read_comment_draft(repo_root: Path, raw: str) -> tuple[Path, str]:
     text = body.decode("ascii")
     if find_literal_escape_sequences(["--body", text]):
         raise ValueError("comment body contains literal escape text; use real newlines")
+    refuse_ci_label_mention(text, drafts.parent)
     return drafts / name, text
+
+
+def refuse_ci_label_mention(text: str, repo_root) -> None:
+    """Raise ValueError when outbound text names a CI-required label (Rule 23).
+
+    A branch diff that changes a line naming the label works on the label
+    check itself, so its text passes.
+    """
+    gate_core = _load_gate_core()
+    if gate_core.ci_label_reminder_blocked(text, str(repo_root)):
+        raise ValueError(gate_core.CI_LABEL_REASON)
 
 
 def _draft_name(raw: str) -> str:
@@ -853,7 +868,13 @@ def _read_rest_body(repo_root, raw: str) -> str:
 
 def _rest_call(repo_root, method: str, path: str, payload: dict) -> tuple[list[str], str]:
     """Return REST CLI arguments for one origin repository path and its JSON body."""
-    endpoint = f"repos/{repository_target(Path(repo_root))}/{path}"
+    title = payload.get("title")
+    if isinstance(title, str):
+        try:
+            refuse_ci_label_mention(title, _find_git_entry(Path(repo_root)).parent)
+        except ValueError as error:
+            raise RestWriteError(str(error)) from error
+    endpoint =f"repos/{repository_target(Path(repo_root))}/{path}"
     return ["api", "-X", method, endpoint, "--input", "-"], json.dumps(payload)
 
 
