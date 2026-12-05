@@ -51,6 +51,28 @@ class MergeResolutionGuardTest(TestCase):
         self.assertIn("resolution file must be a regular file below .scratch/", message)
         fixture.assert_untouched()
 
+    def test_wrong_resolution_tree_refuses_merge(self) -> None:
+        fixture = self.fixture
+        target = fixture.ids["notes"]
+        patch = fixture.write_resolution(target, "notes.txt", "resolved\n")
+        _header, _separator, body = patch.read_bytes().partition(b"\n")
+        patch.write_bytes(f"Resolution-Tree: {target}\n".encode("ascii") + body)
+        code, message = fixture.merge(target, resolution_file=patch)
+        self.assertEqual(code, base.FAILURE_EXIT_CODE)
+        self.assertIn("Resolution-Tree", message)
+        fixture.assert_untouched()
+
+    def test_quoted_conflict_path_matches_candidate(self) -> None:
+        fixture = self.fixture
+        path = "caf\N{LATIN SMALL LETTER E WITH ACUTE} notes.txt"
+        base.commit_file(fixture.root, path, "base\n")
+        target = base.branch_with(fixture.root, "feat/quoted-conflict", path, "target\n")
+        head = base.commit_file(fixture.root, path, "head\n")
+        code, message = fixture.merge(target)
+        self.assertEqual(code, base.FAILURE_EXIT_CODE)
+        self.assertIn("--resolution-file", message)
+        self.assertEqual(fixture.branch_tip(), head)
+
     def test_resolution_consent_requires_exact_form(self) -> None:
         self.fixture.script._load_gate_core()
         gate = importlib.import_module("_command_execution_gate")
@@ -66,13 +88,41 @@ class MergeResolutionGuardTest(TestCase):
 
     def test_literal_tilde_path_stays_ordinary(self) -> None:
         fixture = self.fixture
-        path = "shared-files.json~notes"
+        path = f"shared-files.json~{fixture.ids['base']}"
         base.commit_file(fixture.root, path, "base\n")
         target = base.branch_with(fixture.root, "feat/literal-tilde", path, "target\n")
         head = base.commit_file(fixture.root, path, "head\n")
         code, message = fixture.merge(target)
         self.assertEqual(code, base.FAILURE_EXIT_CODE)
         self.assertIn("--resolution-file", message)
+        self.assertEqual(fixture.branch_tip(), head)
+
+    def test_mixed_case_gate_conflict_refuses(self) -> None:
+        fixture = self.fixture
+        path = "Policy-Digests.json"
+        base.commit_file(fixture.root, path, "{}\n")
+        target = base.branch_with(fixture.root, "feat/case-variant", path, '{"side": 1}\n')
+        head = base.commit_file(fixture.root, path, '{"side": 2}\n')
+        code, message = fixture.merge(target)
+        self.assertEqual(code, base.FAILURE_EXIT_CODE)
+        self.assertIn("critical gate files", message)
+        self.assertIn(path, message)
+        self.assertEqual(fixture.branch_tip(), head)
+
+    def test_partial_resolution_names_missing_paths(self) -> None:
+        fixture = self.fixture
+        root = fixture.root
+        base.commit_file(root, "extra.txt", "base\n")
+        base.run_git(root, "switch", "-c", "feat/two-conflicts")
+        base.commit_file(root, "notes.txt", "target\n")
+        target = base.commit_file(root, "extra.txt", "target\n")
+        base.run_git(root, "switch", base.BASE_BRANCH)
+        base.commit_file(root, "notes.txt", "head\n")
+        head = base.commit_file(root, "extra.txt", "head\n")
+        patch = fixture.write_resolution(target, "notes.txt", "resolved\n")
+        code, message = fixture.merge(target, resolution_file=patch)
+        self.assertEqual(code, base.FAILURE_EXIT_CODE)
+        self.assertIn("Missing paths: 'extra.txt'", message)
         self.assertEqual(fixture.branch_tip(), head)
 
     def test_relocated_gate_file_refuses_merge(self) -> None:

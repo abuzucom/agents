@@ -159,9 +159,15 @@ class MergeCheckedTest(unittest.TestCase):
 
     def write_resolution(self, target: str, path: str, content: str) -> Path:
         """Write a patch against the merge tree in the fixture scratch directory."""
-        preview = run_git(self.root, "merge-tree", "--write-tree", self.ids["head"],
-                          target, check=False)
-        tree = preview.splitlines()[0]
+        head = run_git(self.root, "rev-parse", "HEAD")
+        preview = subprocess.run(
+            ["git", "-C", str(self.root), "merge-tree", "--write-tree", head, target],
+            capture_output=True, env={**os.environ, **ISOLATED_ENVIRONMENT},
+            timeout=GIT_TIMEOUT_SECONDS, check=False,
+        )
+        self.assertEqual(preview.returncode, FAILURE_EXIT_CODE)
+        tree = preview.stdout.splitlines()[0].decode("ascii")
+        self.assertRegex(tree, r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
         original = subprocess.run(
             ["git", "-C", str(self.root), "show", f"{tree}:{path}"],
             capture_output=True, env={**os.environ, **ISOLATED_ENVIRONMENT},
@@ -171,7 +177,7 @@ class MergeCheckedTest(unittest.TestCase):
                                    content.encode("utf-8").splitlines(keepends=True),
                                    fromfile=f"a/{path}".encode(), tofile=f"b/{path}".encode())
         resolution = self.message.with_name("resolution.patch")
-        resolution.write_bytes(b"".join(patch))
+        resolution.write_bytes(f"Resolution-Tree: {tree}\n".encode("ascii") + b"".join(patch))
         return resolution
 
     def test_ordinary_conflict_accepts_resolution(self) -> None:
@@ -199,6 +205,7 @@ class MergeCheckedTest(unittest.TestCase):
         code, message = self.merge(target, resolution_file=resolution)
         self.assertEqual(code, FAILURE_EXIT_CODE, message)
         self.assertIn("conflict markers", message)
+        self.assertIn("notes.txt", message)
         self.assert_untouched()
 
     def test_manifest_conflict_refuses_merge(self) -> None:

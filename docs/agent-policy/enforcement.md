@@ -152,12 +152,12 @@ preview and the candidate must identify the same conflicting paths.
 
 The checked merge helper may accept explicit resolutions for ordinary
 conflicts under Rule 18. It reports the candidate tree ID and affected paths.
-Prepare a Git patch against that tree. Place it below `.scratch/` and
-request consent for the same command with `--resolution-file <path>` after
-the message file argument. The patch must change each conflicting path and
-only those paths. The helper applies it in a temporary worktree. The
-pre-commit and commit-msg hooks run there. The conflict scanner checks the
-resulting staged tree before `git commit-tree` creates the merge commit.
+Diff the candidate blobs against the resolved files. Start the patch with
+`Resolution-Tree: <id>`. Save it below `.scratch/`. Request consent for
+`--resolution-file <path>` after the message file argument. The patch must
+change each conflicting path and only those paths. The helper applies it in
+a temporary worktree. The pre-commit and commit-msg hooks run there. The
+conflict scanner checks the staged tree before `git commit-tree` creates the merge commit.
 
 `git update-ref` moves the branch only while it
 still names the checked HEAD. The working tree changes only after that
