@@ -398,6 +398,102 @@ def _refspec_tag_verdict(refspecs: list, store_reader) -> tuple:
     return ("ask", ask) if ask else ("", "")
 
 
+PUSH_FORCE_OPTIONS = ("--force", "--force-with-lease", "--force-if-includes")
+PUSH_EVERY_BRANCH_OPTIONS = ("--all", "--branches")
+PUSH_BRANCH_SHORTHAND_PREFIX = "heads/"
+PUSH_UNNAMED_DESTINATIONS = frozenset({"", "head", "@"})
+FORCED_STABLE_PUSH_REASON = ("a forced git push to the stable branch `{}` rewrites "
+                             "shared history. Rule 2 consent covers feature branches only")
+FORCED_UNNAMED_PUSH_REASON = ("a forced git push without a named feature branch "
+                              "destination can reach a stable branch. Name the "
+                              "destination, for example `git push --force-with-lease "
+                              "origin <feature-branch>`")
+FORCED_EVERY_BRANCH_REASON = ("a forced git push of every branch includes the stable "
+                              "branches. Push one named feature branch instead")
+
+
+def _push_flag_tokens(args: list) -> list:
+    """Return the option tokens of a git push, without option values."""
+    flags, index = [], 0
+    while index < len(args):
+        token = args[index]
+        name = token.split("=", 1)[0]
+        takes_value = any(long_option_matches(name, option) for option in PUSH_VALUE_OPTIONS)
+        if token.startswith("-"):
+            flags.append(token)
+        if token == "-o" or (takes_value and "=" not in token):
+            index += 1
+        index += 1
+    return flags
+
+
+def _push_flags_force(flags: list) -> bool:
+    """Return True when a push option forces every refspec."""
+    for token in flags:
+        name = token.split("=", 1)[0]
+        if any(long_option_matches(name, option) for option in PUSH_FORCE_OPTIONS):
+            return True
+        if is_short_group(token) and "f" in token:
+            return True
+    return False
+
+
+def _push_destination_name(refspec: str) -> str:
+    """Return the casefolded branch name a refspec writes on the remote."""
+    source, separator, destination = refspec.removeprefix("+").partition(":")
+    name = (destination if separator else source).casefold()
+    for prefix in (BRANCH_REF_PREFIX, PUSH_BRANCH_SHORTHAND_PREFIX):
+        name = name.removeprefix(prefix)
+    return name
+
+
+def _forced_destination_reason(destinations: list, cwd: str, global_args: list,
+                               environment: list) -> str:
+    """Return why forced destinations deny, or an empty string."""
+    if any(name in PUSH_UNNAMED_DESTINATIONS or "*" in name for name in destinations):
+        return FORCED_UNNAMED_PUSH_REASON
+    state, reason = _git_global_state(global_args or [], cwd,
+                                      _git_environment(environment or []))
+    if state is None:
+        return reason
+    try:
+        stable = stable_branches(state["work_tree"] or state["cwd"])
+    except ValueError as error:
+        return str(error)
+    protected = {name.casefold() for name in stable} | {"master"}
+    for name in destinations:
+        if name in protected:
+            return FORCED_STABLE_PUSH_REASON.format(name)
+    return ""
+
+
+def forced_push_destination_verdict(args: list, cwd: str = "", global_args: list = None,
+                                    environment: list = None) -> tuple:
+    """Deny a forced git push to a stable or unnamed destination.
+
+    The branch gate reads only the local branch. A forced refspec can still
+    write a remote stable branch, so this check reads the destination. A
+    forced push without a destination follows the configured upstream, which
+    the gate does not resolve, so it denies.
+    """
+    flags = _push_flag_tokens(args)
+    flag_forced = _push_flags_force(flags)
+    refspecs = _push_refspecs(args)
+    if any(long_option_matches(token.split("=", 1)[0], "--mirror") for token in flags):
+        return "deny", FORCED_EVERY_BRANCH_REASON
+    forced = [spec for spec in refspecs if flag_forced or spec.startswith("+")]
+    if not flag_forced and not forced:
+        return "", ""
+    if any(long_option_matches(token.split("=", 1)[0], option)
+           for token in flags for option in PUSH_EVERY_BRANCH_OPTIONS):
+        return "deny", FORCED_EVERY_BRANCH_REASON
+    if not refspecs:
+        return "deny", FORCED_UNNAMED_PUSH_REASON
+    reason = _forced_destination_reason(
+        [_push_destination_name(spec) for spec in forced], cwd, global_args, environment)
+    return ("deny", reason) if reason else ("", "")
+
+
 def push_verdict(args: list, cwd: str = "", global_args: list = None,
                  environment: list = None) -> tuple:
     """Return (decision, reason) for a git push argument list.
@@ -414,6 +510,9 @@ def push_verdict(args: list, cwd: str = "", global_args: list = None,
         lambda: _push_ref_store(global_args or [], cwd, environment))
     if tag_decision[0] == "deny":
         return tag_decision
+    destination_decision = forced_push_destination_verdict(args, cwd, global_args, environment)
+    if destination_decision[0] == "deny":
+        return destination_decision
     ask = tag_decision[1]
     for token in args:
         name = token.split("=", 1)[0]
@@ -731,7 +830,10 @@ def _git_flag_verdict(subcommand: str, rest: list) -> tuple:
     """Return (decision, reason) for the subcommands one flag decides."""
     if subcommand == "reset" and any(
             long_option_matches(token, "--hard") for token in rest):
-        return "deny", "git reset --hard"
+        # Rule 2 routes this rewrite to consent. The branch gate refuses it
+        # on a stable branch, and unattended modes turn the ask into a deny.
+        return "ask", ("git reset --hard discards uncommitted changes and moves "
+                       "the branch. Rule 2 consent names the branch and target revision")
     if subcommand == "commit" and any(
             long_option_matches(token, "--amend") for token in rest):
         return "ask", "git commit --amend: this rewrites a commit"

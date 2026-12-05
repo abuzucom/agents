@@ -78,8 +78,8 @@ class LocalTagResolutionTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(decide(command, self.root)[0], "ask")
 
-    def test_mirror_keeps_asking(self):
-        self.assertEqual(decide("git push --mirror origin", self.root)[0], "ask")
+    def test_mirror_push_denies(self):
+        self.assertEqual(decide("git push --mirror origin", self.root)[0], "deny")
 
     def test_dash_c_repository_tags(self):
         outside = self.root / "outside"
