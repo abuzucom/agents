@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.75.6] (2026-12-05)
+## [2.75.7] (2026-12-05)
 
 ### Fixed
 - A pipe, `;`, or chain around a pytest, ruff, or unittest form that the gate
@@ -40,6 +40,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Run a sleeping child for the timeout test probe and require that substitution.
   A real Git exit before the zero timeout check no longer passes the preview.
   The test also requires the preview to return before the sleeping child exits.
+- Give the `test_merge_checked.py::MergeCheckedTest` hook coverage shard the
+  existing 180 second resource time limit and an early start. A Windows runner
+  took 23.8 seconds of the 30 second default limit and exceeded it on other
+  runs. The shard test takes the label from test discovery and checks the
+  limit that the runner applies.
 
 ## [2.75.0] (2026-12-04)
 
