@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.75.5] (2026-12-05)
+## [2.75.6] (2026-12-05)
 
 ### Fixed
 - A pipe, `;`, or chain around a pytest, ruff, or unittest form that the gate
@@ -29,7 +29,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_chained_tool_correction.py` covers each outcome.
 - The correction drops an unreachable reparse check. Shell-safe tokens already
   join to text that parses back to the same tokens. The repository program
-  test also writes a `.bat` stub for Windows PATH lookup.
+  test also writes a `.bat` stub for Windows PATH lookup. The test names
+  its origin config constant `GITHUB_ORIGIN_CONFIG`.
 
 ### Changed
 - Bind resolution patches to the reported candidate tree.

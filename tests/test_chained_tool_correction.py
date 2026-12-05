@@ -32,8 +32,8 @@ DENIAL_CASES = (
     f"pytest -q -k 'alpha and beta' {TEST_FILE} | tail",
     "pytest -q 'tests/*.py' | tail",
 )
-TRUSTED_ORIGIN_CONFIG = ('[core]\nbare = false\n[remote "origin"]\n'
-                         "\turl = https://github.com/abuzucom/agents.git\n")
+GITHUB_ORIGIN_CONFIG = ('[core]\nbare = false\n[remote "origin"]\n'
+                        "\turl = https://github.com/abuzucom/agents.git\n")
 UNTRUSTED_ORIGIN_CONFIG = "[core]\nbare = false\n"
 # Owner read, write, and execute let PATH lookup find the stub program.
 EXECUTABLE_MODE = 0o700
@@ -50,7 +50,7 @@ class ChainedToolCorrectionTest(unittest.TestCase):
         (admin / "objects").mkdir(parents=True)
         (admin / "refs" / "heads").mkdir(parents=True)
         (admin / "HEAD").write_text("ref: refs/heads/fix/example\n", encoding="utf-8")
-        (admin / "config").write_text(TRUSTED_ORIGIN_CONFIG, encoding="utf-8")
+        (admin / "config").write_text(GITHUB_ORIGIN_CONFIG, encoding="utf-8")
         global_config = self.root / "global.config"
         global_config.write_text("", encoding="utf-8")
         (self.root / "tests").mkdir()
