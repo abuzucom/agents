@@ -47,6 +47,7 @@ FEATURE_DESTINATION_PUSHES = (
 )
 
 MALFORMED_PRIMARY_BRANCH = b"one\ntwo\n"
+PRIMARY_BRANCH_RECOVERY = "Fix hooks/primary-branch.txt, then name a feature branch destination"
 
 
 class ForcedPushDestinationTest(unittest.TestCase):
@@ -87,6 +88,17 @@ class ForcedPushDestinationTest(unittest.TestCase):
                 "git push --force-with-lease origin feat/x", directory)
         self.assertEqual(decision, "deny")
         self.assertEqual(code, BLOCKING_EXIT_CODE)
+
+    def test_malformed_primary_branch_names_recovery(self):
+        """The deny reason names the file and the recovery step."""
+        with tempfile.TemporaryDirectory() as directory:
+            hooks = Path(directory) / "hooks"
+            hooks.mkdir()
+            (hooks / "primary-branch.txt").write_bytes(MALFORMED_PRIMARY_BRANCH)
+            decision, reason = _gate_core.git_verdict(
+                ["push", "--force", "origin", "feat/x"], directory, [])
+        self.assertEqual(decision, "deny")
+        self.assertIn(PRIMARY_BRANCH_RECOVERY, reason)
 
     def test_unresolved_repository_location_denies(self):
         """An unresolved GIT_DIR leaves the stable branches unknown."""

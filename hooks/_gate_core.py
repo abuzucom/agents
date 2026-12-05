@@ -407,6 +407,8 @@ FORCED_UNNAMED_PUSH_REASON = ("a forced git push without a named feature branch 
                               "destination can reach a stable branch. Name the "
                               "destination, for example `git push --force-with-lease "
                               "origin <feature-branch>`")
+PRIMARY_BRANCH_RECOVERY_STEP = ("Fix hooks/primary-branch.txt, then name a feature "
+                                "branch destination")
 FORCED_EVERY_BRANCH_REASON = ("a forced git push of every branch includes the stable "
                               "branches. Push one named feature branch instead")
 
@@ -458,7 +460,7 @@ def _forced_destination_reason(destinations: list, cwd: str, global_args: list,
     try:
         stable = stable_branches(state["work_tree"] or state["cwd"])
     except ValueError as error:
-        return str(error)
+        return f"{error}. {PRIMARY_BRANCH_RECOVERY_STEP}"
     protected = {name.casefold() for name in stable} | {"master"}
     for name in destinations:
         if name in protected:
