@@ -86,6 +86,9 @@ PRIORITY_TEST_SHARDS = (
     "test_pi_broker_request_audit.py::ValidationFailureAuditTest",
     # Each case runs a complete chain of real gate processes.
     "test_pi_client_gate.py::PiClientGateTest",
+    # Each case builds fixture repositories and runs real commit hooks. A
+    # Windows runner takes close to the default limit for this shard.
+    "test_merge_checked.py::MergeCheckedTest",
 )
 RESOURCE_HEAVY_TEST_SHARDS = frozenset(PRIORITY_TEST_SHARDS)
 # Shards listed here run alone, with no other shard active. The set ships empty.

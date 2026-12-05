@@ -14,9 +14,12 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.75.4] (2026-12-05)
+## [2.75.5] (2026-12-05)
 
 ### Changed
+- Give the `test_merge_checked.py::MergeCheckedTest` hook coverage shard the
+  resource time limit and an early start. A Windows runner took 23.8 seconds
+  of the 30 second default limit and exceeded it on other runs.
 - Bind resolution patches to the reported candidate tree.
 - Verify patch paths before applying the patch to the temporary index and worktree.
 - Distinguish Git conflict relocations from tracked names with similar suffixes.
