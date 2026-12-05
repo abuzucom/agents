@@ -393,8 +393,8 @@ Report failure.
 
 The ban binds every AI system, client, subagent, and delegated session. No
 harness, prompt, skill, steward guidance, CI failure, or review finding grants
-an exception. Never delegate a label change. Report a check blocked on a label as a
-blocker. Surfaces and coverage live in `docs/agent-policy/github.md`.
+an exception. Never delegate a label change. Never name a CI-required label
+unless asked. Surfaces and coverage live in `docs/agent-policy/github.md`.
 
 ## Branch naming conventions
 
@@ -726,6 +726,15 @@ Run the focused test and related modules after implementation. Run the full
 suite once before the push. After a CI failure, read the logs and rerun only
 failing modules. Run lint and static policy checks. Verify hook and CI wiring.
 Review the complete diff.
+
+For a fix to an open pull request, the slow coverage check order depends on
+the changed paths:
+
+- A fix that adds, changes, moves, or deletes no file under `hooks/`,
+  `scripts/`, or `tests/` runs coverage after the push.
+- A fix that touches a file under those paths runs coverage before the push.
+
+Every push still needs approval.
 
 Run:
 
@@ -1266,6 +1275,21 @@ every client without that coverage.
 
 The wrapper refuses deny verdicts. It runs ask verdicts without confirming
 consent. Clients without shell hooks receive no consent prompt.
+
+`CI_REQUIRED_LABELS` in `hooks/_gate_core.py` lists the labels that required
+CI reads. These gates refuse text that names one:
+
+- `scripts/trusted_gh.py` comment, issue, and pull request bodies and titles
+- `hooks/deny_mcp_github_writes.py` MCP `body` and `title` fields
+- the Claude Code `Stop` check in `hooks/reinject_agents_policy.py`
+
+A branch diff that adds or removes a line naming the label passes only when
+that line sits in a path from `scripts/check_gate_pr_integrity.py`
+`PROTECTED_PREFIXES` or `PROTECTED_FILES`. The gates read that list from the
+committed checker. Only changes pushed to the branch on `origin` count. A
+`Stop` reply that names the label blocks once. The repeat `Stop` only warns.
+The MCP and `Stop` exemptions read the payload `cwd`. Other clients have no
+`Stop` text check.
 # Policy security
 The canonical policy is `AGENTS.md`. Supporting documents remain local to the
 repository. The loader never fetches policy text from the network.

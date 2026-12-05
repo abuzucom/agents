@@ -54,6 +54,15 @@ FENCE_PATTERN = re.compile(r" {0,3}(`{3,}|~{3,})")
 # The Stop check reads the transcript backward in chunks of this size. The
 # scan stops at the scan cap. Each Stop event therefore reads a bounded size.
 TRANSCRIPT_CHUNK_BYTES = 4 * 1024 * 1024
+# Content block types inside a transcript message.
+TEXT_BLOCK_TYPE = "text"
+TOOL_RESULT_BLOCK_TYPE = "tool_result"
+LABEL_REMINDER_REASON = (
+    "The reply names a CI-required label. Never mention a CI-required label "
+    "unless the active human asks (Rule 23). Rewrite the reply without it.")
+LABEL_REPEAT_NOTICE = ("The reply still names a CI-required label after a block (Rule 23). "
+                       "The active human decides the next step.")
+REPEAT_NOTICES = {LABEL_REMINDER_REASON: LABEL_REPEAT_NOTICE}
 MAX_TRANSCRIPT_SCAN_BYTES = 64 * 1024 * 1024
 EXACT_COPY_DEFINITION = (
     "An exact copy holds every character of the compaction text in order. "
@@ -572,18 +581,78 @@ def compaction_verdict(transcript: str):
         "mode, and wait for fresh active-human approval of a new plan.")
 
 
+def _is_human_prompt(entry: dict) -> bool:
+    """Return whether one transcript entry holds a prompt the active human typed.
+
+    Claude records tool results, compaction summaries, and injected meta
+    entries as user entries too. None of those counts.
+    """
+    if (entry.get("type") != "user" or entry.get("isCompactSummary") is True
+            or entry.get("isMeta") is True):
+        return False
+    message = entry.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, str):
+        return True
+    if not isinstance(content, list):
+        return False
+    kinds = {block.get("type") for block in content if isinstance(block, dict)}
+    return TEXT_BLOCK_TYPE in kinds and TOOL_RESULT_BLOCK_TYPE not in kinds
+
+
+def _latest_turn(transcript: str) -> list:
+    """Return the assistant texts after the latest human prompt."""
+    replies = []
+    for line in transcript.splitlines():
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        if _is_human_prompt(entry):
+            replies = []
+        elif entry.get("type") == "assistant":
+            replies.append(_entry_text(entry))
+    return replies
+
+
+def label_reminder_verdict(transcript: str, payload: dict):
+    """Return ("block", reason) when this turn's replies name a CI-required label.
+
+    A prompt that names the label grants no exemption. Injected text can
+    look like a human prompt in the transcript. The repeat Stop only warns,
+    so a reply to a real question still ends the turn.
+    """
+    # Only the Stop event needs the shared gate module, so the other lifecycle
+    # events skip its import cost.
+    import _gate_core as core
+    replies = _latest_turn(transcript)
+    last_message = payload.get("last_assistant_message")
+    if isinstance(last_message, str):
+        replies.append(last_message)
+    if not core.ci_label_reminder_blocked("\n".join(replies), payload.get("cwd")):
+        return None
+    return "block", LABEL_REMINDER_REASON
+
+
 def emit_claude_stop(payload: dict) -> int:
-    """Block one turn end when a compaction lacks its disclosure block."""
+    """Block one turn end on a missing compaction disclosure or a CI label reminder."""
     try:
         transcript, complete = read_transcript_from_last_boundary(
             payload.get("transcript_path"))
     except (OSError, ValueError) as error:
+        verdict = label_reminder_verdict("", payload)
+        if verdict is not None:
+            return _print_stop_verdict(payload, verdict)
         print(json.dumps({"systemMessage": (
             "The compaction disclosure check could not read the transcript "
             f"({type(error).__name__}). Repository hooks cannot verify the "
             "disclosure for this turn.")}))
         return 0
     verdict = compaction_verdict(transcript)
+    if verdict is None or verdict[0] != "block":
+        verdict = label_reminder_verdict(transcript, payload) or verdict
     if verdict is None and not complete:
         verdict = "notice", (
             "The compaction disclosure check stopped at the scan limit without "
@@ -591,9 +660,14 @@ def emit_claude_stop(payload: dict) -> int:
             "disclosure for this turn.")
     if verdict is None:
         return 0
+    return _print_stop_verdict(payload, verdict)
+
+
+def _print_stop_verdict(payload: dict, verdict: tuple) -> int:
+    """Print one Stop verdict. A repeat block after a prior block becomes a notice."""
     kind, text = verdict
     if kind == "block" and payload.get("stop_hook_active") is True:
-        kind, text = "notice", REPEATED_FAILURE_NOTICE
+        kind, text = "notice", REPEAT_NOTICES.get(text, REPEATED_FAILURE_NOTICE)
     output = {"decision": "block", "reason": text} if kind == "block" else {"systemMessage": text}
     print(json.dumps(output))
     return 0

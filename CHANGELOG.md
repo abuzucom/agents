@@ -14,7 +14,130 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.70.2] (2026-12-03)
+## [2.73.7] (2026-12-04)
+
+### Added
+- Rule 23 bans naming a CI-required label unless the active human asks.
+  `CI_REQUIRED_LABELS` in `hooks/_gate_core.py` lists the labels.
+  `scripts/trusted_gh.py`, `hooks/deny_mcp_github_writes.py`, and the Claude
+  `Stop` check refuse text that names one. A branch diff that changes a line
+  naming the label passes. The new label reminder and branch exemption tests
+  cover each gate.
+
+### Changed
+- Rule 23 and `skills/pr-steward/SKILL.md` no longer ask agents to report a
+  label as a blocker.
+- `_latest_turn` in `hooks/reinject_agents_policy.py` returns only the
+  replies after the latest human prompt. `hooks/_git_probe.py` explains its
+  strict branch name decode. `tests/test_ci_label_real_push.py` asserts that
+  an option-shaped `head` reaches no Git call.
+- A fix to an open pull request now runs the slow coverage check after the
+  push when it adds, changes, moves, or deletes no file under `hooks/`,
+  `scripts/`, or `tests/`. A fix under those paths keeps coverage before
+  the push. Every push still needs approval.
+  `docs/agent-policy/adoption.md` and the `pr-steward` and
+  `commit-and-draft-pr` skills state the order. A commit held for coverage
+  let a pull request merge without its fix. No repository check observes
+  this order.
+
+### Fixed
+- The CI label exemption counts only label lines in the integrity checker
+  protected paths. A label line elsewhere no longer unlocks it. A change to
+  a protected path needs the human approval label. The exemption therefore
+  costs that approval. `tests/test_ci_label_exemption_scope.py` covers an
+  unprotected path, protected prefixes and files, a case variant, and a
+  checker that fails to load.
+- The CI label exemption matches the label in any letter case.
+  `build_case_insensitive_ere` in `hooks/_gate_core.py` gives `git diff -G`
+  one bracket class per letter. `tests/test_ci_label_uppercase_exemption.py`
+  covers an uppercase protected line and a mixed-case unprotected line.
+
+### Security
+- The CI label exemption reads the protected path list from the integrity
+  checker as committed at HEAD. `parse_protected_paths` parses two literal
+  assignments and executes nothing. A working-tree edit to the checker no
+  longer widens the exemption. `tests/test_ci_label_committed_checker.py`
+  covers a working-tree edit, an uncommitted checker, and malformed shapes.
+  `tests/test_committed_file_probe.py` covers a probe without a trusted Git.
+- The CI label exemption counts only the branch as pushed to `origin`.
+  `pushed_head` in `hooks/_git_probe.py` reads the remote-tracking ref.
+  Uncommitted edits, unpushed commits, and a detached HEAD keep the block.
+- The Claude `Stop` check no longer exempts a reply when the prompt names
+  the label. Injected text can look like a human prompt in the transcript.
+  The repeat `Stop` still only warns.
+  `tests/test_ci_label_pushed_exemption.py` covers both changes.
+- The pushed branch probe in `hooks/_git_probe.py` rejects a `head` that is
+  not a commit ID before any Git call. It decodes the branch name as strict
+  UTF-8. A missing origin tracking ref prints a reason to stderr.
+  `tests/test_ci_label_real_push.py` covers a real push to a local bare
+  remote, a non-ASCII branch, a missing remote, and both rejections.
+
+## [2.72.6] (2026-12-03)
+
+### Security
+- A folder operand that is a symlink requests consent in
+  `hooks/_command_execution_gate.py`. A linked folder below an operand
+  already requested consent.
+- An `rg` operand with a brace comma list or range requests consent. Bash
+  expands such an operand into words the gate never judged.
+- The folder walk reads one entry at a time with `os.scandir`. The entry
+  budget stops the walk before it lists the rest of a large folder.
+  `tests/test_gate_walk_link_and_search_braces.py` covers each case.
+- A checksum or comparison operand with `{` or `}` keeps the opaque denial
+  in `hooks/_command_execution_gate.py`. Bash expands braces after the gate
+  judges the literal operand.
+- `cmp` and `diff` pass only with exactly two file operands. `cmp` reads
+  standard input for an omitted second file.
+- The folder walk visits each distinct resolved folder once. One budget of
+  10000 entries covers every folder of one command.
+  `tests/test_checksum_expansion_and_budget.py` covers each case.
+- A checksum or comparison operand with `*`, `?`, or `[` keeps the opaque
+  denial in `hooks/_command_execution_gate.py`. The shell expands that
+  pattern after the gate judges the literal operand.
+- The gate walks each folder operand before `diff` runs. A linked folder, a
+  link outside the repository, a broken link, or a special file below it
+  requests consent. A tree over 10000 entries or an unreadable folder keeps
+  the opaque denial. `tests/test_checksum_glob_and_tree.py` covers each case.
+- A checksum or comparison call with no file operand or with `-` keeps the
+  opaque denial in `hooks/_command_execution_gate.py`. Such a call reads
+  standard input that the gate cannot inspect.
+  `tests/test_checksum_stdin_operands.py` covers each program.
+  `tests/test_checksum_unreached_branches.py` writes its fixtures as bytes.
+  Windows then reads the same LF content.
+- Checksum check mode in `hooks/_command_execution_gate.py` reads each
+  manifest and checks every listed name. A name outside the repository, a
+  symlink that resolves outside it, or a special file requests consent. A
+  missing, oversized, non-UTF-8, escaped, or malformed manifest keeps the
+  opaque denial. Direct checksum operands resolve symlinks the same way.
+  `tests/test_checksum_manifest_paths.py` covers each case.
+  `tests/test_checksum_unreached_branches.py` reaches the stat failure,
+  swapped manifest, directory manifest, and malformed tag line branches.
+  `docs/gate-threat-model.md` records the time-of-check limit for a
+  manifest or operand that changes after the gate judges it.
+
+### Added
+- `hooks/_command_execution_gate.py` allows literal checksum and comparison
+  commands with listed flags and operands inside the repository. The forms
+  cover `md5sum`, `sha1sum`, `sha224sum`, `sha256sum`, `sha384sum`,
+  `sha512sum`, `b2sum`, `shasum`, `md5`, `cksum`, `sum`, `cmp`, `diff`,
+  `openssl dgst` with one digest flag, `Get-FileHash`, and
+  `certutil -hashfile`. An operand outside the repository requests consent.
+  An unlisted flag, a redirect, or a pipe keeps the opaque denial.
+  `tests/test_checksum_commands_allowed.py` checks the verdicts through the
+  gate module and the registered branch hook.
+
+### Changed
+- Each distinct checksum operand resolves once. The gate judges each
+  manifest path before the manifest read. A test that earlier checks rule
+  out is gone. A walked entry without a link skips canonical resolution.
+- A chained call to an accepted repository script now denies with the
+  exact standalone command. The denial marks that command as the required
+  correction. It tells the agent to run it once without asking.
+  `hooks/_gate_core.py` ends that denial with a correction response.
+  Every other denial keeps the fixed response. The script hint no longer
+  suggests `&&` joins. The `gate-denial-report` skill states the
+  exception. `tests/test_chained_script_correction.py` covers
+  the change.
 
 ### Fixed
 - `scripts/trusted_gh.py`, `scripts/merge_checked.py`,
