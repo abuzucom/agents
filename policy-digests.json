@@ -15139,7 +15139,7 @@
         "tests/test_worktree_zone_paths.py": "d91839fea1c77be72b290eca66b6741c320e5407eb6ada96315b42e0300c463b"
       }
     },
-    "2.75.8": {
+    "2.75.7": {
       "policy": {
         "AGENTS.md": "4a2d76392bee6c01c826d5c8d516df066f0718a1a42699d315f655d4309270e1",
         "docs/agent-policy/adoption.md": "4c6aaeec627dbd988feed81b2932fc5e3b5151c594bfdc5d158f7291c1ea9800",
