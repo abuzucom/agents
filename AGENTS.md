@@ -153,7 +153,7 @@ listed in `docs/agent-policy/enforcement.md`.
 require consent in `docs/agent-policy/enforcement.md` to active human approval.
 This route covers `git reset --hard` and `git push --force-with-lease` on a
 feature branch. Each consent names the branch and the target revision. The
-branch gate refuses both on a stable branch.
+gates refuse both on a stable branch.
 
 ### 3. Do not change tests to make code pass
 

@@ -53,7 +53,8 @@ The gates refuse destructive commands, unsafe infrastructure access, direct
 GitHub CLI lookup, unsafe GitHub HTTP substitutes, credential manager access,
 browser token recovery, and incomplete policy loading.
 The gates route `git reset --hard` and `git push --force-with-lease` on a
-feature branch to the active human.
+feature branch to the active human. A forced push to a stable branch or with
+no named destination denies.
 
 The command gate denies serial full-suite unittest discovery when
 `scripts/run_tests.py` exists as a regular file or a link to one. A start
