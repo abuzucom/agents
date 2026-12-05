@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.1] (2026-12-05)
+## [2.76.2] (2026-12-05)
 
 ### Added
 - `AGENTS.md` Authorization requires each recommendation to carry its true
@@ -60,11 +60,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   exception. The gates refuse both on a stable branch.
 - Change the shared gate verdict for `git reset --hard` from deny to ask.
   Unattended modes still deny it.
-- Deny a forced push whose destination is a stable branch or `master`, or
-  that names no destination. `--mirror`, `--all`, and an unreadable
+- Deny a forced push to a stable branch or `master`, or one that names no
+  destination. `--mirror`, `--all`, and an unreadable
   `hooks/primary-branch.txt` also deny. A forced push to a named feature
   branch still asks. `tests/test_forced_push_destination.py` covers each
-  form.
+  form. `tests/test_tag_push_resolution.py` now expects a `--mirror` push to
+  deny.
 - Remove seven `AGENTS.md` sentences that repeat a non-negotiable rule.
   Non-negotiable rules 5 and 9 now require explicit consent and
   authorization. The removal keeps the policy within its size limits.

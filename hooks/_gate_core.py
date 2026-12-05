@@ -469,7 +469,7 @@ def _forced_destination_reason(destinations: list, cwd: str, global_args: list,
 
 def forced_push_destination_verdict(args: list, cwd: str = "", global_args: list = None,
                                     environment: list = None) -> tuple:
-    """Deny a forced git push whose destination is stable or unnamed.
+    """Deny a forced git push to a stable or unnamed destination.
 
     The branch gate reads only the local branch. A forced refspec can still
     write a remote stable branch, so this check reads the destination. A
