@@ -325,15 +325,18 @@ def _standalone_script_correction(program: str, executable: list) -> str:
 
 def standalone_form_correction(segment: list, project_dir: str) -> str:
     """Return a correction reason when one bare segment is an accepted test or lint form, or ""."""
-    # The bare form still meets its full verdict on its own run. Naming it adds no permission.
-    # The caller offers it only when every other segment of the command passes.
+    # Only an ALLOW form earns the correction. An ASK form keeps the stop response, so the
+    # active human still decides before any run. The caller offers it only when every other
+    # segment of the command passes.
     executable, assignments, complete = bash_parser.strip_prefixes(segment)
+    # A stripped wrapper such as env changes how the form runs. The correction names only
+    # the exact segment, so any stripped prefix withholds it.
     if not complete or assignments or not executable or len(executable) != len(segment):
         return ""
     if bash_parser.redirect_targets(segment) or not _test_or_lint_form(executable):
         return ""
     decision, _reason, _read_only = _program_verdict(executable, project_dir)
-    if decision not in (ALLOW, ASK):
+    if decision != ALLOW:
         return ""
     standalone = core.sanitize(" ".join(executable))
     return (f"{core.TOOL_CORRECTION_PREFIX} Run exactly '{standalone}' as its own command. "

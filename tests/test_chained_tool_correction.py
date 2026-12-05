@@ -28,7 +28,11 @@ DENIAL_CASES = (
     f"pytest -q {TEST_FILE} | node report.js",
     "ruff check scripts && node script.js",
     f"pytest -q {TEST_FILE} > tests/output.txt; echo done",
+    f"env pytest -q {TEST_FILE} | tail",
 )
+TRUSTED_ORIGIN_CONFIG = ('[core]\nbare = false\n[remote "origin"]\n'
+                         "\turl = https://github.com/abuzucom/agents.git\n")
+UNTRUSTED_ORIGIN_CONFIG = "[core]\nbare = false\n"
 
 
 class ChainedToolCorrectionTest(unittest.TestCase):
@@ -42,7 +46,7 @@ class ChainedToolCorrectionTest(unittest.TestCase):
         (admin / "objects").mkdir(parents=True)
         (admin / "refs" / "heads").mkdir(parents=True)
         (admin / "HEAD").write_text("ref: refs/heads/fix/example\n", encoding="utf-8")
-        (admin / "config").write_text("[core]\nbare = false\n", encoding="utf-8")
+        (admin / "config").write_text(TRUSTED_ORIGIN_CONFIG, encoding="utf-8")
         global_config = self.root / "global.config"
         global_config.write_text("", encoding="utf-8")
         (self.root / "tests").mkdir()
@@ -79,6 +83,13 @@ class ChainedToolCorrectionTest(unittest.TestCase):
                 self.assertEqual(result.returncode, BLOCKING_EXIT_CODE, result.stdout)
                 self.assertTrue(result.stderr.strip().endswith(DENIAL_RESPONSE), result.stderr)
                 self.assertNotIn(CORRECTION_RESPONSE, result.stderr)
+
+    def test_untrusted_origin_keeps_response(self) -> None:
+        (self.root / ".git" / "config").write_text(UNTRUSTED_ORIGIN_CONFIG, encoding="utf-8")
+        result = self.run_candidate(f"pytest -q {TEST_FILE} | tail -5")
+        self.assertEqual(result.returncode, BLOCKING_EXIT_CODE, result.stdout)
+        self.assertTrue(result.stderr.strip().endswith(DENIAL_RESPONSE), result.stderr)
+        self.assertNotIn(CORRECTION_RESPONSE, result.stderr)
 
     def test_bare_form_stays_accepted(self) -> None:
         result = self.run_candidate(f"pytest -q {TEST_FILE}")
