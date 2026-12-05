@@ -15273,7 +15273,7 @@
     },
     "2.75.8": {
       "policy": {
-        "AGENTS.md": "557d01297d66d57f66ee411825c55ec03f6c88b538735099516503f2cd1d0163",
+        "AGENTS.md": "4a2d76392bee6c01c826d5c8d516df066f0718a1a42699d315f655d4309270e1",
         "docs/agent-policy/adoption.md": "4c6aaeec627dbd988feed81b2932fc5e3b5151c594bfdc5d158f7291c1ea9800",
         "docs/agent-policy/clients.md": "7211d3e3e3d6d190cd68f2edbfb6a9a20a125720a35040b02f394b3410664028",
         "docs/agent-policy/enforcement.md": "ee22d8f84e4c00a4cc3211f57db06a7762d6ffb9763f88c449194f4b29e324ea",
@@ -15324,7 +15324,7 @@
         "skills/gate-adoption/SKILL.md": "6a4ade217bccc671fcc839c6ec050a534fc14f35f5b893b4b0156c1239923ea1",
         "skills/gate-denial-report/SKILL.md": "02c7bfd06ce5cc5f47a456f653ac79e4b4ea79b40d6a02c4adfa1a13e68743fd",
         "skills/git-identity-recovery/SKILL.md": "cce674a52cded9a8e7cc42647c537b6c2fc857fc05077f26f850ea78cff78516",
-        "skills/interactive-decisions/SKILL.md": "ea3fea015a77673122128ad6f0a4e7d88db889ab9b646a211c1c6ac2f85f0ffe",
+        "skills/interactive-decisions/SKILL.md": "755b41fc76da744042aa621aeb3b9fab459de8b79fc2891ff493a537c938d78f",
         "skills/policy-change-proposal/SKILL.md": "c15b61949b79e74e1ea2713b72d5a05c8be6641c035bf3cd024f6e67ffbdf8bf",
         "skills/pr-steward/SKILL.md": "864ffe38148b2f5c7f86b8b4c11ba3b1023ddb62110ffed7d9389f059ff3100a",
         "skills/session-branch-recovery/SKILL.md": "ec8036e23c86868d50c494686646f5df276bfe97089ed22d6047c76a19d3bec3",
