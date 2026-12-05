@@ -89,6 +89,9 @@ PRIORITY_TEST_SHARDS = (
     # Each case builds fixture repositories and runs real commit hooks. A
     # Windows runner takes close to the default limit for this shard.
     "test_merge_checked.py::MergeCheckedTest",
+    # Each case builds a fixture repository with several real Git commits. A
+    # Windows runner took 30.3 seconds and exceeded the default limit.
+    "test_plan_template_upgrade.py::PlanTemplateUpgradeTest",
 )
 RESOURCE_HEAVY_TEST_SHARDS = frozenset(PRIORITY_TEST_SHARDS)
 # Shards listed here run alone, with no other shard active. The set ships empty.
