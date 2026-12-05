@@ -218,11 +218,11 @@ repository has that secret.
 
 `quality-review-pr.yml` triggers after `Convention Sync Check` and
 `Immutable Compliance` both pass for a pull request head. It calls the
-`abuzucom/agents-personas` euler quality review wrapper at the same pinned
-commit. The review gates on `BLOCK` verdicts. It reuses the
-`OLLAMA_API_KEY` repository secret. Fork pull requests receive a skipped
-check and no provider secret. `workflow_run` runs only the default branch
-copy of this file.
+`abuzucom/agents-personas` Euler quality and Freeman test review wrappers at
+the same pinned commit. Freeman reviews every pull request path. Each review
+fails its check on a `BLOCK` verdict. Both use the `OLLAMA_API_KEY` repository
+secret. Fork pull requests receive skipped checks and no provider secret.
+`workflow_run` runs only the default branch copy of this file.
 
 `persona-review-labels.yml` runs the `abuzucom/agents-personas` adorno, generay,
 and havel reviews on `pull_request_target`. A job runs only when the pull
