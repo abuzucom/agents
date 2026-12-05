@@ -14,12 +14,14 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.74.0] (2026-12-04)
+## [2.74.1] (2026-12-04)
 
 ### Added
 - Accept explicit patches for ordinary conflicts in the checked merge helper.
   Validate the resolved tree in a temporary worktree. Stop on conflicts in
   critical gate files.
+- Read both parents' shared gate inventories during a checked merge.
+  Reject differences between the preview and candidate conflict paths.
 - Rule 23 bans naming a CI-required label unless the active human asks.
   `CI_REQUIRED_LABELS` in `hooks/_gate_core.py` lists the labels.
   `scripts/trusted_gh.py`, `hooks/deny_mcp_github_writes.py`, and the Claude

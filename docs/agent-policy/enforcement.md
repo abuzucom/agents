@@ -146,7 +146,9 @@ to consent. The helper takes one full commit ID. It requires a branch HEAD
 and a clean tracked tree. It builds a candidate tree for HEAD and the target
 with `git merge-tree`. A conflict in a critical gate file stops the merge.
 This covers the hook inventory, policies, shared gate metadata, and the
-merge helper and its runtime checks. Matching ignores case.
+merge helper and its runtime checks. It also covers paths named by
+`shared-files.json` in either parent. Matching ignores case. The isolated
+preview and the candidate must identify the same conflicting paths.
 
 The checked merge helper may accept explicit resolutions for ordinary
 conflicts under Rule 18. It reports the candidate tree ID and affected paths.

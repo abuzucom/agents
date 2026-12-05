@@ -11,6 +11,8 @@ in a temporary worktree. The pre-commit and commit-msg hooks run there.
 HEAD. The working tree changes only after that swap succeeds.
 """
 import argparse
+import codecs
+import json
 import os
 import signal
 import stat
@@ -39,11 +41,13 @@ MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 MAX_REASON_CHARACTERS = 300
 OUTPUT_POLL_SECONDS = 0.1
 MERGE_CONFLICT_EXIT = 1
+SHARED_MANIFEST = "shared-files.json"
+NO_CONFLICTS = f"the merge has no conflicts to resolve. {NO_CHANGE}"
 GATE_DIRECTORIES = ("hooks", ".claude", ".agents", ".codex", ".gemini",
                     "broker", "integrations/pi", "integrations/broker", "skills")
 GATE_FILES = frozenset({
     ".gitattributes", ".local-path-allowlist", ".pre-commit-config.yaml",
-    "shared-files.json", "policy-digests.json", "scripts/banned_models.txt",
+    SHARED_MANIFEST, "policy-digests.json", "scripts/banned_models.txt",
     "scripts/check_gate_adoption.py", "scripts/check_conflict_markers.py",
     "scripts/merge_checked.py", "scripts/sync.py",
 })
@@ -299,13 +303,59 @@ def _preflight(root: Path, target: str, message_file: Path) -> tuple[str, str, b
     return branch, head, message, ""
 
 
-def _is_gate_path(path: str) -> bool:
+def _matches_gate_path(path: str, shared_paths: set[str]) -> bool:
+    """Match a case-folded path against the gate inventory."""
+    return (path in GATE_FILES or path in shared_paths or _load_gate_core().is_policy_relative(path)
+            or any(path == directory or path.startswith(directory + "/")
+                   for directory in GATE_DIRECTORIES))
+
+
+def _is_gate_path(path: str, shared_paths: set[str]) -> bool:
     """Recognize gate files and the names Git uses when it relocates a conflict."""
     folded = path.casefold()
-    original = "/".join(part.partition("~")[0] for part in folded.split("/"))
-    return (original in GATE_FILES or _load_gate_core().is_policy_relative(original)
-            or any(original == directory or original.startswith(directory + "/")
-                   for directory in GATE_DIRECTORIES))
+    if _matches_gate_path(folded, shared_paths):
+        return True
+    original = "/".join(_strip_relocation(part) for part in folded.split("/"))
+    return original != folded and _matches_gate_path(original, shared_paths)
+
+
+def _strip_relocation(part: str) -> str:
+    """Strip the commit ID and optional collision number Git appends to a path."""
+    original, _separator, suffix = part.rpartition("~")
+    revision, separator, collision = suffix.partition("_")
+    if not original or not _load_gate_core().FULL_COMMIT_ID.fullmatch(revision):
+        return part
+    if separator and not (collision.isascii() and collision.isdecimal()):
+        return part
+    return original
+
+
+def _read_shared_paths(root: Path, revision: str) -> set[str]:
+    """Return paths named by a committed gate manifest."""
+    code, listing, reason = _git(root, "ls-tree", "--object-only", revision, "--", SHARED_MANIFEST)
+    if code != 0:
+        raise ValueError(reason)
+    object_id = listing.strip()
+    if not object_id:
+        return set()
+    if not _load_gate_core().FULL_COMMIT_ID.fullmatch(object_id):
+        raise ValueError("Git returned an invalid manifest object ID")
+    code, text, reason = _git(root, "cat-file", "blob", object_id)
+    if code != 0:
+        raise ValueError(reason)
+    data = json.loads(text)
+    shared = data.get("shared", {}) if isinstance(data, dict) else None
+    if not isinstance(shared, dict):
+        raise ValueError("the manifest must hold a shared path mapping")
+    return {path.casefold() for path in shared}
+
+
+def _decode_preview_path(path: str) -> str:
+    """Decode the C-style quoting Git uses in newline-delimited path lists."""
+    if path.startswith('"') and path.endswith('"'):
+        decoded, _length = codecs.escape_decode(path[1:-1].encode("utf-8"))
+        return decoded.decode("utf-8")
+    return path
 
 
 def _list_conflicts(paths: list[str]) -> str:
@@ -313,33 +363,43 @@ def _list_conflicts(paths: list[str]) -> str:
     return ", ".join(ascii(path)[:MAX_REASON_CHARACTERS] for path in paths[:MAX_LISTED_PATHS])
 
 
-def _merge_candidate(root: Path, head: str, target: str) -> tuple[str, list[str], str]:
-    """Return the candidate tree, ordinary conflicting paths, and refusal reason."""
+def _preview_conflicts(root: Path, head: str, target: str) -> tuple[set[str], str]:
+    """Return the preview's ordinary conflict paths or a gate refusal."""
     core = _load_gate_core()
     preview_paths, error = core.preview_merge_conflicts(str(root), head, target)
-    if error:
-        return "", [], error
-    error = _gate_conflict_error(preview_paths)
+    if error or not preview_paths:
+        return set(), error
+    try:
+        preview = {_decode_preview_path(path) for path in preview_paths}
+        shared = _read_shared_paths(root, head) | _read_shared_paths(root, target)
+    except ValueError as failure:
+        reason = _first_line(str(failure))
+        return set(), f"Git could not verify the gate conflict preview: {reason}. {NO_CHANGE}"
+    return preview, _gate_conflict_error(sorted(preview), shared)
+
+
+def _merge_candidate(root: Path, head: str, target: str) -> tuple[str, list[str], str]:
+    """Return the candidate tree only when both Git runs identify the same paths."""
+    preview, error = _preview_conflicts(root, head, target)
     if error:
         return "", [], error
     code, output, reason = _git(root, "merge-tree", "--write-tree", "--name-only",
                                 "--no-messages", "-z", head, target)
     tree, *paths = output.removesuffix("\0").split("\0")
     tree = tree.removesuffix("\n")
-    if code not in (0, MERGE_CONFLICT_EXIT) or not core.FULL_COMMIT_ID.fullmatch(tree):
+    valid_tree = _load_gate_core().FULL_COMMIT_ID.fullmatch(tree)
+    if code not in (0, MERGE_CONFLICT_EXIT) or not valid_tree:
         return "", [], f"git merge-tree refused the merge: {reason}. {NO_CHANGE}"
-    if bool(preview_paths) != (code == MERGE_CONFLICT_EXIT):
-        return "", [], f"Git reported a different conflict status after the preview. {NO_CHANGE}"
-    if code == 0:
-        return tree, [], ""
-    if not paths or any(not path or "\ufffd" in path for path in paths):
+    if (code == MERGE_CONFLICT_EXIT and not paths) or any(not path or "\ufffd" in path for path in paths):
         return "", [], f"Git did not identify every conflicting path. {NO_CHANGE}"
-    return tree, paths, _gate_conflict_error(paths)
+    if preview != set(paths) or bool(paths) != (code == MERGE_CONFLICT_EXIT):
+        return "", [], f"Git's conflicting paths differ from the preview. {NO_CHANGE}"
+    return tree, paths, ""
 
 
-def _gate_conflict_error(paths: list[str]) -> str:
+def _gate_conflict_error(paths: list[str], shared_paths: set[str]) -> str:
     """Report critical paths before opening a temporary worktree."""
-    protected = [path for path in paths if _is_gate_path(path)]
+    protected = [path for path in paths if _is_gate_path(path, shared_paths)]
     if protected:
         return f"the merge conflicts on critical gate files: {_list_conflicts(protected)}. {NO_CHANGE}"
     return ""
@@ -354,11 +414,19 @@ def _apply_resolution(worktree: Path, tree: str, paths: list[str], patch: Path) 
                                "-z", tree, "--")
     if code != 0:
         return f"Git could not verify the resolution paths: {reason}. {NO_CHANGE}"
-    if set(names.rstrip("\0").split("\0")) != set(paths):
-        return f"the resolution patch must change exactly the conflicting paths. {NO_CHANGE}"
-    code, _output, reason = _git(worktree, "checkout-index", "--all")
+    changed = set(names.removesuffix("\0").split("\0")) if names else set()
+    expected = set(paths)
+    if changed != expected:
+        missing = _list_conflicts(sorted(expected - changed)) or "none"
+        additional = _list_conflicts(sorted(changed - expected)) or "none"
+        return (f"the resolution patch must change exactly the conflicting paths. "
+                f"Missing paths: {missing}. Additional paths: {additional}. {NO_CHANGE}")
+    code, _output, reason = _git(worktree, "checkout-index", "--all", "--index")
     if code != 0:
         return f"Git could not populate the resolved worktree: {reason}. {NO_CHANGE}"
+    code, _output, reason = _git(worktree, "diff-files", "--quiet", "--")
+    if code != 0:
+        return f"the resolved worktree differs from the index: {reason}. {NO_CHANGE}"
     return ""
 
 
@@ -411,6 +479,8 @@ def _build_commit(root: Path, head: str, target: str, message: bytes,
     resolution, error = _read_resolution(root, tree, paths, resolution_file)
     if error:
         return "", error
+    if len(resolution) > MAX_RESOLUTION_BYTES:
+        return "", f"the resolution exceeds {MAX_RESOLUTION_BYTES} bytes. {NO_CHANGE}"
     # A hook that a stop could not reach can keep a file open on Windows. The
     # refusal still reports. The leftover temporary directory holds no ref.
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
@@ -443,7 +513,7 @@ def _read_resolution(root: Path, tree: str, paths: list[str],
                          f"Supply --resolution-file with a patch against tree {tree}. {NO_CHANGE}")
         return b"", ""
     if not paths:
-        return b"", f"the merge has no conflicts to resolve. {NO_CHANGE}"
+        return b"", NO_CONFLICTS
     return _read_scratch_file(root, resolution_file, "resolution", MAX_RESOLUTION_BYTES)
 
 
@@ -451,9 +521,10 @@ def _check_resolved_tree(root: Path, tree: str) -> str:
     """Run the repository conflict scanner against the final staged tree."""
     scanner = Path(__file__).resolve().with_name("check_conflict_markers.py")
     command = [sys.executable, str(scanner), "--tree", tree, "--repo", str(root)]
-    code, _output, reason = _run_command(command, GIT_TIMEOUT_SECONDS)
+    code, output, reason = _run_command(command, GIT_TIMEOUT_SECONDS)
     if code != 0:
-        return f"the resolved tree failed the conflict markers check: {reason}. {NO_CHANGE}"
+        details = _first_line(output) if output.strip() else reason
+        return f"the resolved tree failed the conflict markers check: {details}. {NO_CHANGE}"
     return ""
 
 
@@ -549,7 +620,7 @@ def merge_checked(root: Path, target: str, message_file: Path,
     code, _output, _reason = _git(root, "merge-base", "--is-ancestor", target, head)
     if code == 0:
         if resolution_file is not None:
-            return FAILURE_EXIT_CODE, f"the merge has no conflicts to resolve. {NO_CHANGE}"
+            return FAILURE_EXIT_CODE, NO_CONFLICTS
         return 0, f"already up to date: {target} is in {head}"
     commit, refusal = _build_commit(root, head, target, message, resolution_file)
     if refusal:

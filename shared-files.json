@@ -36,7 +36,7 @@
     "scripts/check_shared_neutrality.py": "1d2e69ca0c7b7db1bcf4c0b30bf2e7caa21c65a7a66c5d9c557f1f29677359ad",
     "scripts/complete_gate_adoption.py": "28cd8a77b12bbdb513210cd26908f8a099aa77d7c6b8204cb333e1a2e31b5188",
     "scripts/delete_zone_path.py": "88f2a563a266100697a44d052224ad72dd1012bf028a75fa4c17cc73e2865874",
-    "scripts/merge_checked.py": "c0168bba69441a8b01fbde193a8fc3d253a4651ee9f75428d1b0e262d03274cd",
+    "scripts/merge_checked.py": "d207255e45b84277e44e9aa84dd835273d201ffd619a73f7c8ca6da8994e6c87",
     "skills/commit-and-draft-pr/SKILL.md": "b24013da42416c9a4653819df5e6ca2e5ba9d8f697d1156a86b976acf418e442",
     "skills/compaction-replan/SKILL.md": "8c706f23a9320261b98d57a4b8e7834a79807eebf5e64f4d5426b7efeafd15be",
     "skills/dependency-proposal/SKILL.md": "e29ca3587f96a0d19005b70fbe30dc390c1b20354672ea026742116394695f9a",
