@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.75.7] (2026-12-05)
+## [2.75.8] (2026-12-05)
 
 ### Fixed
 - A pipe, `;`, or chain around a pytest, ruff, or unittest form that the gate
@@ -42,7 +42,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   The test also requires the preview to return before the sleeping child exits.
 - Rewrite two test regular expressions with disjoint line forms. A failed
   match no longer backtracks across overlapping quantifiers. The workflow run
-  block test also requires at least one matched block.
+  block test also requires at least one matched block and accepts space or
+  tab indentation.
 - Check the supporting file count before the combined size tests divide by it.
 - Close the cached hook workers of the list operator tests in
   `tearDownModule`. A comment states the purpose of that cache.
