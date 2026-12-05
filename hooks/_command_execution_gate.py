@@ -187,6 +187,8 @@ MAX_TEST_PATH_COMPONENTS = 32
 # `-m <module>` takes two arguments after the interpreter token.
 MODULE_LAUNCH_ARGUMENTS = 2
 MODULE_LAUNCH_END = 1 + MODULE_LAUNCH_ARGUMENTS
+# Only these launches earn a bare-command correction inside a pipe or chain.
+TEST_OR_LINT_MODULE_LAUNCHES = (["-m", "pytest"], ["-m", "ruff"], ["-m", "unittest"])
 # A script list line holds a verdict and a script before its argument pattern.
 SCRIPT_LINE_REQUIRED_FIELDS = 2
 # Arguments start after the program token and its subcommand or target.
@@ -319,6 +321,32 @@ def _standalone_script_correction(program: str, executable: list) -> str:
     standalone = core.sanitize(" ".join(executable))
     return (f"{core.CORRECTION_PREFIX} Repository scripts run alone. Run exactly '{standalone}' "
             "as its own command. That run is the required correction and not a variant")
+
+
+def standalone_form_correction(segment: list, project_dir: str) -> str:
+    """Return a correction reason when one bare segment is an accepted test or lint form, or ""."""
+    # The bare form still meets its full verdict on its own run. Naming it adds no permission.
+    # The caller offers it only when every other segment of the command passes.
+    executable, assignments, complete = bash_parser.strip_prefixes(segment)
+    if not complete or assignments or not executable or len(executable) != len(segment):
+        return ""
+    if bash_parser.redirect_targets(segment) or not _test_or_lint_form(executable):
+        return ""
+    decision, _reason, _read_only = _program_verdict(executable, project_dir)
+    if decision not in (ALLOW, ASK):
+        return ""
+    standalone = core.sanitize(" ".join(executable))
+    return (f"{core.TOOL_CORRECTION_PREFIX} Run exactly '{standalone}' as its own command. "
+            "That run is the required correction and not a variant")
+
+
+def _test_or_lint_form(executable: list) -> bool:
+    """Return whether a command launches pytest, Ruff, or unittest."""
+    program = executable[0]
+    if program in (PYTEST_PROGRAM, RUFF_PROGRAM):
+        return True
+    module = executable[1:MODULE_LAUNCH_END]
+    return _python_program(program) and module in TEST_OR_LINT_MODULE_LAUNCHES
 
 
 def _accepted_forms_hint(program: str, arguments: list) -> str:

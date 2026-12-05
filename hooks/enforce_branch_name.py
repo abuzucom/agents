@@ -590,11 +590,25 @@ def command_execution_violation(command: str, project_dir: str, tool_name: str) 
         reason = _powershell_metadata_reason(command, project_dir, roots)
         if reason:
             return GATE, reason
-    for segment in segments:
-        gate, reason = _segment_violation(segment, project_dir, roots)
-        if reason:
-            return gate, reason
-    return GATE, ""
+    violations = [(segment, _segment_violation(segment, project_dir, roots)) for segment in segments]
+    found = [(segment, verdict) for segment, verdict in violations if verdict[1]]
+    if not found:
+        return GATE, ""
+    correction = _sole_form_correction(found, project_dir)
+    if correction:
+        return command_gate.GATE, correction
+    return found[0][1]
+
+
+def _sole_form_correction(found: list, project_dir: str) -> str:
+    """Return the bare-command correction when one accepted form is the only violation, or ""."""
+    # Naming one bare form while another segment also fails would hide the other failure.
+    if len(found) != 1:
+        return ""
+    segment, (_gate, reason) = found[0]
+    if not reason.startswith(command_gate.OPAQUE_REASON):
+        return ""
+    return command_gate.standalone_form_correction(segment, project_dir)
 
 
 def _powershell_array_arguments(tokens: list) -> list:

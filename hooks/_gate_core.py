@@ -1605,6 +1605,9 @@ DENIAL_RESPONSE = ("Stop. Report this denial to the active human. "
 # A reason that opens with this prefix names one exact command that fixes the
 # denial. Asking the active human before that command adds no information.
 CORRECTION_PREFIX = "Chained repository script."
+# The same holds for a piped or chained test or lint form the gate accepts alone.
+TOOL_CORRECTION_PREFIX = "Chained test or lint command."
+CORRECTION_PREFIXES = (CORRECTION_PREFIX, TOOL_CORRECTION_PREFIX)
 CORRECTION_RESPONSE = ("Run the named command once as its own command without asking. "
                        "If that run is denied, stop and report both denials to the active human. "
                        "Do not propose a gate change.")
@@ -1617,7 +1620,7 @@ def with_denial_response(message: str) -> str:
         text += "."
     # Only the reason position counts. Gate prefixes hold no ": " themselves.
     reason = text.split(": ", 1)[1] if ": " in text else ""
-    response = CORRECTION_RESPONSE if reason.startswith(CORRECTION_PREFIX) else DENIAL_RESPONSE
+    response = CORRECTION_RESPONSE if reason.startswith(CORRECTION_PREFIXES) else DENIAL_RESPONSE
     return f"{text} {response}"
 
 
