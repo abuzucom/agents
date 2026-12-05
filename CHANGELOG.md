@@ -14,17 +14,25 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.1] (2026-12-05)
+## [2.75.7] (2026-12-05)
+
+### Fixed
+- A pipe, `;`, or chain around a pytest, ruff, or unittest form that the gate
+  allows alone now names the exact bare command. The denial tells the agent to
+  run it once without asking. Forms that need consent, unaccepted forms,
+  redirects, wrappers, tokens that need shell quoting, and commands with a
+  second failing segment keep the stop response. Only a command gate denial
+  earns the correction, and the reporting gate stays the gate that judged the
+  segment. The correction names a bare command only when
+  `workflow_decision` allows that exact text, the same call the hook makes for
+  a standalone run. The shared `hooks/_gate_core.py` stays unchanged.
+  `tests/test_chained_tool_correction.py` covers each outcome.
+- The correction drops an unreachable reparse check. Shell-safe tokens already
+  join to text that parses back to the same tokens. The repository program
+  test also writes a `.bat` stub for Windows PATH lookup. The test names
+  its origin config constant `GITHUB_ORIGIN_CONFIG`.
 
 ### Changed
-- Route `git reset --hard` and `git push --force-with-lease` on a feature
-  branch to active human consent. Rule 18 names this route as its sole
-  exception. The branch gate refuses both on a stable branch.
-- Change the shared gate verdict for `git reset --hard` from deny to ask.
-  Unattended modes still deny it.
-- Remove seven `AGENTS.md` sentences that repeat a non-negotiable rule.
-  Non-negotiable rules 5 and 9 now require explicit consent and
-  authorization. The removal keeps the policy within its size limits.
 - Bind resolution patches to the reported candidate tree.
 - Verify patch paths before applying the patch to the temporary index and worktree.
 - Distinguish Git conflict relocations from tracked names with similar suffixes.
@@ -32,6 +40,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Run a sleeping child for the timeout test probe and require that substitution.
   A real Git exit before the zero timeout check no longer passes the preview.
   The test also requires the preview to return before the sleeping child exits.
+- Give the `test_merge_checked.py::MergeCheckedTest` hook coverage shard the
+  existing 180 second resource time limit and an early start. A Windows runner
+  took 23.8 seconds of the 30 second default limit and exceeded it on other
+  runs. The shard test takes the label from test discovery and checks the
+  limit that the runner applies.
 
 ## [2.75.0] (2026-12-04)
 
