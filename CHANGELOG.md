@@ -25,10 +25,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   requirement. Step 4 still governs sign-off requests on gated acts.
 
 ### Removed
-- `AGENTS.md` drops four redundant passages to stay under the size limit.
-  The Authorization text drops "with the reason". The true reason rule
-  carries it. Branch naming drops a repeat of the ordinary tool block.
-  Rules 10 and 12 drop pointers that the Precedence list already gives.
+- `AGENTS.md` drops four redundant passages to stay under the size limit:
+  - The Authorization text drops "with the reason". The true reason rule
+    carries it.
+  - Branch naming drops a repeat of the ordinary tool block and the
+    sentence on read-only inspection. "Repository actions include reads"
+    and "Invalid branches block every ordinary repository action" carry
+    both.
+  - Rule 16 drops "Urgency never permits direct `gh`." The same rule
+    denies direct `gh`. Authorization bars urgent instructions from
+    widening the permitted tools.
 
 ## [2.74.0] (2026-12-04)
 
