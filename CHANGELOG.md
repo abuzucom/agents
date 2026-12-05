@@ -17,17 +17,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [2.74.1] (2026-12-05)
 
 ### Added
-- `AGENTS.md` Authorization requires the true reason for each
-  recommendation. It requires disclosure of any gate or sign-off cost. It
+- `AGENTS.md` Authorization requires each recommendation to carry its true
+  reason. The text now reads "give one recommendation with the true
+  reason". It requires disclosure of any gate or sign-off cost. It
   bans recommending or omitting an option to avoid a gate. The text states
   that no check observes motive.
 - `skills/interactive-decisions/SKILL.md` step 3 carries the same
   requirement. Step 4 still governs sign-off requests on gated acts.
 
 ### Removed
-- `AGENTS.md` drops four redundant passages to stay under the size limit:
-  - The Authorization text drops "with the reason". The true reason rule
-    carries it.
+- `AGENTS.md` drops three redundant passages to stay under the size limit:
   - Branch naming drops a repeat of the ordinary tool block and the
     sentence on read-only inspection. "Repository actions include reads"
     and "Invalid branches block every ordinary repository action" carry
