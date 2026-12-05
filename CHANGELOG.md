@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.74.1] (2026-12-05)
+## [2.74.2] (2026-12-05)
 
 ### Added
 - `AGENTS.md` Authorization requires each recommendation to carry its true
@@ -24,6 +24,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   that no check observes motive.
 - `skills/interactive-decisions/SKILL.md` step 3 carries the same
   requirement. Step 4 still governs sign-off requests on gated acts.
+- `tests/test_recommendation_rule_text.py` pins the new Authorization
+  sentences, the skill step text, and the sentences that carry the removed
+  passages in every policy and skill copy.
 
 ### Removed
 - `AGENTS.md` drops three redundant passages to stay under the size limit:
