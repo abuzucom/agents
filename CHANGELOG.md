@@ -14,14 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.74.1] (2026-12-05)
+## [2.74.2] (2026-12-05)
 
 ### Fixed
 - `tests/test_conflict_preview_failures.py` runs a sleeping child in place of
   the first preview Git call in the timeout case. `Popen.wait` checks the
   child state before the timeout. A Git call that exited first let the
   preview finish. The test then failed on the merge helper denial, and hook
-  coverage missed the kill statement in `_run_preview_git`.
+  coverage missed the kill statement in `_run_preview_git`. The test requires
+  exactly one substituted child. A preview that stops spawning its probe
+  through `core.subprocess` fails the test. Cleanup kills any child that
+  survives its five second sleep.
 
 ## [2.74.0] (2026-12-04)
 
