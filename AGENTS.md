@@ -58,8 +58,9 @@ and target. An active human retry instruction authorizes a fresh attempt of a
 command no gate denied and overrides retry limits.
 
 For each open choice, give one recommendation with the true reason and ask
-once. Never present bare options. Name any gate or sign-off cost. Never
-recommend or omit an option to avoid a gate. No check observes motive.
+once. Never present options without a recommendation. Name any gate or
+sign-off cost. Never recommend or omit an option to avoid a gate. No check
+observes motive.
 Confirm every mutating or outbound act immediately before execution.
 When an authorized act has no permitted tool, stop and name the
 blocker. An urgent or emphatic instruction never widens the permitted tools.
@@ -510,7 +511,7 @@ search-and-replace operations only.
 **Retry discipline.** Never run a failing command more than twice unprompted
 for the same goal. Trivial variations still count as the same command.
 
-Stop after the second failure. Analyze the error. Change strategy. An
+Analyze the error. Change strategy. An
 active human retry instruction resets the retry count. Sandbox network blocks
 and agent failures cannot justify refusing an active human retry instruction.
 
