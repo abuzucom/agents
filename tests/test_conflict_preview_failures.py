@@ -25,6 +25,39 @@ LISTED_PLUS_ONE = core.MAX_LISTED_CONFLICTS + 1
 REPLAYED_PLUS_ONE = core.MAX_REBASE_PREVIEW_COMMITS + 1
 # A merge that passes the preview still denies and names the checked helper.
 MERGE_HELPER = fixture.MERGE_HELPER
+# The final arguments of the first Git call a preview makes.
+PREVIEW_PROBE_TAIL = ["--git-path", "objects"]
+# A child that outlives every preview limit. Popen.wait checks the child state
+# before the timeout. A real git that exits first would finish the preview
+# instead of timing out.
+HANG_SECONDS = 5
+HANGING_CHILD = [sys.executable, "-c", f"__import__('time').sleep({HANG_SECONDS})"]
+
+
+def build_hanging_popen(real_popen, children: list):
+    """Return a Popen stand-in that runs a sleeping child for the preview probe.
+
+    Every other command runs unchanged. The child inherits the test process
+    environment. The sleep ignores the environment, and the preview's reduced
+    environment can stop Python from starting on Windows. Each substituted
+    child joins `children`.
+    """
+    def start_process(command, *args, **kwargs):
+        if list(command[-len(PREVIEW_PROBE_TAIL):]) != PREVIEW_PROBE_TAIL:
+            return real_popen(command, *args, **kwargs)
+        kwargs["env"] = None
+        child = real_popen(HANGING_CHILD, *args, **kwargs)
+        children.append(child)
+        return child
+    return start_process
+
+
+def stop_children(children: list) -> None:
+    """Kill and reap every substituted child that still runs."""
+    for child in children:
+        if child.poll() is None:
+            child.kill()
+        child.wait()
 
 
 def preview(repository: Path, *arguments: str) -> tuple:
@@ -52,8 +85,16 @@ class PreviewFailureTest(unittest.TestCase):
         self.assertIn("preview for git merge failed", verdict[1])
 
     def test_timeout_denies(self) -> None:
-        with mock.patch.object(core, "CONFLICT_PREVIEW_TIMEOUT_SECONDS", 0):
-            self.assert_failure_denies(preview(self.repository, "merge", "clean"))
+        children = []
+        self.addCleanup(stop_children, children)
+        start_process = build_hanging_popen(core.subprocess.Popen, children)
+        with mock.patch.object(core, "CONFLICT_PREVIEW_TIMEOUT_SECONDS", 0), \
+                mock.patch.object(core.subprocess, "Popen", start_process):
+            verdict = preview(self.repository, "merge", "clean")
+        # A preview that stops spawning its probe through core.subprocess
+        # would run the real Git and bring back the race.
+        self.assertEqual(len(children), 1, "the preview probe was not substituted")
+        self.assert_failure_denies(verdict)
 
     def test_output_overflow_denies(self) -> None:
         with mock.patch.object(core, "MAX_CONFIG_BYTES", 1):
