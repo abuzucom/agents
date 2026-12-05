@@ -57,8 +57,10 @@ confirmation immediately before execution. Consent covers only the named act
 and target. An active human retry instruction authorizes a fresh attempt of a
 command no gate denied and overrides retry limits.
 
-For each open choice, give one recommendation with the reason and ask
-once. Never present options without a recommendation. Confirm every
+For each open choice, give one recommendation and ask once. Never present
+options without a recommendation. State the true reason for each
+recommendation. Name any gate or sign-off cost in the option. Never
+recommend or omit an option to avoid a gate. Confirm every
 mutating or outbound act immediately before execution.
 When an authorized act has no permitted tool, stop and name the
 blocker. An urgent or emphatic instruction never widens the permitted tools.
@@ -227,8 +229,7 @@ actions and reusable workflows.
 
 ### 10. Verify state before inferring workflow scope
 
-State examples live in `docs/agent-policy/adoption.md`. Ask when request
-scope remains unclear.
+Ask when request scope remains unclear.
 Use `python scripts/read_git_state.py all` when tooling includes the safe reader.
 
 ### 11. Prevent persisted git credentials in CI workflows
@@ -240,7 +241,7 @@ reason.
 ### 12. Require explicit consent for root containers
 
 Containers run as non-root at runtime by default. Build-time root remains
-allowed. Container examples live in `docs/agent-policy/security.md`.
+allowed.
 
 Check this rule before outputting any Dockerfile, Compose file, or Kubernetes
 manifest. Stop before writing a config that runs as root at runtime. State the reason and
@@ -434,7 +435,7 @@ branches. `scripts/check_branch_name.py` backs this rule. Its check for generate
 
 Ask for consent before the applicable exact recovery command.
 
-Until recovery succeeds, block ordinary tools. During recovery, allow
+During recovery, allow
 questions and native recovery consent. Allow plan mode tools and plan file
 writes outside the repository. Accept `git -C <current-repository>` recovery.
 Reject foreign paths, wrappers, and chains. Mode limits forbid delegation.

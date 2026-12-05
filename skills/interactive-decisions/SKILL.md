@@ -14,7 +14,8 @@ asked once. The agent makes no independent decision on an open choice.
    code. A fact is not an open choice.
 2. Ask one choice per prompt. Wait for the answer before the next prompt.
 3. Give two to four options. Put the recommended option first. End its label
-   with `(Recommended)`. State the reason in its description.
+   with `(Recommended)`. State the true reason in its description. Name any
+   gate or sign-off cost.
 4. For a sign-off request on a gated act, mark no option `(Recommended)`.
    End the gated option label with `(Requires sign-off)`. Name the rule and
    the artifact in that label. The gate requires Rule 2, 3, 6, 9, or 22 in
