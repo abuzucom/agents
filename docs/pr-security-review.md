@@ -24,6 +24,14 @@ The same caller runs the `freeman-tests-review.yml` wrapper on every pull
 request after the same two workflows pass. It publishes a `freeman / tests`
 check run. A BLOCK verdict fails the check.
 
+The Freeman verdict comes from a model that reads the pull request diff,
+title, and body. A pull request author controls that text. The wrapper holds
+`checks: write` and `pull-requests: write`. The resolve job skips Freeman when
+a completed `freeman / tests` check on the head carries a `VERDICT:` title,
+comes from the GitHub Actions app, and belongs to a `workflow_run` execution
+of `quality-review-pr.yml`. The job compares the check name itself. A fork
+pull request gets a skipped check and no provider key.
+
 Both callers pin the reusable workflow and `personas_ref` to agents-personas
 commit `184ba25133d91581286055f92456170907f87d26`, version 1.3.8. Keeping one
 revision for both means the policy and its runner never diverge. Change the
