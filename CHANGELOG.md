@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.0] (2026-12-05)
+## [2.75.8] (2026-12-05)
 
 ### Fixed
 - A pipe, `;`, or chain around a pytest, ruff, or unittest form that the gate
@@ -33,14 +33,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   its origin config constant `GITHUB_ORIGIN_CONFIG`.
 
 ### Changed
-- Route `git reset --hard` and `git push --force-with-lease` on a feature
-  branch to active human consent. Rule 18 names this route as its sole
-  exception. The branch gate refuses both on a stable branch.
-- Change the shared gate verdict for `git reset --hard` from deny to ask.
-  Unattended modes still deny it.
-- Remove seven `AGENTS.md` sentences that repeat a non-negotiable rule.
-  Non-negotiable rules 5 and 9 now require explicit consent and
-  authorization. The removal keeps the policy within its size limits.
 - Bind resolution patches to the reported candidate tree.
 - Verify patch paths before applying the patch to the temporary index and worktree.
 - Distinguish Git conflict relocations from tracked names with similar suffixes.
@@ -53,6 +45,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   took 23.8 seconds of the 30 second default limit and exceeded it on other
   runs. The shard test takes the label from test discovery and checks the
   limit that the runner applies.
+- Rewrite two test regular expressions with disjoint line forms. A failed
+  match no longer backtracks across overlapping quantifiers. The workflow run
+  block test also requires at least one matched block and accepts space or
+  tab indentation.
+- Check the supporting file count before the combined size tests divide by it.
+- Close the cached hook workers of the list operator tests in
+  `tearDownModule`. A comment states the purpose of that cache.
+- Skip the repeated changelog verdict pair when a zone's local date equals the
+  UTC date. Track seen hook commands in a set. Match YAML sequence entries
+  with one precompiled pattern.
 
 ## [2.75.0] (2026-12-04)
 
