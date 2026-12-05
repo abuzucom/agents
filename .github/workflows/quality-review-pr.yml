@@ -118,26 +118,17 @@ jobs:
             // uses another title and leaves the head unmarked, so the next
             // same-head event retries the review. Keep the title pattern in
             // lockstep with the pinned agents-personas engine.
-            const existingChecks = await github.paginate(
-              github.rest.checks.listForRef,
-              {
-                ...context.repo,
-                ref: headSha,
-                check_name: 'euler / quality',
-                per_page: 100,
-              },
-            );
             const isVerdictCheck = (check) =>
               check.app?.slug === 'github-actions' &&
               check.status === 'completed' &&
               /^VERDICT: (APPROVE|BLOCK|NEEDS-HUMAN)$/.test(
                 check.output?.title || '');
-            const verdictChecks = existingChecks.filter(isVerdictCheck);
 
             // Any workflow with checks: write can publish a verdict title.
-            // Only a check suite from this caller's own workflow_run
-            // execution runs default branch code. A pull request workflow
-            // runs with another event, so its check never marks the head.
+            // A check counts only when its suite belongs to a workflow_run
+            // execution of this workflow file. Any such execution runs
+            // default branch code. A pull request workflow runs with
+            // another event, so its check never marks the head.
             const callerPath = '.github/workflows/quality-review-pr.yml';
             const fromCaller = async (check) => {
               const suiteId = check.check_suite?.id;
@@ -152,24 +143,24 @@ jobs:
               return data.workflow_runs.some((run) =>
                 run.event === 'workflow_run' && run.path === callerPath);
             };
-            const callerVerdicts = await Promise.all(verdictChecks.map(fromCaller));
-            const alreadyReviewed = callerVerdicts.includes(true);
 
-            // Freeman publishes its own check. Each persona skips only a
-            // head that its own check already judged. A euler verdict
-            // never suppresses the Freeman review.
-            const freemanChecks = await github.paginate(
-              github.rest.checks.listForRef,
-              {
-                ...context.repo,
-                ref: headSha,
-                check_name: 'freeman / tests',
-                per_page: 100,
-              },
-            );
-            const freemanVerdicts = await Promise.all(
-              freemanChecks.filter(isVerdictCheck).map(fromCaller));
-            const freemanReviewed = freemanVerdicts.includes(true);
+            // Each persona publishes its own check and skips only a head
+            // that its own check already judged. One helper applies the
+            // same filters to every persona, so the skip rules cannot
+            // drift apart. A euler verdict never suppresses Freeman.
+            const verdictFromCaller = async (lookup) => {
+              const checks = await github.paginate(
+                github.rest.checks.listForRef,
+                { ...context.repo, ref: headSha, per_page: 100, ...lookup },
+              );
+              const verdicts = await Promise.all(
+                checks.filter(isVerdictCheck).map(fromCaller));
+              return verdicts.includes(true);
+            };
+            const alreadyReviewed = await verdictFromCaller(
+              { check_name: 'euler / quality' });
+            const freemanReviewed = await verdictFromCaller(
+              { check_name: 'freeman / tests' });
 
             core.setOutput('found', 'true');
             core.setOutput('pr_number', String(pull.number));
@@ -235,6 +226,11 @@ jobs:
       head_repo_url: ${{ needs.resolve.outputs.head_repo_url }}
       head_repo_full_name: ${{ needs.resolve.outputs.head_repo_full_name }}
       fail_on_block: true
+      # The wrapper defaults these options. Stating them keeps a later pin
+      # move from changing the review scope without a caller edit.
+      critical_flows: ""
+      test_layout: ""
+      include_advisory: false
       # Freeman reviews tests. The job sets no path filter. Every pull
       # request gets a review.
     secrets:
