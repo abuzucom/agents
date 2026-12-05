@@ -14,19 +14,6 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.74.3] (2026-12-05)
-
-### Fixed
-- A pipe, `;`, or chain around a pytest, ruff, or unittest form that the gate
-  allows alone now names the exact bare command. The denial tells the agent to
-  run it once without asking. Forms that need consent, unaccepted forms,
-  redirects, wrappers, tokens that need shell quoting, and commands with a
-  second failing segment keep the stop response. The shared
-  `hooks/_gate_core.py` stays unchanged. Only a command gate denial earns
-  the correction, and the reporting gate stays the gate that judged the
-  segment. The first violation still returns without checking later
-  segments unless it could earn the correction. `tests/test_chained_tool_correction.py` covers each outcome.
-
 ## [2.74.0] (2026-12-04)
 
 ### Added
