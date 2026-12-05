@@ -2,10 +2,12 @@
 """Run the quality caller resolve script and check the Freeman skip scope.
 
 The test executes the inline github-script code from quality-review-pr.yml
-under Node against a fake GitHub API. The fake answers check run lookups per
-check name. Each case reads the freeman_reviewed output. Only a Freeman
-verdict check from a GitHub Actions suite that belongs to a workflow_run
-execution of quality-review-pr.yml marks the head as reviewed.
+under Node against the shared fake GitHub API. The fake answers every check
+run lookup with every check, whatever check name the script asks for. The
+script itself must keep each persona to its own check name. Each case reads
+the freeman_reviewed output. Only a Freeman verdict check from a GitHub
+Actions suite that belongs to a workflow_run execution of
+quality-review-pr.yml marks the head as reviewed.
 """
 import json
 import os
@@ -28,13 +30,6 @@ from tests.test_review_verdict_execution import (
 CALLER_PATH = ".github/workflows/quality-review-pr.yml"
 FREEMAN_CHECK = "freeman / tests"
 EULER_CHECK = "euler / quality"
-SHARED_LOOKUP = "    checks: { listForRef: () => answer(fixture.checks) },"
-# The Freeman lookup and the euler lookup query separate check names. The
-# fake answers each name from its own list.
-NAMED_LOOKUP = (
-    "    checks: { listForRef: (params) =>"
-    " answer(fixture.checks_by_name[params.check_name] || []) },"
-)
 CALLER_RUN = {"event": "workflow_run", "path": CALLER_PATH}
 
 
@@ -48,18 +43,22 @@ class FreemanSkipScopeTest(unittest.TestCase):
             self.fail("node is not installed on the CI runner. Install Node to run the skip scope tests.")
         if NODE is None:
             self.skipTest("node is not installed")
-        self.assertIn(SHARED_LOOKUP, NODE_RUNNER)
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.workspace = Path(temporary.name)
         self.runner = self.workspace / "runner.js"
-        self.runner.write_text(
-            NODE_RUNNER.replace(SHARED_LOOKUP, NAMED_LOOKUP), encoding="utf-8")
+        self.runner.write_text(NODE_RUNNER, encoding="utf-8")
 
     def run_resolve(self, checks_by_name: dict, suite_runs: list) -> dict:
-        """Run the resolve script and return its outputs."""
-        fixture = build_fixture([], suite_runs)
-        fixture["checks_by_name"] = checks_by_name
+        """Run the resolve script and return its outputs.
+
+        Each check takes the name of its key. The fake returns every check
+        to every lookup.
+        """
+        checks = [dict(check, name=name)
+                  for name, named_checks in checks_by_name.items()
+                  for check in named_checks]
+        fixture = build_fixture(checks, suite_runs)
         fixture_path = self.workspace / "fixture.json"
         fixture_path.write_text(json.dumps(fixture), encoding="utf-8")
         script_path = self.workspace / "script.js"
@@ -87,6 +86,16 @@ class FreemanSkipScopeTest(unittest.TestCase):
     def test_freeman_ignores_euler_verdict(self) -> None:
         outputs = self.run_resolve({EULER_CHECK: [build_check()]}, [CALLER_RUN])
         self.assertEqual(outputs["already_reviewed"], "true")
+        self.assertEqual(outputs["freeman_reviewed"], "false")
+
+    def test_euler_ignores_freeman_verdict(self) -> None:
+        outputs = self.run_resolve({FREEMAN_CHECK: [build_check()]}, [CALLER_RUN])
+        self.assertEqual(outputs["already_reviewed"], "false")
+        self.assertEqual(outputs["freeman_reviewed"], "true")
+
+    def test_freeman_ignores_other_name(self) -> None:
+        outputs = self.run_resolve({"other / check": [build_check()]}, [CALLER_RUN])
+        self.assertEqual(outputs["already_reviewed"], "false")
         self.assertEqual(outputs["freeman_reviewed"], "false")
 
     def test_freeman_ignores_pull_request_suite(self) -> None:

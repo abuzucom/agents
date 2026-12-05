@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.74.2] (2026-12-05)
+## [2.74.3] (2026-12-05)
 
 ### Added
 - `tests/test_freeman_skip_scope.py` runs the `quality-review-pr.yml` resolve
@@ -23,7 +23,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `quality-review-pr.yml` sets `freeman_reviewed`. A euler verdict, a pull
   request suite, another workflow file, a foreign app, a non-verdict title,
   and a check without a suite leave the head unreviewed. On a CI runner
-  without Node the test fails instead of skipping.
+  without Node the test fails instead of skipping. The shared fake returns
+  every check to every lookup. A check under another persona's name or an
+  unknown name leaves the head unreviewed.
 - `tests/test_freeman_review_inputs.py` pins the complete `with:` block of the
   `freeman` job.
 - `docs/pr-security-review.md` states the Freeman trust boundary. It names
@@ -33,7 +35,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 - The resolve job checks euler and Freeman verdicts through one
   `verdictFromCaller` helper. Both personas share one filter chain. The
-  comment states the `workflow_run` scope the filter enforces.
+  comment states the `workflow_run` scope the filter enforces. The helper
+  compares each check name itself instead of relying on the API
+  `check_name` filter alone.
+- `tests/test_review_verdict_execution.py` gives each check fixture the
+  caller's check name.
 - The `freeman` job sets `critical_flows: ""`, `test_layout: ""`, and
   `include_advisory: false`. The caller sets these values itself. A later pin
   move cannot change these values without a caller edit.
