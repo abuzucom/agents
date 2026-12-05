@@ -5,10 +5,10 @@ The shell gates deny a direct `git merge`. A gate judges a command before
 it runs. A chained command or another process can move HEAD between that
 verdict and the merge. This helper calls no `git merge`. It previews the
 merge of the checked HEAD and the target, then builds the merge commit with
-`git merge-tree` and `git commit-tree`. The pre-commit and commit-msg hooks
-run on that merge in a temporary worktree. `git update-ref` moves the
-branch only while it still names the checked HEAD. The working tree changes
-only after that swap succeeds.
+`git merge-tree` and `git commit-tree`. Ordinary conflicts accept a patch
+in a temporary worktree. The pre-commit and commit-msg hooks run there.
+`git update-ref` moves the branch only while it still names the checked
+HEAD. The working tree changes only after that swap succeeds.
 """
 import argparse
 import os
@@ -34,9 +34,19 @@ REBASE_DIRECTORIES = ("rebase-merge", "rebase-apply")
 NO_CHANGE = "No ref changed"
 SCRATCH_DIRECTORY = ".scratch"
 MAX_MESSAGE_BYTES = 64 * 1024
+MAX_RESOLUTION_BYTES = 1024 * 1024
 MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 MAX_REASON_CHARACTERS = 300
 OUTPUT_POLL_SECONDS = 0.1
+MERGE_CONFLICT_EXIT = 1
+GATE_DIRECTORIES = ("hooks", ".claude", ".agents", ".codex", ".gemini",
+                    "broker", "integrations/pi", "integrations/broker", "skills")
+GATE_FILES = frozenset({
+    ".gitattributes", ".local-path-allowlist", ".pre-commit-config.yaml",
+    "shared-files.json", "policy-digests.json", "scripts/banned_models.txt",
+    "scripts/check_gate_adoption.py", "scripts/check_conflict_markers.py",
+    "scripts/merge_checked.py", "scripts/sync.py",
+})
 # Each Git child leads its own process group. A stop then reaches its hooks.
 if os.name == "nt":
     PROCESS_GROUP = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
@@ -127,6 +137,11 @@ def _capture_overrun(captures: tuple) -> bool:
 def _git(root: Path, *args: str, timeout: int = GIT_TIMEOUT_SECONDS) -> tuple[int, str, str]:
     """Run one bounded Git command and return its code, stdout, and reason."""
     command = ["git", "-C", str(root), "-c", "core.fsmonitor=false", *args]
+    return _run_command(command, timeout)
+
+
+def _run_command(command: list[str], timeout: int) -> tuple[int, str, str]:
+    """Capture one process within the output and time bounds."""
     with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
         try:
             process = subprocess.Popen(command, stdin=subprocess.DEVNULL,
@@ -174,17 +189,17 @@ def _position(root: Path) -> tuple[str, str]:
     return branch, _resolve(root, branch)
 
 
-def _read_message(root: Path, message_file: Path) -> tuple[bytes, str]:
-    """Return (message bytes, refusal reason) for one message file.
+def _read_scratch_file(root: Path, supplied: Path, kind: str, limit: int) -> tuple[bytes, str]:
+    """Return (input bytes, refusal reason) for a file below the scratch directory.
 
     The path comes from the caller. A link or a path outside the session zone
     could put `.git/config` or another credential file into a pushed commit.
     The helper reads the file once, and the commit uses those bytes.
     """
-    refusal = "the message file must be a regular file below .scratch/ in the repository"
+    refusal = f"the {kind} file must be a regular file below .scratch/ in the repository"
     scratch = Path(os.path.abspath(root / SCRATCH_DIRECTORY))
-    # A relative path names a file in the selected repository, not the caller's directory.
-    candidate = message_file if message_file.is_absolute() else root / message_file
+    # Resolve relative inputs from the selected repository.
+    candidate = supplied if supplied.is_absolute() else root / supplied
     lexical = Path(os.path.abspath(candidate))
     if not lexical.is_relative_to(scratch) or _has_linked_component(scratch, lexical):
         return b"", refusal
@@ -196,11 +211,11 @@ def _read_message(root: Path, message_file: Path) -> tuple[bytes, str]:
         opened = os.fstat(handle.fileno())
         if not stat.S_ISREG(opened.st_mode) or not _names_opened_file(lexical, opened):
             return b"", refusal
-        content = handle.read(MAX_MESSAGE_BYTES + 1)
-    if len(content) > MAX_MESSAGE_BYTES:
-        return b"", f"the message file exceeds {MAX_MESSAGE_BYTES} bytes"
+        content = handle.read(limit + 1)
+    if len(content) > limit:
+        return b"", f"the {kind} file exceeds {limit} bytes"
     if not content.strip():
-        return b"", "the message file is empty"
+        return b"", f"the {kind} file is empty"
     return content, ""
 
 
@@ -274,25 +289,81 @@ def _preflight(root: Path, target: str, message_file: Path) -> tuple[str, str, b
     if not core.FULL_COMMIT_ID.fullmatch(target):
         return "", "", b"", core.COMMIT_ID_REASON
     error = _operation_error(root)
-    message, refusal = _read_message(root, message_file)
+    message, refusal = _read_scratch_file(root, message_file, "message", MAX_MESSAGE_BYTES)
     error = error or refusal or _tracked_change_error(root)
     if error:
         return "", "", b"", error
     branch, head = _position(root)
     if not branch or not head:
         return "", "", b"", "HEAD is detached. Switch to the branch that receives the merge"
-    paths, error = core.preview_merge_conflicts(str(root), head, target)
-    if error:
-        return "", "", b"", error
-    if paths:
-        listed = ", ".join(paths[:MAX_LISTED_PATHS])
-        return "", "", b"", (f"the merge would conflict on {listed}. A conflict that names only "
-                             "regenerated files calls for a rebuild on the target without a merge")
     return branch, head, message, ""
 
 
+def _is_gate_path(path: str) -> bool:
+    """Recognize gate files and the names Git uses when it relocates a conflict."""
+    folded = path.casefold()
+    original = "/".join(part.partition("~")[0] for part in folded.split("/"))
+    return (original in GATE_FILES or _load_gate_core().is_policy_relative(original)
+            or any(original == directory or original.startswith(directory + "/")
+                   for directory in GATE_DIRECTORIES))
+
+
+def _list_conflicts(paths: list[str]) -> str:
+    """Format a bounded list without control characters from Git paths."""
+    return ", ".join(ascii(path)[:MAX_REASON_CHARACTERS] for path in paths[:MAX_LISTED_PATHS])
+
+
+def _merge_candidate(root: Path, head: str, target: str) -> tuple[str, list[str], str]:
+    """Return the candidate tree, ordinary conflicting paths, and refusal reason."""
+    core = _load_gate_core()
+    preview_paths, error = core.preview_merge_conflicts(str(root), head, target)
+    if error:
+        return "", [], error
+    error = _gate_conflict_error(preview_paths)
+    if error:
+        return "", [], error
+    code, output, reason = _git(root, "merge-tree", "--write-tree", "--name-only",
+                                "--no-messages", "-z", head, target)
+    tree, *paths = output.removesuffix("\0").split("\0")
+    tree = tree.removesuffix("\n")
+    if code not in (0, MERGE_CONFLICT_EXIT) or not core.FULL_COMMIT_ID.fullmatch(tree):
+        return "", [], f"git merge-tree refused the merge: {reason}. {NO_CHANGE}"
+    if bool(preview_paths) != (code == MERGE_CONFLICT_EXIT):
+        return "", [], f"Git reported a different conflict status after the preview. {NO_CHANGE}"
+    if code == 0:
+        return tree, [], ""
+    if not paths or any(not path or "\ufffd" in path for path in paths):
+        return "", [], f"Git did not identify every conflicting path. {NO_CHANGE}"
+    return tree, paths, _gate_conflict_error(paths)
+
+
+def _gate_conflict_error(paths: list[str]) -> str:
+    """Report critical paths before opening a temporary worktree."""
+    protected = [path for path in paths if _is_gate_path(path)]
+    if protected:
+        return f"the merge conflicts on critical gate files: {_list_conflicts(protected)}. {NO_CHANGE}"
+    return ""
+
+
+def _apply_resolution(worktree: Path, tree: str, paths: list[str], patch: Path) -> str:
+    """Stage a patch only when it changes each conflicting path and no other path."""
+    code, _output, reason = _git(worktree, "apply", "--cached", "--whitespace=nowarn", "--", str(patch))
+    if code != 0:
+        return f"git apply refused the resolution patch: {reason}. {NO_CHANGE}"
+    code, names, reason = _git(worktree, "diff", "--cached", "--name-only", "--no-renames",
+                               "-z", tree, "--")
+    if code != 0:
+        return f"Git could not verify the resolution paths: {reason}. {NO_CHANGE}"
+    if set(names.rstrip("\0").split("\0")) != set(paths):
+        return f"the resolution patch must change exactly the conflicting paths. {NO_CHANGE}"
+    code, _output, reason = _git(worktree, "checkout-index", "--all")
+    if code != 0:
+        return f"Git could not populate the resolved worktree: {reason}. {NO_CHANGE}"
+    return ""
+
+
 def _run_hooks(root: Path, worktree: Path, merge: tuple[str, str],
-               message_copy: Path) -> tuple[str, str]:
+               message_copy: Path, paths: list[str]) -> tuple[str, str]:
     """Run the commit hooks on the merged tree and return (final tree, refusal reason).
 
     `merge` holds the checked HEAD and the merged tree. The hook worktree
@@ -307,9 +378,15 @@ def _run_hooks(root: Path, worktree: Path, merge: tuple[str, str],
     if code != 0:
         return "", f"git worktree add failed: {reason}. {NO_CHANGE}"
     try:
-        code, _output, reason = _git(worktree, "read-tree", "--reset", "-u", tree)
+        checkout = [] if paths else ["-u"]
+        code, _output, reason = _git(worktree, "read-tree", "--reset", *checkout, tree)
         if code != 0:
             return "", f"git read-tree failed in the hook worktree: {reason}. {NO_CHANGE}"
+        if paths:
+            patch = message_copy.with_name("resolution.patch")
+            error = _apply_resolution(worktree, tree, paths, patch)
+            if error:
+                return "", error
         for hook in COMMITTED_HOOKS:
             arguments = ["--", str(message_copy)] if hook == "commit-msg" else []
             code, _output, reason = _git(worktree, "hook", "run", "--ignore-missing", hook,
@@ -325,27 +402,59 @@ def _run_hooks(root: Path, worktree: Path, merge: tuple[str, str],
         _git(root, "worktree", "prune")
 
 
-def _build_commit(root: Path, head: str, target: str, message: bytes) -> tuple[str, str]:
+def _build_commit(root: Path, head: str, target: str, message: bytes,
+                  resolution_file: Path | None) -> tuple[str, str]:
     """Return (merge commit, refusal reason) without touching the working tree."""
-    code, output, reason = _git(root, "merge-tree", "--write-tree", head, target)
-    if code != 0 or not output.strip():
-        return "", f"git merge-tree refused the merge: {reason}. {NO_CHANGE}"
-    tree = output.splitlines()[0].strip()
+    tree, paths, error = _merge_candidate(root, head, target)
+    if error:
+        return "", error
+    resolution, error = _read_resolution(root, tree, paths, resolution_file)
+    if error:
+        return "", error
     # A hook that a stop could not reach can keep a file open on Windows. The
     # refusal still reports. The leftover temporary directory holds no ref.
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
         message_copy = Path(scratch) / "MERGE_MSG"
         # A commit-msg hook can rewrite the message. The commit uses the result.
         message_copy.write_bytes(message)
+        if paths:
+            message_copy.with_name("resolution.patch").write_bytes(resolution)
         final_tree, error = _run_hooks(root, Path(scratch) / "worktree", (head, tree),
-                                       message_copy)
+                                       message_copy, paths)
         if error:
             return "", error
+        if paths:
+            error = _check_resolved_tree(root, final_tree)
+            if error:
+                return "", error
         code, output, reason = _git(root, "commit-tree", final_tree, "-p", head, "-p", target,
                                     "-F", str(message_copy))
     if code != 0 or not output.strip():
         return "", f"git commit-tree refused the merge commit: {reason}. {NO_CHANGE}"
     return output.strip(), ""
+
+
+def _read_resolution(root: Path, tree: str, paths: list[str],
+                     resolution_file: Path | None) -> tuple[bytes, str]:
+    """Match a proposed patch to a conflicting merge."""
+    if resolution_file is None:
+        if paths:
+            return b"", (f"the merge would conflict on {_list_conflicts(paths)}. "
+                         f"Supply --resolution-file with a patch against tree {tree}. {NO_CHANGE}")
+        return b"", ""
+    if not paths:
+        return b"", f"the merge has no conflicts to resolve. {NO_CHANGE}"
+    return _read_scratch_file(root, resolution_file, "resolution", MAX_RESOLUTION_BYTES)
+
+
+def _check_resolved_tree(root: Path, tree: str) -> str:
+    """Run the repository conflict scanner against the final staged tree."""
+    scanner = Path(__file__).resolve().with_name("check_conflict_markers.py")
+    command = [sys.executable, str(scanner), "--tree", tree, "--repo", str(root)]
+    code, _output, reason = _run_command(command, GIT_TIMEOUT_SECONDS)
+    if code != 0:
+        return f"the resolved tree failed the conflict markers check: {reason}. {NO_CHANGE}"
+    return ""
 
 
 def _swap_ready_error(root: Path, head: str, commit: str) -> str:
@@ -427,7 +536,8 @@ def merge_checked(root: Path, target: str, message_file: Path,
                   after_check: Callable[[], None] = _no_action,
                   before_update: Callable[[], None] = _no_action,
                   after_update: Callable[[], None] = _no_action,
-                  before_verify: Callable[[], None] = _no_action) -> tuple[int, str]:
+                  before_verify: Callable[[], None] = _no_action, *,
+                  resolution_file: Path | None = None) -> tuple[int, str]:
     """Merge `target` into the current branch only when the checked pair stays current.
 
     The four callables run between the stages. They expose the windows in
@@ -438,8 +548,10 @@ def merge_checked(root: Path, target: str, message_file: Path,
         return FAILURE_EXIT_CODE, refusal
     code, _output, _reason = _git(root, "merge-base", "--is-ancestor", target, head)
     if code == 0:
+        if resolution_file is not None:
+            return FAILURE_EXIT_CODE, f"the merge has no conflicts to resolve. {NO_CHANGE}"
         return 0, f"already up to date: {target} is in {head}"
-    commit, refusal = _build_commit(root, head, target, message)
+    commit, refusal = _build_commit(root, head, target, message, resolution_file)
     if refusal:
         return FAILURE_EXIT_CODE, refusal
     after_check()
@@ -455,12 +567,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("target", help="full commit ID to merge")
     parser.add_argument("--message-file", required=True, type=Path,
                         help="repository file that holds the merge commit message")
+    parser.add_argument("--resolution-file", type=Path,
+                        help="patch below .scratch/ against the reported merge tree")
     parser.add_argument("--root", default=".", help="repository root to merge in")
     args = parser.parse_args(argv)
     # The root keeps the caller's spelling. A resolved root would no longer
     # prefix a message path that reaches it through a link, such as /var on macOS.
     root = Path(os.path.abspath(args.root))
-    code, message = merge_checked(root, args.target, args.message_file)
+    code, message = merge_checked(root, args.target, args.message_file,
+                                  resolution_file=args.resolution_file)
     stream = sys.stdout if code == 0 else sys.stderr
     print(f"merge_checked: {message}", file=stream)
     return code
