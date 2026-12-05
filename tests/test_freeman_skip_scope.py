@@ -1,40 +1,117 @@
 #!/usr/bin/env python3
-"""Cover the caller scope of the freeman reviewed-head skip."""
-import re
+"""Run the quality caller resolve script and check the Freeman skip scope.
+
+The test executes the inline github-script code from quality-review-pr.yml
+under Node against a fake GitHub API. The fake answers check run lookups per
+check name. Each case reads the freeman_reviewed output. Only a Freeman
+verdict check from a GitHub Actions suite that belongs to this caller's own
+workflow_run execution marks the head as reviewed.
+"""
+import json
+import os
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
-import yaml
-
-from tests.test_quality_review_wiring import WORKFLOW_PATH
+from tests.test_review_verdict_execution import (
+    CALLER_SUITE,
+    HEAD_SHA,
+    NODE,
+    NODE_RUNNER,
+    TIMEOUT_SECONDS,
+    build_check,
+    build_fixture,
+    read_resolve_script,
+)
 
 CALLER_PATH = ".github/workflows/quality-review-pr.yml"
-FREEMAN_FILTER = re.compile(
-    r"freemanChecks\.filter\(isVerdictCheck\)\.map\(fromCaller\)")
-CALLER_MATCH = (
-    "run.event === 'workflow_run' && run.path === callerPath")
+FREEMAN_CHECK = "freeman / tests"
+EULER_CHECK = "euler / quality"
+SHARED_LOOKUP = "    checks: { listForRef: () => answer(fixture.checks) },"
+# The Freeman lookup and the euler lookup query separate check names. The
+# fake answers each name from its own list.
+NAMED_LOOKUP = (
+    "    checks: { listForRef: (params) =>"
+    " answer(fixture.checks_by_name[params.check_name] || []) },"
+)
+CALLER_RUN = {"event": "workflow_run", "path": CALLER_PATH}
 
 
+@unittest.skipUnless(NODE, "node is not installed")
 class FreemanSkipScopeTest(unittest.TestCase):
-    """Keep the freeman skip limited to this caller's own verdicts."""
+    """freeman_reviewed turns true only for a Freeman verdict from this caller."""
 
-    def setUp(self):
-        workflow = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
-        self.script = workflow["jobs"]["resolve"]["steps"][0]["with"]["script"]
+    def setUp(self) -> None:
+        self.assertIn(SHARED_LOOKUP, NODE_RUNNER)
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.workspace = Path(temporary.name)
+        self.runner = self.workspace / "runner.js"
+        self.runner.write_text(
+            NODE_RUNNER.replace(SHARED_LOOKUP, NAMED_LOOKUP), encoding="utf-8")
 
-    def test_freeman_skip_filters_caller(self):
-        self.assertRegex(self.script, FREEMAN_FILTER)
+    def run_resolve(self, checks_by_name: dict, suite_runs: list) -> dict:
+        """Run the resolve script and return its outputs."""
+        fixture = build_fixture([], suite_runs)
+        fixture["checks_by_name"] = checks_by_name
+        fixture_path = self.workspace / "fixture.json"
+        fixture_path.write_text(json.dumps(fixture), encoding="utf-8")
+        script_path = self.workspace / "script.js"
+        script_path.write_text(
+            read_resolve_script(CALLER_PATH, "resolve"), encoding="utf-8")
+        result = subprocess.run(
+            [NODE, str(self.runner), str(fixture_path), str(script_path)],
+            capture_output=True, text=True, encoding="utf-8",
+            env={**os.environ, "HEAD_SHA": HEAD_SHA},
+            timeout=TIMEOUT_SECONDS, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        answer = json.loads(result.stdout)
+        self.assertEqual(answer["failures"], [])
+        return answer["outputs"]
 
-    def test_freeman_skip_requires_actions_app(self):
-        self.assertIn("check.app?.slug === 'github-actions'", self.script)
+    def assert_freeman_reviewed(self, checks: list, suite_runs: list,
+                                expected: str) -> None:
+        """Assert freeman_reviewed for Freeman checks and suite runs."""
+        outputs = self.run_resolve({FREEMAN_CHECK: checks}, suite_runs)
+        self.assertEqual(outputs["freeman_reviewed"], expected)
 
-    def test_freeman_skip_matches_caller_path(self):
-        self.assertIn(f"const callerPath = '{CALLER_PATH}';", self.script)
-        self.assertIn(CALLER_MATCH, self.script)
+    def test_freeman_caller_verdict_reviewed(self) -> None:
+        self.assert_freeman_reviewed([build_check()], [CALLER_RUN], "true")
 
-    def test_freeman_reviewed_uses_filtered_verdicts(self):
-        self.assertIn(
-            "const freemanReviewed = freemanVerdicts.includes(true);",
-            self.script)
+    def test_freeman_ignores_euler_verdict(self) -> None:
+        outputs = self.run_resolve({EULER_CHECK: [build_check()]}, [CALLER_RUN])
+        self.assertEqual(outputs["already_reviewed"], "true")
+        self.assertEqual(outputs["freeman_reviewed"], "false")
+
+    def test_freeman_ignores_pull_request_suite(self) -> None:
+        runs = [{"event": "pull_request", "path": CALLER_PATH}]
+        self.assert_freeman_reviewed([build_check()], runs, "false")
+
+    def test_freeman_ignores_other_workflow(self) -> None:
+        runs = [{"event": "workflow_run", "path": ".github/workflows/spoof.yml"}]
+        self.assert_freeman_reviewed([build_check()], runs, "false")
+
+    def test_freeman_ignores_foreign_app(self) -> None:
+        checks = [build_check(slug="other-app")]
+        self.assert_freeman_reviewed(checks, [CALLER_RUN], "false")
+
+    def test_freeman_ignores_non_verdict(self) -> None:
+        checks = [build_check(title="review failed before a verdict")]
+        self.assert_freeman_reviewed(checks, [CALLER_RUN], "false")
+
+    def test_freeman_ignores_suiteless_check(self) -> None:
+        self.assert_freeman_reviewed(
+            [build_check(suite=None)], [CALLER_RUN], "false")
+
+    def test_freeman_spoof_beside_caller(self) -> None:
+        spoof = build_check(suite=CALLER_SUITE + 1)
+        self.assert_freeman_reviewed(
+            [spoof, build_check()], [CALLER_RUN], "true")
+
+    def test_freeman_lone_spoof_ignored(self) -> None:
+        spoof = build_check(suite=CALLER_SUITE + 1)
+        self.assert_freeman_reviewed([spoof], [CALLER_RUN], "false")
 
 
 if __name__ == "__main__":

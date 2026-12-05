@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.74.1] (2026-12-05)
+## [2.74.2] (2026-12-05)
 
 ### Added
 - `.github/workflows/quality-review-pr.yml` runs the agents-personas freeman
@@ -24,9 +24,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   check on a BLOCK verdict. The resolve job skips a head that already holds a
   Freeman verdict from this caller. `tests/test_freeman_review_wiring.py`
   covers the job.
-- `tests/test_freeman_skip_scope.py` checks that the Freeman skip reads only
-  verdict checks from the GitHub Actions app and this caller's own
-  `workflow_run` execution. The resolve job comment states the same scope.
+- `tests/test_freeman_skip_scope.py` runs the resolve script under Node
+  against a fake GitHub API. It checks that only a Freeman verdict from the
+  GitHub Actions app and this caller's own `workflow_run` execution sets
+  `freeman_reviewed`. A euler verdict, a pull request suite, another workflow
+  file, a foreign app, a non-verdict title, and a check without a suite leave
+  the head unreviewed. The resolve job comment states the same scope.
 
 ### Changed
 - Every agents-personas caller pins version 1.3.8 at commit
