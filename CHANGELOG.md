@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.75.7] (2026-12-05)
+## [2.76.0] (2026-12-05)
 
 ### Fixed
 - A pipe, `;`, or chain around a pytest, ruff, or unittest form that the gate
@@ -33,6 +33,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   its origin config constant `GITHUB_ORIGIN_CONFIG`.
 
 ### Changed
+- Route `git reset --hard` and `git push --force-with-lease` on a feature
+  branch to active human consent. Rule 18 names this route as its sole
+  exception. The branch gate refuses both on a stable branch.
+- Change the shared gate verdict for `git reset --hard` from deny to ask.
+  Unattended modes still deny it.
+- Remove seven `AGENTS.md` sentences that repeat a non-negotiable rule.
+  Non-negotiable rules 5 and 9 now require explicit consent and
+  authorization. The removal keeps the policy within its size limits.
 - Bind resolution patches to the reported candidate tree.
 - Verify patch paths before applying the patch to the temporary index and worktree.
 - Distinguish Git conflict relocations from tracked names with similar suffixes.
