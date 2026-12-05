@@ -157,7 +157,10 @@ jobs:
 
             // Freeman publishes its own check. Each persona skips only a
             // head that its own check already judged. A euler verdict
-            // never suppresses the Freeman review.
+            // never suppresses the Freeman review. The Freeman lookup
+            // applies the same isVerdictCheck and fromCaller filters as
+            // euler. A check named 'freeman / tests' from another app,
+            // event, or workflow file never marks the head as reviewed.
             const freemanChecks = await github.paginate(
               github.rest.checks.listForRef,
               {
