@@ -14,9 +14,21 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.4] (2026-12-05)
+## [2.75.11] (2026-12-05)
 
 ### Added
+- `tests/test_freeman_skip_scope.py` runs the `quality-review-pr.yml` resolve
+  script under Node against a fake GitHub API. Only a Freeman verdict from the
+  GitHub Actions app in a suite of a `workflow_run` execution of
+  `quality-review-pr.yml` sets `freeman_reviewed`. A euler verdict, a pull
+  request suite, another workflow file, a foreign app, a non-verdict title,
+  and a check without a suite leave the head unreviewed. On a CI runner
+  without Node the test fails instead of skipping.
+- `tests/test_freeman_review_inputs.py` pins the complete `with:` block of the
+  `freeman` job.
+- `docs/pr-security-review.md` states the Freeman trust boundary. It names
+  the pull request text the model reads, the wrapper write scopes, the skip
+  condition, and the fork rule.
 - `AGENTS.md` Authorization requires each recommendation to carry its true
   reason. The text now reads "give one recommendation with the true
   reason". It requires disclosure of any gate or sign-off cost. It
@@ -55,23 +67,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   its origin config constant `GITHUB_ORIGIN_CONFIG`.
 
 ### Changed
-- Route `git reset --hard` and `git push --force-with-lease` on a feature
-  branch to active human consent. Rule 18 names this route as its sole
-  exception. The gates refuse both on a stable branch.
-- Change the shared gate verdict for `git reset --hard` from deny to ask.
-  Unattended modes still deny it.
-- Deny a forced push to a stable branch or `master`, or one that names no
-  destination. `--mirror`, `--all`, and an unreadable
-  `hooks/primary-branch.txt` also deny. A forced push to a named feature
-  branch still asks. `tests/test_forced_push_destination.py` covers each
-  form, an unresolved `GIT_DIR` included. `tests/test_tag_push_resolution.py`
-  now expects a `--mirror` push to deny. The `--mirror` consent reason in
-  `_push_flag_reason` goes away because the destination check denies first.
-  An unreadable `hooks/primary-branch.txt` deny reason names the recovery
-  step.
-- Remove seven `AGENTS.md` sentences that repeat a non-negotiable rule.
-  Non-negotiable rules 5 and 9 now require explicit consent and
-  authorization. The removal keeps the policy within its size limits.
 - Bind resolution patches to the reported candidate tree.
 - Verify patch paths before applying the patch to the temporary index and worktree.
 - Distinguish Git conflict relocations from tracked names with similar suffixes.
@@ -99,6 +94,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   start. A Windows runner took 30.3 seconds and exceeded the 30 second default
   limit. The shard test takes the label from test discovery and checks the
   limit that the runner applies.
+- The resolve job checks euler and Freeman verdicts through one
+  `verdictFromCaller` helper. Both personas share one filter chain. The
+  comment states the `workflow_run` scope the filter enforces. The helper
+  compares each check name itself instead of relying on the API
+  `check_name` filter alone.
+- `tests/test_review_verdict_execution.py` gives each check fixture the
+  caller's check name. A new case gives the euler lookup a check under
+  another persona's name and requires `already_reviewed` to stay false.
+- The `freeman` job sets `critical_flows: ""`, `test_layout: ""`, and
+  `include_advisory: false`. The caller sets these values itself. A later pin
+  move cannot change these values without a caller edit.
 
 ## [2.75.0] (2026-12-04)
 
