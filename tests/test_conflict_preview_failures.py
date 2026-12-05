@@ -9,6 +9,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -88,12 +89,17 @@ class PreviewFailureTest(unittest.TestCase):
         children = []
         self.addCleanup(stop_children, children)
         start_process = build_hanging_popen(core.subprocess.Popen, children)
+        child_exit = time.monotonic() + HANG_SECONDS
         with mock.patch.object(core, "CONFLICT_PREVIEW_TIMEOUT_SECONDS", 0), \
                 mock.patch.object(core.subprocess, "Popen", start_process):
             verdict = preview(self.repository, "merge", "clean")
+        returned = time.monotonic()
         # A preview that stops spawning its probe through core.subprocess
         # would run the real Git and bring back the race.
         self.assertEqual(len(children), 1, "the preview probe was not substituted")
+        # The core reports a timeout and a failed probe with one message. Only
+        # a timeout returns before the sleeping child exits.
+        self.assertLess(returned, child_exit, "the preview waited for the probe")
         self.assert_failure_denies(verdict)
 
     def test_output_overflow_denies(self) -> None:

@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.75.3] (2026-12-05)
+## [2.75.4] (2026-12-05)
 
 ### Changed
 - Bind resolution patches to the reported candidate tree.
@@ -23,6 +23,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Add test coverage for the existing preview timeout cleanup.
 - Run a sleeping child for the timeout test probe and require that substitution.
   A real Git exit before the zero timeout check no longer passes the preview.
+  The test also requires the preview to return before the sleeping child exits.
 
 ## [2.75.0] (2026-12-04)
 
