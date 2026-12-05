@@ -8,6 +8,7 @@ import functools
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 
@@ -187,6 +188,8 @@ MAX_TEST_PATH_COMPONENTS = 32
 # `-m <module>` takes two arguments after the interpreter token.
 MODULE_LAUNCH_ARGUMENTS = 2
 MODULE_LAUNCH_END = 1 + MODULE_LAUNCH_ARGUMENTS
+# Only these launches earn a bare-command correction inside a pipe or chain.
+TEST_OR_LINT_MODULE_LAUNCHES = (["-m", "pytest"], ["-m", "ruff"], ["-m", "unittest"])
 # A script list line holds a verdict and a script before its argument pattern.
 SCRIPT_LINE_REQUIRED_FIELDS = 2
 # Arguments start after the program token and its subcommand or target.
@@ -319,6 +322,45 @@ def _standalone_script_correction(program: str, executable: list) -> str:
     standalone = core.sanitize(" ".join(executable))
     return (f"{core.CORRECTION_PREFIX} Repository scripts run alone. Run exactly '{standalone}' "
             "as its own command. That run is the required correction and not a variant")
+
+
+def standalone_form_correction(segment: list, project_dir: str) -> str:
+    """Return a correction reason when one bare segment is an accepted test or lint form, or ""."""
+    # Only an ALLOW form earns the correction. An ASK form keeps the stop response, so the
+    # active human still decides before any run. The caller offers it only when every other
+    # segment of the command passes.
+    executable, assignments, complete = bash_parser.strip_prefixes(segment)
+    # A stripped wrapper such as env changes how the form runs. The correction names only
+    # the exact segment, so any stripped prefix withholds it.
+    if not complete or assignments or not executable or len(executable) != len(segment):
+        return ""
+    if bash_parser.redirect_targets(segment) or not _test_or_lint_form(executable):
+        return ""
+    # A token that needs shell quoting, such as a -k expression or a glob, would not survive a
+    # space join. Every remaining token holds only shell-safe characters, so the joined text
+    # parses back to the same tokens and is the exact text the agent runs.
+    if any(shlex.quote(token) != token for token in executable):
+        return ""
+    standalone = " ".join(executable)
+    # The hook allows a standalone command through workflow_decision. Judging the named text
+    # with that same call keeps the correction and the later bare run on one verdict.
+    decision, _reason = workflow_decision(standalone, project_dir)
+    if decision != ALLOW:
+        return ""
+    standalone = core.sanitize(standalone)
+    # The shared core maps only CORRECTION_PREFIX to the run-once response. That module is
+    # mirrored into other repositories, so this form reuses the existing prefix.
+    return (f"{core.CORRECTION_PREFIX} Run exactly '{standalone}' as its own command. "
+            "That run is the required correction and not a variant")
+
+
+def _test_or_lint_form(executable: list) -> bool:
+    """Return whether a command launches pytest, Ruff, or unittest."""
+    program = executable[0]
+    if program in (PYTEST_PROGRAM, RUFF_PROGRAM):
+        return True
+    module = executable[1:MODULE_LAUNCH_END]
+    return _python_program(program) and module in TEST_OR_LINT_MODULE_LAUNCHES
 
 
 def _accepted_forms_hint(program: str, arguments: list) -> str:
