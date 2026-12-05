@@ -72,7 +72,6 @@ class DenyTest(unittest.TestCase):
         "rm -rf ~/.cache/foo",
         "rm -rf $HOME",
         "rm -rf /",
-        "git reset --hard HEAD~1",
     )
 
     def test_denied_commands_exit_two(self):
@@ -1375,9 +1374,11 @@ class ScheduledAndFilesystemTest(unittest.TestCase):
                 _, decision = run_hook(command)
                 self.assertEqual(decision, "")
 
-    def test_git_reset_hard_denies(self):
-        _, decision = run_hook("git reset --hard")
-        self.assertEqual(decision, "deny")
+    def test_git_reset_hard_asks(self):
+        for command in ("git reset --hard", "git reset --hard HEAD~1"):
+            with self.subTest(command=command):
+                _, decision = run_hook(command)
+                self.assertEqual(decision, "ask")
 
 
 class ForgeAndBranchTest(unittest.TestCase):

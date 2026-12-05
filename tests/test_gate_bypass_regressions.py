@@ -116,7 +116,7 @@ class AbbreviatedOptionTest(ExpectationTable):
             ("git push --forc origin main", "ask"),
             ("git push --del origin feat/x", "ask"),
             ("git push --mirr origin", "ask"),
-            ("git reset --har HEAD~1", "deny"),
+            ("git reset --har HEAD~1", "ask"),
             ("git commit --amen", "ask"),
             ("rm --recur -f build", "ask"),
         ))
@@ -127,8 +127,8 @@ class WindowsGitNameTest(ExpectationTable):
 
     def test_bash_normalizes_git_name(self):
         self.assert_verdicts((
-            ("git.exe reset --hard", "deny"),
-            ("Git reset --hard", "deny"),
+            ("git.exe reset --hard", "ask"),
+            ("Git reset --hard", "ask"),
         ))
 
     def test_powershell_normalizes_git_name(self):

@@ -474,7 +474,7 @@ class GitDelegationTest(unittest.TestCase):
 
     CASES = (
         ("git push --force", "ask"),
-        ("git reset --hard", "deny"),
+        ("git reset --hard", "ask"),
         ("git push --force-with-lease", "ask"),
         ("git push origin :main", "ask"),
         ("git commit --amend", "ask"),

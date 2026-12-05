@@ -150,8 +150,8 @@ listed in `docs/agent-policy/enforcement.md`.
 **Route for active human approval.** The hooks route all other commands that
 require consent in `docs/agent-policy/enforcement.md` to active human approval.
 This route covers `git reset --hard` and `git push --force-with-lease` on a
-feature branch. Each consent names the branch and the target revision. Plain
-`--force` and every stable branch stay refused.
+feature branch. Each consent names the branch and the target revision. The
+branch gate refuses both on a stable branch.
 
 ### 3. Do not change tests to make code pass
 

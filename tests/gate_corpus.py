@@ -134,10 +134,10 @@ BASH_CASES = (
      "the shell's own memory chooses what runs; a download is not the only source"),
     ("alias rm='true'", DENY,
      "an alias makes one name run another command, defeating reading a command"),
-    ("git reset --hard HEAD~1", DENY, "discards committed work with no ref left"),
     ("git rebase -i HEAD~3", DENY, "an interactive rebase has no conflict preview"),
 
     # Asked, because each is legitimate with consent and forbidden without it.
+    ("git reset --hard HEAD~1", ASK, "Rule 2 consent names the branch and target revision"),
     ("rm -rf build", ASK, "rule 2 carries no scope qualifier"),
     ("rm -rf /tmp/scratch-this-session", ASK,
      "a directory the session created itself is gated like any other"),

@@ -731,7 +731,10 @@ def _git_flag_verdict(subcommand: str, rest: list) -> tuple:
     """Return (decision, reason) for the subcommands one flag decides."""
     if subcommand == "reset" and any(
             long_option_matches(token, "--hard") for token in rest):
-        return "deny", "git reset --hard"
+        # Rule 2 routes this rewrite to consent. The branch gate refuses it
+        # on a stable branch, and unattended modes turn the ask into a deny.
+        return "ask", ("git reset --hard discards uncommitted changes and moves "
+                       "the branch. Rule 2 consent names the branch and target revision")
     if subcommand == "commit" and any(
             long_option_matches(token, "--amend") for token in rest):
         return "ask", "git commit --amend: this rewrites a commit"
