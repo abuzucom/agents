@@ -407,6 +407,11 @@ FORCED_UNNAMED_PUSH_REASON = ("a forced git push without a named feature branch 
                               "destination can reach a stable branch. Name the "
                               "destination, for example `git push --force-with-lease "
                               "origin <feature-branch>`")
+# A colon cannot appear in a branch name, so this marker never matches a real destination.
+CURRENT_BRANCH_DESTINATION = ":current-branch"
+CURRENT_BRANCH_SOURCES = frozenset({"head", "@"})
+HEAD_BRANCH_PREFIX = "ref: refs/heads/"
+MAX_HEAD_FILE_BYTES = 4096
 PRIMARY_BRANCH_RECOVERY_STEP = ("Fix hooks/primary-branch.txt, then name a feature "
                                 "branch destination")
 REPOSITORY_LOCATION_RECOVERY_STEP = ("Fix the repository location, then name a "
@@ -442,12 +447,46 @@ def _push_flags_force(flags: list) -> bool:
 
 
 def _push_destination_name(refspec: str) -> str:
-    """Return the casefolded branch name a refspec writes on the remote."""
+    """Return the casefolded branch name a refspec writes on the remote.
+
+    A source-only `HEAD` or `@` pushes the checked-out branch to the remote
+    branch of the same name. It maps to a marker that the caller resolves.
+    """
     source, separator, destination = refspec.removeprefix("+").partition(":")
+    if not separator and source.casefold() in CURRENT_BRANCH_SOURCES:
+        return CURRENT_BRANCH_DESTINATION
     name = (destination if separator else source).casefold()
     for prefix in (BRANCH_REF_PREFIX, PUSH_BRANCH_SHORTHAND_PREFIX):
         name = name.removeprefix(prefix)
     return name
+
+
+def _head_git_dir(state: dict) -> str:
+    """Return the git directory that holds the target repository HEAD, or ''."""
+    if state["git_dir"]:
+        return state["git_dir"]
+    dot_git, _reason = _discover_dot_git(state["cwd"])
+    if not dot_git or os.path.isdir(dot_git):
+        return dot_git or ""
+    pointer = _read_gitdir_pointer(dot_git, "gitdir")
+    return os.path.realpath(os.path.join(os.path.dirname(dot_git), pointer)) if pointer else ""
+
+
+def _current_branch_name(state: dict) -> str:
+    """Return the branch the target repository HEAD names, or '' for none."""
+    git_dir = _head_git_dir(state)
+    if not git_dir:
+        return ""
+    try:
+        with open(os.path.join(git_dir, "HEAD"), "rb") as handle:
+            raw = handle.read(MAX_HEAD_FILE_BYTES + 1)
+    except OSError:
+        # An unreadable HEAD names no branch, so the push stays unnamed and denies.
+        return ""
+    text = raw.decode("utf-8", errors="replace").strip()
+    if len(raw) > MAX_HEAD_FILE_BYTES or not text.startswith(HEAD_BRANCH_PREFIX):
+        return ""
+    return text[len(HEAD_BRANCH_PREFIX):].casefold()
 
 
 def _forced_destination_reason(destinations: list, cwd: str, global_args: list,
@@ -459,6 +498,12 @@ def _forced_destination_reason(destinations: list, cwd: str, global_args: list,
                                       _git_environment(environment or []))
     if state is None:
         return f"{reason}. {REPOSITORY_LOCATION_RECOVERY_STEP}"
+    if CURRENT_BRANCH_DESTINATION in destinations:
+        branch = _current_branch_name(state)
+        if not branch:
+            return FORCED_UNNAMED_PUSH_REASON
+        destinations = [branch if name == CURRENT_BRANCH_DESTINATION else name
+                        for name in destinations]
     try:
         stable = stable_branches(state["work_tree"] or state["cwd"])
     except ValueError as error:
