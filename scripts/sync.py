@@ -98,6 +98,8 @@ SHARED_FILES = [
     "tests/test_conflict_preview_reach.py",
     "tests/test_conflict_preview_review.py",
     "tests/test_merge_checked.py",
+    "tests/test_merge_resolution_guards.py",
+    "tests/test_conflict_preview_process.py",
     "tests/test_merge_checked_output.py",
     "tests/test_merge_checked_platform.py",
     "tests/test_merge_checked_review.py",
