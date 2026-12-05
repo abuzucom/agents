@@ -14,7 +14,29 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.0] (2026-12-05)
+## [2.75.9] (2026-12-05)
+
+### Added
+- `AGENTS.md` Authorization requires each recommendation to carry its true
+  reason. The text now reads "give one recommendation with the true
+  reason". It requires disclosure of any gate or sign-off cost. It
+  bans recommending or omitting an option to avoid a gate. The text states
+  that no check observes motive.
+- `skills/interactive-decisions/SKILL.md` step 3 carries the same
+  requirement. Step 4 still governs sign-off requests on gated acts.
+- `tests/test_recommendation_rule_text.py` pins the new Authorization
+  sentences, the skill step text, and the sentences that carry the removed
+  passages in every policy and skill copy.
+
+### Removed
+- `AGENTS.md` drops three redundant passages to stay under the size limit:
+  - Retry discipline drops "Stop after the second failure." The sentence
+    before it bars running a failing command more than twice.
+  - Branch naming drops the sentence on read-only inspection. "Repository
+    actions include reads" and "Invalid branches block every ordinary
+    repository action" carry it.
+  - Rule 13 drops "Never claim CI backing for such a rule." Its first
+    sentence bars any rule from claiming absent CI or tooling enforcement.
 
 ### Fixed
 - A pipe, `;`, or chain around a pytest, ruff, or unittest form that the gate
@@ -33,14 +55,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   its origin config constant `GITHUB_ORIGIN_CONFIG`.
 
 ### Changed
-- Route `git reset --hard` and `git push --force-with-lease` on a feature
-  branch to active human consent. Rule 18 names this route as its sole
-  exception. The branch gate refuses both on a stable branch.
-- Change the shared gate verdict for `git reset --hard` from deny to ask.
-  Unattended modes still deny it.
-- Remove seven `AGENTS.md` sentences that repeat a non-negotiable rule.
-  Non-negotiable rules 5 and 9 now require explicit consent and
-  authorization. The removal keeps the policy within its size limits.
 - Bind resolution patches to the reported candidate tree.
 - Verify patch paths before applying the patch to the temporary index and worktree.
 - Distinguish Git conflict relocations from tracked names with similar suffixes.
