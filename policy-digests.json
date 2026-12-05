@@ -14221,7 +14221,7 @@
     },
     "2.74.1": {
       "policy": {
-        "AGENTS.md": "d467fced20d61ebe60b9d9263146b2cd03c1e246921ac4c2fbfc454d658c5fd2",
+        "AGENTS.md": "a74ef81e82899b29e636f2a58a381b64d2ef8c2d336ed41198f38e0ed039aed5",
         "docs/agent-policy/adoption.md": "4c6aaeec627dbd988feed81b2932fc5e3b5151c594bfdc5d158f7291c1ea9800",
         "docs/agent-policy/clients.md": "7211d3e3e3d6d190cd68f2edbfb6a9a20a125720a35040b02f394b3410664028",
         "docs/agent-policy/enforcement.md": "b8fb9d397b193b1c056d2f50aa821dd3fe50b0f5399107923cea07382ac8135c",

@@ -32,9 +32,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
     sentence on read-only inspection. "Repository actions include reads"
     and "Invalid branches block every ordinary repository action" carry
     both.
-  - Rule 16 drops "Urgency never permits direct `gh`." The same rule
-    denies direct `gh`. Authorization bars urgent instructions from
-    widening the permitted tools.
+  - Rule 13 drops "Never claim CI backing for such a rule." Its first
+    sentence bars any rule from claiming absent CI or tooling enforcement.
 
 ## [2.74.0] (2026-12-04)
 
