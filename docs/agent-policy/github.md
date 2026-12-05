@@ -34,45 +34,44 @@ remote-tracking ref with this form:
 
 `python scripts/trusted_git.py fetch <repository> <remote> refs/tags/<tag>:refs/remotes/<name>/<tag>`
 
-Managed sandboxes may set `127.0.0.1:9`, `localhost:9`, or `[::1]:9` as a
-closed loopback proxy placeholder or block outbound sockets by default.
-`scripts/trusted_gh.py` strips loopback discard proxies on port 9 and reports
-connectivity failures with exit code 1. Exit code 2 marks a policy denial.
-Exit code 1 marks a runtime, timeout, proxy placeholder, or network failure.
-Exit code 1 never proves an authentication failure. On a network or
-unclassified failure, report proxy variable names and retry the wrapper once
-before the Git fallback. Do not change user proxy settings to bypass policy.
-Sandboxes may hide host credentials.
+Managed sandboxes may hide host credentials or block outbound sockets by
+default. Closed loopback proxy placeholders include `127.0.0.1:9`,
+`localhost:9`, and `[::1]:9`. `scripts/trusted_gh.py` strips loopback discard
+proxies on port 9. Exit code 2 marks policy denial. Exit code 1 marks runtime,
+timeout, proxy placeholder, or network failure. Exit code 1 never proves
+an authentication failure.
+
+For network or unclassified failures, report proxy variable names and retry
+the wrapper once before the Git fallback. Do not change user proxy settings
+to bypass policy.
 
 ## Comments
-Read and post issue and pull request comments over REST through these
-fixed wrapper forms:
+Use the fixed REST wrapper forms for issue and pull request comments.
 
 - `python scripts/trusted_gh.py comments <issue|pr> <number> [--page <n>]`
 - `python scripts/trusted_gh.py comment <issue|pr> <number> --body-file
   .comment-drafts/<file>`
 
-A read fetches one page of 100 comments. `--page` selects a page from 1 to
-1000 and defaults to 1. A full page prints a note naming the next page.
+The read form fetches one page of 100 comments. `--page` accepts 1 to 1000
+and defaults to 1. A full page prints the next page number.
 
-Both forms target the `origin` repository only. The command gate allows the
-read form on every branch state, a detached HEAD included. The post form asks
-for active human consent and stays denied on a detached HEAD. The wrapper
-accepts only a regular ASCII draft file directly in the git-ignored
-`.comment-drafts/` directory. Real newlines in the draft carry the line
-breaks.
+Both forms target only `origin`. The command gate allows reads on any branch
+state, including detached HEAD. Posting requires active human consent. The
+gate denies posting on detached HEAD. The wrapper accepts only a regular
+ASCII draft file directly in the git-ignored `.comment-drafts/` directory.
+Use real newlines for line breaks.
 
-Posting needs `os.open` support for `dir_fd` and `O_NOFOLLOW`. Windows lacks
-both. The post form exits 2 there and the read form still works.
+Posting requires `os.open` support for both `dir_fd` and `O_NOFOLLOW`. Windows
+lacks both. Posting exits 2 on Windows. Reads still work.
 
-Comments have no Git equivalent. A failed comment operation has no fallback.
-Report the blocker to the active human and stop.
+Comments have no Git equivalent or fallback. After a failed comment operation,
+report the blocker to the active human and stop.
 
-GitHub MCP `add_issue_comment` and `update_issue_comment` bypass the
-wrapper. `deny_mcp_github_writes.py` asks for consent on each call in
-Claude Code and Antigravity. Codex, Gemini, and unattended sessions deny
-them. Other MCP comment and review tools deny. Rule 17 still limits every
-comment to an active human request.
+GitHub MCP `add_issue_comment` and `update_issue_comment` bypass the wrapper.
+`deny_mcp_github_writes.py` asks for consent on each call in Claude Code and
+Antigravity. Codex, Gemini, and unattended sessions deny both calls. Other
+MCP comment and review tools deny. Rule 17 limits every comment to an active
+human request.
 
 ## REST write forms
 Sessions without GraphQL run these wrapper forms over REST. Each asks:

@@ -2,15 +2,15 @@
 Use the canonical `AGENTS.md` as the policy source.
 
 ## Validation paths
-Match the validation path to the change:
+Validate changes by type.
 
-- Executable behavior. Write a failing test. Run it. Implement the fix.
+- Executable behavior. Write and run a failing test before the fix.
 - Executable configuration. Add a behavioral test before changing behavior.
-- Policy, documentation, or comments. Run static validation before and after
+- Policy, documentation, or comments. Run static checks before and after
   editing. Do not create an artificial behavioral test.
 
 Run the focused test and related modules after implementation. Run the full
-suite once before the push. After a CI failure, read the logs and rerun only
+suite once before pushing. After CI failure, read the logs and rerun only
 failing modules. Run lint and static policy checks. Verify hook and CI wiring.
 Review the complete diff.
 
@@ -25,15 +25,15 @@ Copy the complete gate set. Include hooks, registrations, shared modules,
 tests, cited checkers, synchronization metadata, and policy copies.
 
 ## Adopt the local path gate whole
-`scripts/check_local_paths.py`, its test, the
-`.local-path-allowlist` that a human approved, and their hook and CI registrations form one gate.
-Adopt them in one transaction and one pull request. A checker without its
-allowlist is partial adoption under Rule 18.
+Adopt `scripts/check_local_paths.py`, the checker test, the `.local-path-allowlist`
+approved by a human, and the hook and CI registrations in one transaction and
+one pull request. A checker without the allowlist is partial adoption under
+Rule 18.
 
-Never land the allowlist after the checker. The trusted CI scan reads both
-from the base branch. A checker merged first fails every later pull request.
+Land the allowlist with the checker. Trusted CI reads both from the base
+branch. A checker merged first fails every later pull request.
 
-An empty allowlist records a disclosure with no approved entries. A missing
+An empty allowlist records disclosure with no approved entries. A missing
 allowlist means incomplete adoption. `check_gate_adoption.py` and
 `complete_gate_adoption.py` enforce the pair.
 
@@ -65,10 +65,6 @@ comments. Reject tags and moving branch references.
 
 Verify the current branch, remote URLs, and relevant file contents before
 inferring workflow scope.
-
-Branch examples include `fix/branch-name-validation`,
-`chore/synchronize-policy-copies`, and `docs/clarify-agent-branch-rules`.
-Avoid random or opaque names such as `chore/kind-thompson`.
 
 Do not leave `TODO`, `FIXME`, `XXX`, `HACK`, `later`, stubbed bodies, bare
 `pass`, `...`, or unexplained `NotImplementedError`.

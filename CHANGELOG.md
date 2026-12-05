@@ -14,6 +14,24 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.61.3] (2026-12-03)
+
+### Changed
+- Shorten rules for destructive actions, tests, draft PRs, checkout credentials,
+  ASCII prose, and gate adoption. Keep the recommended input examples.
+
+## [2.61.2] (2026-12-02)
+
+### Changed
+- Shorten authorization, gate adoption, and GitHub guidance. Fold the
+  covered input surfaces into the Rule 1 prohibition.
+
+## [2.61.1] (2026-12-01)
+
+### Changed
+- Shorten canonical and supporting policy text. Remove repeated branch
+  examples and point source setup instructions to the README.
+
 ## [2.61.0] (2026-11-30)
 
 ### Added
