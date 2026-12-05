@@ -590,11 +590,29 @@ def command_execution_violation(command: str, project_dir: str, tool_name: str) 
         reason = _powershell_metadata_reason(command, project_dir, roots)
         if reason:
             return GATE, reason
-    for segment in segments:
+    for index, segment in enumerate(segments):
         gate, reason = _segment_violation(segment, project_dir, roots)
         if reason:
-            return gate, reason
+            correction = _sole_form_correction(segment, (gate, reason), segments[index + 1:],
+                                               project_dir, roots)
+            return (gate, correction) if correction else (gate, reason)
     return GATE, ""
+
+
+def _sole_form_correction(segment: list, verdict: tuple, rest: list, project_dir: str,
+                          roots: tuple) -> str:
+    """Return the bare-command correction when one accepted form is the only violation, or ""."""
+    gate, reason = verdict
+    # The correction replaces only a denial from the command gate itself, so the gate that
+    # judged the segment stays the gate that reports it.
+    if gate != command_gate.GATE or not reason.startswith(command_gate.OPAQUE_REASON):
+        return ""
+    # Naming one bare form while another segment also fails would hide the other failure.
+    if any(_segment_violation(later, project_dir, roots)[1] for later in rest):
+        return ""
+    # The helper names the bare text only when command_gate.workflow_decision allows that exact
+    # text. _handle_pre_tool_use applies the same call when the agent submits the text alone.
+    return command_gate.standalone_form_correction(segment, project_dir)
 
 
 def _powershell_array_arguments(tokens: list) -> list:
