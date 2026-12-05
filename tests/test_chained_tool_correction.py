@@ -101,6 +101,8 @@ class ChainedToolCorrectionTest(unittest.TestCase):
         program = program_directory / "python"
         program.write_text("#!/bin/sh\n", encoding="utf-8")
         program.chmod(EXECUTABLE_MODE)
+        # Windows PATH lookup finds only names with a PATHEXT extension such as .bat.
+        (program_directory / "python.bat").write_text("@exit /b 0\n", encoding="utf-8")
         self.environment["PATH"] = os.pathsep.join([str(program_directory),
                                                     self.environment.get("PATH", "")])
         result = self.run_candidate(f"python -m pytest -q {TEST_FILE} | tail -5")

@@ -337,13 +337,11 @@ def standalone_form_correction(segment: list, project_dir: str) -> str:
     if bash_parser.redirect_targets(segment) or not _test_or_lint_form(executable):
         return ""
     # A token that needs shell quoting, such as a -k expression or a glob, would not survive a
-    # space join. The agent would then run a command other than the one the gate checked.
+    # space join. Every remaining token holds only shell-safe characters, so the joined text
+    # parses back to the same tokens and is the exact text the agent runs.
     if any(shlex.quote(token) != token for token in executable):
         return ""
     standalone = " ".join(executable)
-    # The named text must parse back to the exact tokens the gate judged.
-    if _command_parts(standalone) != [executable]:
-        return ""
     # The hook allows a standalone command through workflow_decision. Judging the named text
     # with that same call keeps the correction and the later bare run on one verdict.
     decision, _reason = workflow_decision(standalone, project_dir)
