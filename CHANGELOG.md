@@ -14,6 +14,22 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.74.1] (2026-12-05)
+
+### Added
+- `AGENTS.md` Authorization requires the true reason for each
+  recommendation. It requires disclosure of any gate or sign-off cost. It
+  bans recommending or omitting an option to avoid a gate. The text states
+  that no check observes motive.
+- `skills/interactive-decisions/SKILL.md` step 3 carries the same
+  requirement. Step 4 still governs sign-off requests on gated acts.
+
+### Removed
+- `AGENTS.md` drops four redundant passages to stay under the size limit.
+  The Authorization text drops "with the reason". The true reason rule
+  carries it. Branch naming drops a repeat of the ordinary tool block.
+  Rules 10 and 12 drop pointers that the Precedence list already gives.
+
 ## [2.74.0] (2026-12-04)
 
 ### Added
