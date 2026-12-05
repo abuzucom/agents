@@ -23,9 +23,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `quality-review-pr.yml` sets `freeman_reviewed`. A euler verdict, a pull
   request suite, another workflow file, a foreign app, a non-verdict title,
   and a check without a suite leave the head unreviewed. On a CI runner
-  without Node the test fails instead of skipping. The shared fake returns
-  every check to every lookup. A check under another persona's name or an
-  unknown name leaves the head unreviewed.
+  without Node the test fails instead of skipping.
 - `tests/test_freeman_review_inputs.py` pins the complete `with:` block of the
   `freeman` job.
 - `docs/pr-security-review.md` states the Freeman trust boundary. It names
