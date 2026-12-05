@@ -92,6 +92,10 @@ class ForcePushTest(unittest.TestCase):
     ASKED = (
         "git push --force origin feat/x",
         "git push -f origin feat/x",
+    )
+
+    # No named destination: the configured upstream can be a stable branch.
+    DENIED = (
         "git push --force-with-lease",
         "git -C /repo push --force",
     )
@@ -102,6 +106,13 @@ class ForcePushTest(unittest.TestCase):
                 code, decision = run_hook(command)
                 self.assertEqual(decision, "ask")
                 self.assertEqual(code, 0)
+
+    def test_unnamed_forced_pushes_deny(self):
+        for command in self.DENIED:
+            with self.subTest(command=command):
+                code, decision = run_hook(command)
+                self.assertEqual(decision, "deny")
+                self.assertEqual(code, BLOCKING_EXIT_CODE)
 
     def test_an_unattended_session_still_denies(self):
         code, decision = run_hook("git push --force", "bypassPermissions")
@@ -152,7 +163,7 @@ class AskTest(unittest.TestCase):
     def test_force_with_lease_not_exempt(self):
         """A lease does not make a history rewrite consented to."""
         _, decision = run_hook("git push --force-with-lease")
-        self.assertEqual(decision, "ask")
+        self.assertEqual(decision, "deny")
 
 
 class FailClosedTest(unittest.TestCase):
@@ -185,15 +196,20 @@ class EvasionTest(unittest.TestCase):
     DENIED = (
         "sudo rm -rf /",
         "rm -Rf ~",
-    )
-
-    ASKED = (
-        # Global-option forms reach the same verdict as the plain spelling.
-        # The verdict for a forced push is now ask; the property under test
-        # is that the spelling does not change it.
+        # Global-option and refspec forms of a forced push to a stable branch
+        # reach the same verdict as the plain spelling. The property under
+        # test is that the spelling does not change it.
         "git -C /repo push --force origin main",
         "git --no-pager push -f origin main",
         "git push -fu origin main",
+        "git push --force-with-lease=main:abc123",
+        "git push --force-if-includes=x origin main",
+        "git push origin +HEAD:main",
+        "git push origin +refs/heads/main:refs/heads/main",
+        "git push --mirror origin",
+    )
+
+    ASKED = (
         "rm -Rf /tmp/x",
         "rm -fR /tmp/x",
         "rm -r /tmp/x",
@@ -202,11 +218,6 @@ class EvasionTest(unittest.TestCase):
         "git -c core.quotepath=false commit --amend",
         "git --no-pager rebase main",
         "git --git-dir=/tmp/g --work-tree=/tmp/w rebase main",
-        "git push --force-with-lease=main:abc123",
-        "git push --force-if-includes=x origin main",
-        "git push origin +HEAD:main",
-        "git push origin +refs/heads/main:refs/heads/main",
-        "git push --mirror origin",
         "true; rm -rf /tmp/x",
         "ls | xargs rm -rf",
         "FOO=bar rm -rf /tmp/x",
@@ -248,6 +259,7 @@ class CommandBoundaryTest(unittest.TestCase):
         "sudo -n rm -rf /",
         "sudo -u root rm -rf /",
         "sudo --user root rm -rf ~",
+        "echo one\ngit push --force-with-lease origin main",
     )
 
     ASKED = (
@@ -259,7 +271,6 @@ class CommandBoundaryTest(unittest.TestCase):
         "xargs -0 rm -rf /tmp/x",
         "nice -n 10 rm -rf /tmp/x",
         "2>&1 rm -rf /tmp/x",
-        "echo one\ngit push --force-with-lease origin main",
     )
 
     def test_hidden_denials_are_denied(self):
@@ -856,7 +867,7 @@ class GitAliasTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
 
     def test_gated_alias_classified(self):
-        _repo_with_config(self.tmp.name, '[alias]\n\tnuke = push --force\n')
+        _repo_with_config(self.tmp.name, '[alias]\n\tnuke = push --force origin feat/x\n')
         _, decision = run_hook_in("git nuke", self.tmp.name)
         self.assertEqual(decision, "ask")
 

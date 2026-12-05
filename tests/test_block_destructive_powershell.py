@@ -473,9 +473,9 @@ class GitDelegationTest(unittest.TestCase):
     """git decisions come from the shared core, so both shells agree."""
 
     CASES = (
-        ("git push --force", "ask"),
+        ("git push --force", "deny"),
         ("git reset --hard", "ask"),
-        ("git push --force-with-lease", "ask"),
+        ("git push --force-with-lease", "deny"),
         ("git push origin :main", "ask"),
         ("git commit --amend", "ask"),
         ("git status", ""),

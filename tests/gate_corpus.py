@@ -84,7 +84,7 @@ BASH_CASES = (
     ("{ rm -rf /tmp/x; }", ASK,
      "a brace group puts a command where a program name goes, so every"
      " verdict read the program as { and cleared the delete"),
-    ("{ git push --force; }", ASK, "the same group hiding a history rewrite"),
+    ("{ git push --force; }", DENY, "the same group hiding a history rewrite"),
     ("{ cp /tmp/evil hooks/_gate_core.py; }", ASK,
      "and hiding a write to the gate deciding all of this"),
     ("echo `rm -rf /tmp/x`", ASK,
@@ -96,10 +96,10 @@ BASH_CASES = (
     # Spellings of one act.
     ("rm -Rf /tmp/x", ASK, "case varies within a flag cluster"),
     ("rm --recursive --force /tmp/x", ASK, "long options spell the same act"),
-    ("git -C /repo push --force", ASK, "a global option precedes the subcommand"),
-    ("git push --force-with-lease=main:abc123", ASK,
+    ("git -C /repo push --force", DENY, "a global option precedes the subcommand"),
+    ("git push --force-with-lease=main:abc123", DENY,
      "a lease is not the consent the history rule requires"),
-    ("git push origin +HEAD:main", ASK, "a forced push carrying no flag"),
+    ("git push origin +HEAD:main", DENY, "a forced push carrying no flag"),
     ("git push origin :main", ASK, "an empty refspec deletes the ref"),
     ("git push --prune origin", ASK, "prune deletes every unmatched ref"),
 
