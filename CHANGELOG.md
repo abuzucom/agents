@@ -16,28 +16,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [2.75.7] (2026-12-05)
 
-### Added
-- `AGENTS.md` Authorization requires each recommendation to carry its true
-  reason. The text now reads "give one recommendation with the true
-  reason". It requires disclosure of any gate or sign-off cost. It
-  bans recommending or omitting an option to avoid a gate. The text states
-  that no check observes motive.
-- `skills/interactive-decisions/SKILL.md` step 3 carries the same
-  requirement. Step 4 still governs sign-off requests on gated acts.
-- `tests/test_recommendation_rule_text.py` pins the new Authorization
-  sentences, the skill step text, and the sentences that carry the removed
-  passages in every policy and skill copy.
-
-### Removed
-- `AGENTS.md` drops three redundant passages to stay under the size limit:
-  - Retry discipline drops "Stop after the second failure." The sentence
-    before it bars running a failing command more than twice.
-  - Branch naming drops the sentence on read-only inspection. "Repository
-    actions include reads" and "Invalid branches block every ordinary
-    repository action" carry it.
-  - Rule 13 drops "Never claim CI backing for such a rule." Its first
-    sentence bars any rule from claiming absent CI or tooling enforcement.
-
 ### Fixed
 - A pipe, `;`, or chain around a pytest, ruff, or unittest form that the gate
   allows alone now names the exact bare command. The denial tells the agent to
@@ -62,6 +40,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Run a sleeping child for the timeout test probe and require that substitution.
   A real Git exit before the zero timeout check no longer passes the preview.
   The test also requires the preview to return before the sleeping child exits.
+- Give the `test_merge_checked.py::MergeCheckedTest` hook coverage shard the
+  existing 180 second resource time limit and an early start. A Windows runner
+  took 23.8 seconds of the 30 second default limit and exceeded it on other
+  runs. The shard test takes the label from test discovery and checks the
+  limit that the runner applies.
 
 ## [2.75.0] (2026-12-04)
 
