@@ -1030,10 +1030,23 @@ before it runs. A chained command or another process can move HEAD between
 that verdict and the merge. Merges run through
 `scripts/merge_checked.py <commit-id> --message-file <path>`, which routes
 to consent. The helper takes one full commit ID. It requires a branch HEAD
-and a clean tracked tree. It previews the merge of HEAD and the target and
-refuses a conflict. It builds the merge commit with `git merge-tree` and
-`git commit-tree`. The pre-commit and commit-msg hooks run on that merge
-in a temporary worktree. `git update-ref` moves the branch only while it
+and a clean tracked tree. It builds a candidate tree for HEAD and the target
+with `git merge-tree`. A conflict in a critical gate file stops the merge.
+This covers the hook inventory, policies, shared gate metadata, and the
+merge helper and its runtime checks. It also covers paths named by
+`shared-files.json` in either parent. Matching ignores case. The isolated
+preview and the candidate must identify the same conflicting paths.
+
+The checked merge helper may accept explicit resolutions for ordinary
+conflicts under Rule 18. It reports the candidate tree ID and affected paths.
+Prepare a Git patch against that tree. Place it below `.scratch/` and
+request consent for the same command with `--resolution-file <path>` after
+the message file argument. The patch must change each conflicting path and
+only those paths. The helper applies it in a temporary worktree. The
+pre-commit and commit-msg hooks run there. The conflict scanner checks the
+resulting staged tree before `git commit-tree` creates the merge commit.
+
+`git update-ref` moves the branch only while it
 still names the checked HEAD. The working tree changes only after that
 swap. A failed working tree update after the swap moves the branch back by
 the same compare and swap. The hooks are the repository's own commit hooks.
