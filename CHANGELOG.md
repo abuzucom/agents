@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.4] (2026-12-05)
+## [2.76.5] (2026-12-05)
 
 ### Added
 - `tests/test_freeman_skip_scope.py` runs the `quality-review-pr.yml` resolve
@@ -79,8 +79,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   form, an unresolved `GIT_DIR` included. `tests/test_tag_push_resolution.py`
   now expects a `--mirror` push to deny. The `--mirror` consent reason in
   `_push_flag_reason` goes away because the destination check denies first.
-  An unreadable `hooks/primary-branch.txt` deny reason names the recovery
-  step.
+  An unreadable `hooks/primary-branch.txt` or an unresolved repository
+  location names the recovery step in the deny reason. The
+  `hooks/block_destructive_bash.py` docstring lists the new deny and ask
+  forms.
 - Remove seven `AGENTS.md` sentences that repeat a non-negotiable rule.
   Non-negotiable rules 5 and 9 now require explicit consent and
   authorization. The removal keeps the policy within its size limits.

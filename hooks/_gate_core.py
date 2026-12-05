@@ -409,6 +409,8 @@ FORCED_UNNAMED_PUSH_REASON = ("a forced git push without a named feature branch 
                               "origin <feature-branch>`")
 PRIMARY_BRANCH_RECOVERY_STEP = ("Fix hooks/primary-branch.txt, then name a feature "
                                 "branch destination")
+REPOSITORY_LOCATION_RECOVERY_STEP = ("Fix the repository location, then name a "
+                                     "feature branch destination")
 FORCED_EVERY_BRANCH_REASON = ("a forced git push of every branch includes the stable "
                               "branches. Push one named feature branch instead")
 
@@ -456,7 +458,7 @@ def _forced_destination_reason(destinations: list, cwd: str, global_args: list,
     state, reason = _git_global_state(global_args or [], cwd,
                                       _git_environment(environment or []))
     if state is None:
-        return reason
+        return f"{reason}. {REPOSITORY_LOCATION_RECOVERY_STEP}"
     try:
         stable = stable_branches(state["work_tree"] or state["cwd"])
     except ValueError as error:

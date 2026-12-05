@@ -48,6 +48,8 @@ FEATURE_DESTINATION_PUSHES = (
 
 MALFORMED_PRIMARY_BRANCH = b"one\ntwo\n"
 PRIMARY_BRANCH_RECOVERY = "Fix hooks/primary-branch.txt, then name a feature branch destination"
+REPOSITORY_LOCATION_RECOVERY = ("Fix the repository location, then name a feature "
+                                "branch destination")
 
 
 class ForcedPushDestinationTest(unittest.TestCase):
@@ -106,6 +108,7 @@ class ForcedPushDestinationTest(unittest.TestCase):
             verdict = _gate_core.git_verdict(
                 ["push", "--force", "origin", "feat/x"], directory, [("GIT_DIR", "")])
         self.assertEqual(verdict[0], "deny")
+        self.assertIn(REPOSITORY_LOCATION_RECOVERY, verdict[1])
 
     def test_plain_directory_feature_push_asks(self):
         """The malformed file, not the plain directory, causes the deny above."""
