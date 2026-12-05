@@ -14,6 +14,23 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.74.0] (2026-12-05)
+
+### Added
+- `.github/workflows/quality-review-pr.yml` runs the agents-personas freeman
+  test review on every pull request. The `freeman` job reuses the euler
+  resolve job and waits for `Convention Sync Check` and `Immutable
+  Compliance` to pass. It sets no path filter and fails the `freeman / tests`
+  check on a BLOCK verdict. The resolve job skips a head that already holds a
+  Freeman verdict from this caller. `tests/test_freeman_review_wiring.py`
+  covers the job.
+
+### Changed
+- Every agents-personas caller pins version 1.3.8 at commit
+  `184ba25133d91581286055f92456170907f87d26`. The pin moves the uses: pins,
+  each `personas_ref`, the wiring test constants, `docs/pr-security-review.md`,
+  and the `.compliance-tree-exemptions.json` workflow keys and caller digest.
+
 ## [2.73.7] (2026-12-04)
 
 ### Added
