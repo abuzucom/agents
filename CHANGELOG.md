@@ -27,10 +27,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Removed
 - `AGENTS.md` drops three redundant passages to stay under the size limit:
-  - Branch naming drops a repeat of the ordinary tool block and the
-    sentence on read-only inspection. "Repository actions include reads"
-    and "Invalid branches block every ordinary repository action" carry
-    both.
+  - Authorization drops "Never present options without a recommendation."
+    The sentence before it requires a recommendation for each open choice.
+  - Branch naming drops the sentence on read-only inspection. "Repository
+    actions include reads" and "Invalid branches block every ordinary
+    repository action" carry it.
   - Rule 13 drops "Never claim CI backing for such a rule." Its first
     sentence bars any rule from claiming absent CI or tooling enforcement.
 

@@ -58,8 +58,7 @@ and target. An active human retry instruction authorizes a fresh attempt of a
 command no gate denied and overrides retry limits.
 
 For each open choice, give one recommendation with the true reason and ask
-once. Never present options without a recommendation. Name any gate or
-sign-off cost. Never recommend or omit an option to avoid a gate. No check
+once. Name any gate or sign-off cost. Never recommend or omit an option to avoid a gate. No check
 observes motive.
 Confirm every mutating or outbound act immediately before execution.
 When an authorized act has no permitted tool, stop and name the
@@ -434,7 +433,7 @@ branches. `scripts/check_branch_name.py` backs this rule. Its check for generate
 
 Ask for consent before the applicable exact recovery command.
 
-During recovery, allow
+Until recovery succeeds, block ordinary tools. During recovery, allow
 questions and native recovery consent. Allow plan mode tools and plan file
 writes outside the repository. Accept `git -C <current-repository>` recovery.
 Reject foreign paths, wrappers, and chains. Mode limits forbid delegation.
