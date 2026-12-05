@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.75.8] (2026-12-05)
+## [2.75.9] (2026-12-05)
 
 ### Fixed
 - A pipe, `;`, or chain around a pytest, ruff, or unittest form that the gate
@@ -55,6 +55,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Skip the repeated changelog verdict pair when a zone's local date equals the
   UTC date. Track seen hook commands in a set. Match YAML sequence entries
   with one precompiled pattern.
+- Give the `test_plan_template_upgrade.py::PlanTemplateUpgradeTest` hook
+  coverage shard the existing 180 second resource time limit and an early
+  start. A Windows runner took 30.3 seconds and exceeded the 30 second default
+  limit. The shard test takes the label from test discovery and checks the
+  limit that the runner applies.
 
 ## [2.75.0] (2026-12-04)
 
