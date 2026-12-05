@@ -8,6 +8,7 @@ import functools
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 
@@ -335,11 +336,17 @@ def standalone_form_correction(segment: list, project_dir: str) -> str:
         return ""
     if bash_parser.redirect_targets(segment) or not _test_or_lint_form(executable):
         return ""
+    # A token that needs shell quoting, such as a -k expression or a glob, would not survive a
+    # space join. The agent would then run a command other than the one the gate checked.
+    if any(shlex.quote(token) != token for token in executable):
+        return ""
     decision, _reason, _read_only = _program_verdict(executable, project_dir)
     if decision != ALLOW:
         return ""
     standalone = core.sanitize(" ".join(executable))
-    return (f"{core.TOOL_CORRECTION_PREFIX} Run exactly '{standalone}' as its own command. "
+    # The shared core maps only CORRECTION_PREFIX to the run-once response. That module is
+    # mirrored into other repositories, so this form reuses the existing prefix.
+    return (f"{core.CORRECTION_PREFIX} Run exactly '{standalone}' as its own command. "
             "That run is the required correction and not a variant")
 
 

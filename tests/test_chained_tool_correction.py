@@ -29,6 +29,8 @@ DENIAL_CASES = (
     "ruff check scripts && node script.js",
     f"pytest -q {TEST_FILE} > tests/output.txt; echo done",
     f"env pytest -q {TEST_FILE} | tail",
+    f"pytest -q -k 'alpha and beta' {TEST_FILE} | tail",
+    "pytest -q 'tests/*.py' | tail",
 )
 TRUSTED_ORIGIN_CONFIG = ('[core]\nbare = false\n[remote "origin"]\n'
                          "\turl = https://github.com/abuzucom/agents.git\n")
