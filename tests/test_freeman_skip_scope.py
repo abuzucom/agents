@@ -4,8 +4,8 @@
 The test executes the inline github-script code from quality-review-pr.yml
 under Node against a fake GitHub API. The fake answers check run lookups per
 check name. Each case reads the freeman_reviewed output. Only a Freeman
-verdict check from a GitHub Actions suite that belongs to this caller's own
-workflow_run execution marks the head as reviewed.
+verdict check from a GitHub Actions suite that belongs to a workflow_run
+execution of quality-review-pr.yml marks the head as reviewed.
 """
 import json
 import os
@@ -38,11 +38,16 @@ NAMED_LOOKUP = (
 CALLER_RUN = {"event": "workflow_run", "path": CALLER_PATH}
 
 
-@unittest.skipUnless(NODE, "node is not installed")
 class FreemanSkipScopeTest(unittest.TestCase):
-    """freeman_reviewed turns true only for a Freeman verdict from this caller."""
+    """freeman_reviewed turns true only for a Freeman verdict from a caller run."""
 
     def setUp(self) -> None:
+        # GitHub Actions sets CI. A CI runner without Node fails here instead
+        # of reporting a green run with no skip coverage.
+        if NODE is None and os.environ.get("CI"):
+            self.fail("node is not installed on the CI runner. Install Node to run the skip scope tests.")
+        if NODE is None:
+            self.skipTest("node is not installed")
         self.assertIn(SHARED_LOOKUP, NODE_RUNNER)
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
