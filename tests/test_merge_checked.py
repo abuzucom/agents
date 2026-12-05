@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Test the merge helper that moves the branch only by compare and swap."""
+import difflib
 import importlib.util
 import os
 import shutil
@@ -153,11 +154,72 @@ class MergeCheckedTest(unittest.TestCase):
         code, message = self.merge(self.ids["notes"])
         self.assertEqual(code, FAILURE_EXIT_CODE)
         self.assertIn("notes.txt", message)
+        self.assertIn("--resolution-file", message)
+        self.assert_untouched()
+
+    def write_resolution(self, target: str, path: str, content: str) -> Path:
+        """Write a patch against the merge tree in the fixture scratch directory."""
+        head = run_git(self.root, "rev-parse", "HEAD")
+        preview = subprocess.run(
+            ["git", "-C", str(self.root), "merge-tree", "--write-tree", head, target],
+            capture_output=True, env={**os.environ, **ISOLATED_ENVIRONMENT},
+            timeout=GIT_TIMEOUT_SECONDS, check=False,
+        )
+        self.assertEqual(preview.returncode, FAILURE_EXIT_CODE)
+        tree = preview.stdout.splitlines()[0].decode("ascii")
+        self.assertRegex(tree, r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+        original = subprocess.run(
+            ["git", "-C", str(self.root), "show", f"{tree}:{path}"],
+            capture_output=True, env={**os.environ, **ISOLATED_ENVIRONMENT},
+            timeout=GIT_TIMEOUT_SECONDS, check=True,
+        ).stdout
+        patch = difflib.diff_bytes(difflib.unified_diff, original.splitlines(keepends=True),
+                                   content.encode("utf-8").splitlines(keepends=True),
+                                   fromfile=f"a/{path}".encode(), tofile=f"b/{path}".encode())
+        resolution = self.message.with_name("resolution.patch")
+        resolution.write_bytes(f"Resolution-Tree: {tree}\n".encode("ascii") + b"".join(patch))
+        return resolution
+
+    def test_ordinary_conflict_accepts_resolution(self) -> None:
+        target = self.ids["notes"]
+        resolution = self.write_resolution(target, "notes.txt", "resolved\n")
+        arguments = [target, "--message-file", str(self.message),
+                     "--resolution-file", str(resolution), "--root", str(self.root)]
+        self.assertEqual(self.script.main(arguments), 0)
+        self.assertEqual(run_git(self.root, "show", "HEAD:notes.txt"), "resolved")
+        parents = run_git(self.root, "rev-list", "--parents", "--max-count=1", "HEAD").split()
+        self.assertEqual(parents[1:], [self.ids["head"], target])
+
+    def test_resolution_cannot_edit_other_paths(self) -> None:
+        target = self.ids["notes"]
+        resolution = self.write_resolution(target, "shared-files.json", "{}\n")
+        code, message = self.merge(target, resolution_file=resolution)
+        self.assertEqual(code, FAILURE_EXIT_CODE, message)
+        self.assertIn("conflicting paths", message)
+        self.assert_untouched()
+
+    def test_resolution_refuses_conflict_markers(self) -> None:
+        target = self.ids["notes"]
+        content = "<<<<<<< left\nleft\n=======\nright\n>>>>>>> right\n"
+        resolution = self.write_resolution(target, "notes.txt", content)
+        code, message = self.merge(target, resolution_file=resolution)
+        self.assertEqual(code, FAILURE_EXIT_CODE, message)
+        self.assertIn("conflict markers", message)
+        self.assertIn("notes.txt", message)
         self.assert_untouched()
 
     def test_manifest_conflict_refuses_merge(self) -> None:
         code, message = self.merge(self.ids["manifest"])
         self.assertEqual(code, FAILURE_EXIT_CODE)
+        self.assertIn("shared-files.json", message)
+        self.assert_untouched()
+
+    def test_gate_conflict_refuses_resolution(self) -> None:
+        target = self.ids["manifest"]
+        resolution = self.write_resolution(target, "shared-files.json", "{}\n")
+        code, message = self.merge(target, resolution_file=resolution)
+        self.assertEqual(code, FAILURE_EXIT_CODE, message)
+        self.assertIn("critical gate", message)
         self.assertIn("shared-files.json", message)
         self.assert_untouched()
 

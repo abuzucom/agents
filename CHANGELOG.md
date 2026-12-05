@@ -14,9 +14,22 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.74.0] (2026-12-04)
+## [2.75.2] (2026-12-05)
+
+### Changed
+- Bind resolution patches to the reported candidate tree.
+- Verify patch paths before applying the patch to the temporary index and worktree.
+- Distinguish Git conflict relocations from tracked names with similar suffixes.
+- Add test coverage for the existing preview timeout cleanup.
+
+## [2.75.0] (2026-12-04)
 
 ### Added
+- Accept explicit patches for ordinary conflicts in the checked merge helper.
+  Validate the resolved tree in a temporary worktree. Stop on conflicts in
+  critical gate files.
+- Read both parents' shared gate inventories during a checked merge.
+  Reject differences between the preview and candidate conflict paths.
 - Run the Freeman test review after Convention Sync Check and Immutable
   Compliance pass. Review every pull request path. Fail the check on a BLOCK
   verdict and skip heads that already have a Freeman verdict from this caller.
