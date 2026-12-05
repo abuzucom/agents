@@ -14,14 +14,6 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.73.8] (2026-12-05)
-
-### Fixed
-- A pipe, `;`, or chain around an accepted pytest, ruff, or unittest form now
-  names the exact bare command. The denial tells the agent to run it once
-  without asking. Unaccepted forms keep the stop response.
-  `tests/test_chained_tool_correction.py` covers both outcomes.
-
 ## [2.73.7] (2026-12-04)
 
 ### Added
