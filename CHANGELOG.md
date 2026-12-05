@@ -100,7 +100,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   compares each check name itself instead of relying on the API
   `check_name` filter alone.
 - `tests/test_review_verdict_execution.py` gives each check fixture the
-  caller's check name.
+  caller's check name. A new case gives the euler lookup a check under
+  another persona's name and requires `already_reviewed` to stay false.
 - The `freeman` job sets `critical_flows: ""`, `test_layout: ""`, and
   `include_advisory: false`. The caller sets these values itself. A later pin
   move cannot change these values without a caller edit.

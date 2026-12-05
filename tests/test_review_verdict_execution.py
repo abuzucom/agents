@@ -167,6 +167,15 @@ class ReviewVerdictExecutionTest(unittest.TestCase):
         spoof = build_check(suite=CALLER_SUITE + 1)
         self.assert_reviewed([spoof, build_check()], [{"event": "workflow_run"}], "true")
 
+    def test_euler_foreign_name_ignored(self) -> None:
+        # The fake API returns every check to every lookup. Only the
+        # resolve job's own name comparison rejects this check.
+        path, job_name, _ = CALLERS[0]
+        checks = [dict(build_check(), name="freeman / tests")]
+        runs = [{"event": "workflow_run", "path": path}]
+        outputs = self.run_caller(path, job_name, build_fixture(checks, runs))
+        self.assertEqual(outputs["already_reviewed"], "false")
+
 
 if __name__ == "__main__":
     unittest.main()
