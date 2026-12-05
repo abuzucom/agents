@@ -17,20 +17,26 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [2.75.9] (2026-12-05)
 
 ### Added
-- `tests/test_freeman_skip_scope.py` runs the `quality-review-pr.yml` resolve
-  script under Node against a fake GitHub API. Only a Freeman verdict from the
-  GitHub Actions app in a suite of a `workflow_run` execution of
-  `quality-review-pr.yml` sets `freeman_reviewed`. A euler verdict, a pull
-  request suite, another workflow file, a foreign app, a non-verdict title,
-  and a check without a suite leave the head unreviewed. On a CI runner
-  without Node the test fails instead of skipping. The shared fake returns
-  every check to every lookup. A check under another persona's name or an
-  unknown name leaves the head unreviewed.
-- `tests/test_freeman_review_inputs.py` pins the complete `with:` block of the
-  `freeman` job.
-- `docs/pr-security-review.md` states the Freeman trust boundary. It names
-  the pull request text the model reads, the wrapper write scopes, the skip
-  condition, and the fork rule.
+- `AGENTS.md` Authorization requires each recommendation to carry its true
+  reason. The text now reads "give one recommendation with the true
+  reason". It requires disclosure of any gate or sign-off cost. It
+  bans recommending or omitting an option to avoid a gate. The text states
+  that no check observes motive.
+- `skills/interactive-decisions/SKILL.md` step 3 carries the same
+  requirement. Step 4 still governs sign-off requests on gated acts.
+- `tests/test_recommendation_rule_text.py` pins the new Authorization
+  sentences, the skill step text, and the sentences that carry the removed
+  passages in every policy and skill copy.
+
+### Removed
+- `AGENTS.md` drops three redundant passages to stay under the size limit:
+  - Retry discipline drops "Stop after the second failure." The sentence
+    before it bars running a failing command more than twice.
+  - Branch naming drops the sentence on read-only inspection. "Repository
+    actions include reads" and "Invalid branches block every ordinary
+    repository action" carry it.
+  - Rule 13 drops "Never claim CI backing for such a rule." Its first
+    sentence bars any rule from claiming absent CI or tooling enforcement.
 
 ### Fixed
 - A pipe, `;`, or chain around a pytest, ruff, or unittest form that the gate
@@ -71,16 +77,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Skip the repeated changelog verdict pair when a zone's local date equals the
   UTC date. Track seen hook commands in a set. Match YAML sequence entries
   with one precompiled pattern.
-- The resolve job checks euler and Freeman verdicts through one
-  `verdictFromCaller` helper. Both personas share one filter chain. The
-  comment states the `workflow_run` scope the filter enforces. The helper
-  compares each check name itself instead of relying on the API
-  `check_name` filter alone.
-- `tests/test_review_verdict_execution.py` gives each check fixture the
-  caller's check name.
-- The `freeman` job sets `critical_flows: ""`, `test_layout: ""`, and
-  `include_advisory: false`. The caller sets these values itself. A later pin
-  move cannot change these values without a caller edit.
 
 ## [2.75.0] (2026-12-04)
 
