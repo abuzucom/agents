@@ -134,10 +134,13 @@ class ReviewVerdictExecutionTest(unittest.TestCase):
 
     def assert_reviewed(self, checks: list, suite_runs: list, expected: str) -> None:
         """Assert the already_reviewed output of every caller."""
-        for path, job_name, _check_name in CALLERS:
+        for path, job_name, check_name in CALLERS:
             with self.subTest(path=path):
                 caller_runs = [dict(run, path=run.get("path", path)) for run in suite_runs]
-                outputs = self.run_caller(path, job_name, build_fixture(checks, caller_runs))
+                # Each check carries the caller's own check name.
+                caller_checks = [dict(check, name=check_name) for check in checks]
+                fixture = build_fixture(caller_checks, caller_runs)
+                outputs = self.run_caller(path, job_name, fixture)
                 self.assertEqual(outputs["already_reviewed"], expected)
 
     def test_caller_verdict_marks_reviewed(self) -> None:
@@ -163,6 +166,15 @@ class ReviewVerdictExecutionTest(unittest.TestCase):
     def test_spoof_beside_caller_verdict(self) -> None:
         spoof = build_check(suite=CALLER_SUITE + 1)
         self.assert_reviewed([spoof, build_check()], [{"event": "workflow_run"}], "true")
+
+    def test_euler_foreign_name_ignored(self) -> None:
+        # The fake API returns every check to every lookup. Only the
+        # resolve job's own name comparison rejects this check.
+        path, job_name, _ = CALLERS[0]
+        checks = [dict(build_check(), name="freeman / tests")]
+        runs = [{"event": "workflow_run", "path": path}]
+        outputs = self.run_caller(path, job_name, build_fixture(checks, runs))
+        self.assertEqual(outputs["already_reviewed"], "false")
 
 
 if __name__ == "__main__":
