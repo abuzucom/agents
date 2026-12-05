@@ -16,6 +16,28 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [2.75.9] (2026-12-05)
 
+### Added
+- `AGENTS.md` Authorization requires each recommendation to carry its true
+  reason. The text now reads "give one recommendation with the true
+  reason". It requires disclosure of any gate or sign-off cost. It
+  bans recommending or omitting an option to avoid a gate. The text states
+  that no check observes motive.
+- `skills/interactive-decisions/SKILL.md` step 3 carries the same
+  requirement. Step 4 still governs sign-off requests on gated acts.
+- `tests/test_recommendation_rule_text.py` pins the new Authorization
+  sentences, the skill step text, and the sentences that carry the removed
+  passages in every policy and skill copy.
+
+### Removed
+- `AGENTS.md` drops three redundant passages to stay under the size limit:
+  - Retry discipline drops "Stop after the second failure." The sentence
+    before it bars running a failing command more than twice.
+  - Branch naming drops the sentence on read-only inspection. "Repository
+    actions include reads" and "Invalid branches block every ordinary
+    repository action" carry it.
+  - Rule 13 drops "Never claim CI backing for such a rule." Its first
+    sentence bars any rule from claiming absent CI or tooling enforcement.
+
 ### Fixed
 - A pipe, `;`, or chain around a pytest, ruff, or unittest form that the gate
   allows alone now names the exact bare command. The denial tells the agent to
@@ -55,11 +77,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Skip the repeated changelog verdict pair when a zone's local date equals the
   UTC date. Track seen hook commands in a set. Match YAML sequence entries
   with one precompiled pattern.
-- Give the `test_plan_template_upgrade.py::PlanTemplateUpgradeTest` hook
-  coverage shard the existing 180 second resource time limit and an early
-  start. A Windows runner took 30.3 seconds and exceeded the 30 second default
-  limit. The shard test takes the label from test discovery and checks the
-  limit that the runner applies.
 
 ## [2.75.0] (2026-12-04)
 
