@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.74.2] (2026-12-05)
+## [2.74.3] (2026-12-05)
 
 ### Added
 - `AGENTS.md` Authorization requires each recommendation to carry its true
@@ -29,9 +29,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   passages in every policy and skill copy.
 
 ### Removed
-- `AGENTS.md` drops three redundant passages to stay under the size limit:
-  - Authorization drops "Never present options without a recommendation."
-    The sentence before it requires a recommendation for each open choice.
+- `AGENTS.md` shortens or drops three passages to stay under the size limit:
+  - Authorization replaces "Never present options without a recommendation."
+    with the shorter "Never present bare options."
   - Branch naming drops the sentence on read-only inspection. "Repository
     actions include reads" and "Invalid branches block every ordinary
     repository action" carry it.

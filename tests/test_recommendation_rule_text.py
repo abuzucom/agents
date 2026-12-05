@@ -26,6 +26,7 @@ POLICY_COPIES = (
 AUTHORIZATION_SENTENCES = (
     "For each open choice, give one recommendation with the true reason and "
     "ask once.",
+    "Never present bare options.",
     "Name any gate or sign-off cost.",
     "Never recommend or omit an option to avoid a gate.",
     "No check observes motive.",
