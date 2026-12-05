@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.75.6] (2026-12-05)
+## [2.75.7] (2026-12-05)
 
 ### Fixed
 - A pipe, `;`, or chain around a pytest, ruff, or unittest form that the gate
@@ -40,6 +40,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Run a sleeping child for the timeout test probe and require that substitution.
   A real Git exit before the zero timeout check no longer passes the preview.
   The test also requires the preview to return before the sleeping child exits.
+- Rewrite two test regular expressions with disjoint line forms. A failed
+  match no longer backtracks across overlapping quantifiers. The workflow run
+  block test also requires at least one matched block.
+- Check the supporting file count before the combined size tests divide by it.
+- Close the cached hook workers of the list operator tests in
+  `tearDownModule`. A comment states the purpose of that cache.
+- Skip the repeated changelog verdict pair when a zone's local date equals the
+  UTC date. Track seen hook commands in a set. Match YAML sequence entries
+  with one precompiled pattern.
 
 ## [2.75.0] (2026-12-04)
 
