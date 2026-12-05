@@ -1,9 +1,10 @@
 name: quality-review-pr
 
-# Runs the abuzucom/agents-personas euler quality review on this repository's
-# pull requests beside the foucault security review. The wrapper loads the
-# engine, the euler policy, and the model adapter from the pinned
-# agents-personas commit, so this repository supplies no adapter files.
+# Runs the abuzucom/agents-personas euler quality review and freeman test
+# review on this repository's pull requests beside the foucault security
+# review. Each wrapper loads the engine, its persona policy, and the model
+# adapter from the pinned agents-personas commit. This repository supplies
+# no adapter files.
 #
 # The workflow_run trigger keeps this caller on default branch code. A pull
 # request cannot edit the reviewer. The caller subscribes to the Convention
@@ -50,6 +51,7 @@ jobs:
       tests_passed: ${{ steps.pr.outputs.tests_passed }}
       compliance_passed: ${{ steps.pr.outputs.compliance_passed }}
       already_reviewed: ${{ steps.pr.outputs.already_reviewed }}
+      freeman_reviewed: ${{ steps.pr.outputs.freeman_reviewed }}
     steps:
       - name: Resolve pull request from the head revision
         id: pr
@@ -125,11 +127,12 @@ jobs:
                 per_page: 100,
               },
             );
-            const verdictChecks = existingChecks.filter((check) =>
+            const isVerdictCheck = (check) =>
               check.app?.slug === 'github-actions' &&
               check.status === 'completed' &&
               /^VERDICT: (APPROVE|BLOCK|NEEDS-HUMAN)$/.test(
-                check.output?.title || ''));
+                check.output?.title || '');
+            const verdictChecks = existingChecks.filter(isVerdictCheck);
 
             // Any workflow with checks: write can publish a verdict title.
             // Only a check suite from this caller's own workflow_run
@@ -152,6 +155,22 @@ jobs:
             const callerVerdicts = await Promise.all(verdictChecks.map(fromCaller));
             const alreadyReviewed = callerVerdicts.includes(true);
 
+            // Freeman publishes its own check. Each persona skips only a
+            // head that its own check already judged. A euler verdict
+            // never suppresses the Freeman review.
+            const freemanChecks = await github.paginate(
+              github.rest.checks.listForRef,
+              {
+                ...context.repo,
+                ref: headSha,
+                check_name: 'freeman / tests',
+                per_page: 100,
+              },
+            );
+            const freemanVerdicts = await Promise.all(
+              freemanChecks.filter(isVerdictCheck).map(fromCaller));
+            const freemanReviewed = freemanVerdicts.includes(true);
+
             core.setOutput('found', 'true');
             core.setOutput('pr_number', String(pull.number));
             core.setOutput('base_sha', pull.base.sha);
@@ -161,6 +180,7 @@ jobs:
             core.setOutput('tests_passed', testsPassed ? 'true' : 'false');
             core.setOutput('compliance_passed', compliancePassed ? 'true' : 'false');
             core.setOutput('already_reviewed', alreadyReviewed ? 'true' : 'false');
+            core.setOutput('freeman_reviewed', freemanReviewed ? 'true' : 'false');
 
   review:
     needs: resolve
@@ -175,11 +195,11 @@ jobs:
       checks: write
       contents: read
       pull-requests: write
-    # agents-personas 1.0.0. Keep the uses: pin and personas_ref on the same
+    # agents-personas 1.3.8. Keep the uses: pin and personas_ref on the same
     # commit.
-    uses: abuzucom/agents-personas/.github/workflows/euler-quality-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6
+    uses: abuzucom/agents-personas/.github/workflows/euler-quality-review.yml@184ba25133d91581286055f92456170907f87d26
     with:
-      personas_ref: "1649e5c9710fd85d6cca12006e344af27a5404a6"
+      personas_ref: "184ba25133d91581286055f92456170907f87d26"
       pr_number: ${{ needs.resolve.outputs.pr_number }}
       base_sha: ${{ needs.resolve.outputs.base_sha }}
       head_sha: ${{ needs.resolve.outputs.head_sha }}
@@ -188,5 +208,34 @@ jobs:
       fail_on_block: true
       # The test suite holds destructive command fixtures for the gates.
       exclude_paths: "tests/**"
+    secrets:
+      MODEL_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+
+  freeman:
+    needs: resolve
+    if: >-
+      needs.resolve.outputs.found == 'true' &&
+      needs.resolve.outputs.freeman_reviewed == 'false' &&
+      needs.resolve.outputs.tests_passed == 'true' &&
+      needs.resolve.outputs.compliance_passed == 'true'
+    # The wrapper posts a pull request comment and publishes a check run.
+    # The job grants each permission that the reusable workflow uses.
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: write
+    # agents-personas 1.3.8. Keep the uses: pin and personas_ref on the same
+    # commit.
+    uses: abuzucom/agents-personas/.github/workflows/freeman-tests-review.yml@184ba25133d91581286055f92456170907f87d26
+    with:
+      personas_ref: "184ba25133d91581286055f92456170907f87d26"
+      pr_number: ${{ needs.resolve.outputs.pr_number }}
+      base_sha: ${{ needs.resolve.outputs.base_sha }}
+      head_sha: ${{ needs.resolve.outputs.head_sha }}
+      head_repo_url: ${{ needs.resolve.outputs.head_repo_url }}
+      head_repo_full_name: ${{ needs.resolve.outputs.head_repo_full_name }}
+      fail_on_block: true
+      # Freeman reviews tests. The job sets no path filter. Every pull
+      # request gets a review.
     secrets:
       MODEL_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
