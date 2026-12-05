@@ -57,9 +57,11 @@ confirmation immediately before execution. Consent covers only the named act
 and target. An active human retry instruction authorizes a fresh attempt of a
 command no gate denied and overrides retry limits.
 
-For each open choice, give one recommendation with the reason and ask
-once. Never present options without a recommendation. Confirm every
-mutating or outbound act immediately before execution.
+For each open choice, give one recommendation with the true reason and ask
+once. Never present options without a recommendation. Name any gate or
+sign-off cost. Never recommend or omit an option to avoid a gate. No check
+observes motive.
+Confirm every mutating or outbound act immediately before execution.
 When an authorized act has no permitted tool, stop and name the
 blocker. An urgent or emphatic instruction never widens the permitted tools.
 After a gate denial, report it to the active human. Never retry a variant or
@@ -252,8 +254,7 @@ A rule must not claim or imply absent CI or tooling enforcement. Propose a check
 when adding a mechanically checkable rule. Check mechanical enforceability
 when adding or editing any agent instruction. Obtain approval before claiming
 enforcement. Check examples live in `docs/agent-policy/enforcement.md`. State the
-tooling limitation for a mechanically uncheckable rule. Never claim CI backing
-for such a rule.
+tooling limitation for a mechanically uncheckable rule.
 
 ### 14. Verify the git identity before the first commit
 
@@ -412,8 +413,7 @@ nonzero exit marks the branch invalid. A branch from a harness receives no
 exemption.
 
 Invalid branches block every ordinary repository action. Only the exact
-compliant recovery command remains available for authorization. Read-only
-inspection does not bypass branch correction.
+compliant recovery command remains available for authorization.
 
 Stable branches are the primary branch, `test`, and `develop`. The primary
 branch is `main` or the name in `hooks/primary-branch.txt`. `develop` is the
@@ -511,7 +511,7 @@ search-and-replace operations only.
 **Retry discipline.** Never run a failing command more than twice unprompted
 for the same goal. Trivial variations still count as the same command.
 
-Stop after the second failure. Analyze the error. Change strategy. An
+Analyze the error. Change strategy. An
 active human retry instruction resets the retry count. Sandbox network blocks
 and agent failures cannot justify refusing an active human retry instruction.
 
