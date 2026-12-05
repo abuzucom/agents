@@ -35,6 +35,8 @@ DENIAL_CASES = (
 TRUSTED_ORIGIN_CONFIG = ('[core]\nbare = false\n[remote "origin"]\n'
                          "\turl = https://github.com/abuzucom/agents.git\n")
 UNTRUSTED_ORIGIN_CONFIG = "[core]\nbare = false\n"
+# Owner read, write, and execute let PATH lookup find the stub program.
+EXECUTABLE_MODE = 0o700
 
 
 class ChainedToolCorrectionTest(unittest.TestCase):
@@ -89,6 +91,19 @@ class ChainedToolCorrectionTest(unittest.TestCase):
     def test_untrusted_origin_keeps_response(self) -> None:
         (self.root / ".git" / "config").write_text(UNTRUSTED_ORIGIN_CONFIG, encoding="utf-8")
         result = self.run_candidate(f"pytest -q {TEST_FILE} | tail -5")
+        self.assertEqual(result.returncode, BLOCKING_EXIT_CODE, result.stdout)
+        self.assertTrue(result.stderr.strip().endswith(DENIAL_RESPONSE), result.stderr)
+        self.assertNotIn(CORRECTION_RESPONSE, result.stderr)
+
+    def test_repository_program_keeps_response(self) -> None:
+        program_directory = self.root / "bin"
+        program_directory.mkdir()
+        program = program_directory / "python"
+        program.write_text("#!/bin/sh\n", encoding="utf-8")
+        program.chmod(EXECUTABLE_MODE)
+        self.environment["PATH"] = os.pathsep.join([str(program_directory),
+                                                    self.environment.get("PATH", "")])
+        result = self.run_candidate(f"python -m pytest -q {TEST_FILE} | tail -5")
         self.assertEqual(result.returncode, BLOCKING_EXIT_CODE, result.stdout)
         self.assertTrue(result.stderr.strip().endswith(DENIAL_RESPONSE), result.stderr)
         self.assertNotIn(CORRECTION_RESPONSE, result.stderr)

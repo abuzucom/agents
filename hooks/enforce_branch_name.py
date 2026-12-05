@@ -610,6 +610,8 @@ def _sole_form_correction(segment: list, verdict: tuple, rest: list, project_dir
     # Naming one bare form while another segment also fails would hide the other failure.
     if any(_segment_violation(later, project_dir, roots)[1] for later in rest):
         return ""
+    # The helper names the bare text only when command_gate.workflow_decision allows that exact
+    # text. _handle_pre_tool_use applies the same call when the agent submits the text alone.
     return command_gate.standalone_form_correction(segment, project_dir)
 
 

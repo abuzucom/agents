@@ -340,10 +340,16 @@ def standalone_form_correction(segment: list, project_dir: str) -> str:
     # space join. The agent would then run a command other than the one the gate checked.
     if any(shlex.quote(token) != token for token in executable):
         return ""
-    decision, _reason, _read_only = _program_verdict(executable, project_dir)
+    standalone = " ".join(executable)
+    # The named text must parse back to the exact tokens the gate judged.
+    if _command_parts(standalone) != [executable]:
+        return ""
+    # The hook allows a standalone command through workflow_decision. Judging the named text
+    # with that same call keeps the correction and the later bare run on one verdict.
+    decision, _reason = workflow_decision(standalone, project_dir)
     if decision != ALLOW:
         return ""
-    standalone = core.sanitize(" ".join(executable))
+    standalone = core.sanitize(standalone)
     # The shared core maps only CORRECTION_PREFIX to the run-once response. That module is
     # mirrored into other repositories, so this form reuses the existing prefix.
     return (f"{core.CORRECTION_PREFIX} Run exactly '{standalone}' as its own command. "
