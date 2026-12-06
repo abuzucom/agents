@@ -13,8 +13,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_pi_broker_snapshot as snapshot_tests
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 BROKER = ROOT / "broker" / "pi_broker.py"
-TIMEOUT_SECONDS = 120
+TIMEOUT_SECONDS = read_guard_timeout_seconds()
 MAX_REQUEST_BYTES = 65536
 DENY_EXIT_CODE = 2
 UNRECORDED_TEXT = "could not record"

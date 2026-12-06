@@ -17,9 +17,11 @@ from pathlib import Path
 
 import yaml
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 NODE = shutil.which("node")
-TIMEOUT_SECONDS = 30
+TIMEOUT_SECONDS = read_guard_timeout_seconds()
 HEAD_SHA = "a" * 40
 BASE_SHA = "b" * 40
 OWNER = "example-owner"

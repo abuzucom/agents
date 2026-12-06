@@ -8,10 +8,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 QUESTION_HOOK = REPO_ROOT / "hooks" / "enforce_single_question.py"
 REINJECT_HOOK = REPO_ROOT / "hooks" / "reinject_agents_policy.py"
-HOOK_TIMEOUT_SECONDS = 30
+HOOK_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 DISCLOSURE_MARKER = "COMPACTION TEXT DISCLOSURE"
 FENCE = "```"
 SUMMARY_TEXT = "Summary:\n1. Primary request.\n   Fix the gate."

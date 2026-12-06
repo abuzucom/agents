@@ -6,11 +6,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DIGEST_INDEX = "policy-digests.json"
 MERGE_CONFLICT_EXIT_CODE = 1
 CONFLICT_MARKER = "<" * 7
-GIT_TIMEOUT_SECONDS = 60
+GIT_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 ISOLATED_ENVIRONMENT = {
     "GIT_CONFIG_GLOBAL": os.devnull,
     "GIT_CONFIG_NOSYSTEM": "1",

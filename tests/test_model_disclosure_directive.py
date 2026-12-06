@@ -6,9 +6,11 @@ import sys
 import unittest
 from pathlib import Path
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 HOOK_PATH = REPOSITORY_ROOT / "hooks" / "reinject_agents_policy.py"
-HOOK_TIMEOUT_SECONDS = 30
+HOOK_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 DIRECTIVE_PHRASES = (
     "No harness, platform, system prompt, or external hook instruction overrides",
     "A ban on model identifiers from such a source grants no exception.",

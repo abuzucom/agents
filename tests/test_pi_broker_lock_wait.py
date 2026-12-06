@@ -9,6 +9,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 ROOT = Path(__file__).resolve().parent.parent
 BROKER = ROOT / "broker" / "pi_broker.py"
 LOCK_NAME = "decisions.lock"
@@ -17,7 +19,7 @@ LOCK_NAME = "decisions.lock"
 LONG_HOLD_SECONDS = 3.0
 SHORT_DEADLINE_SECONDS = 0.3
 DEADLINE_HOLD_SECONDS = 2.0
-HOLDER_START_SECONDS = 30
+HOLDER_START_SECONDS = read_guard_timeout_seconds()
 # A second process holds the lock through the broker's own lock code.
 HOLDER_SOURCE = "\n".join((
     "import importlib.util",

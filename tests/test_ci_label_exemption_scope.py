@@ -18,7 +18,9 @@ sys.path.insert(0, str(REPOSITORY_ROOT / "scripts"))
 import _gate_core as core
 import check_gate_pr_integrity
 
-GIT_TIMEOUT_SECONDS = 30
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
+GIT_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 LABEL = sorted(core.CI_REQUIRED_LABELS)[0]
 REMINDER = f"Waiting on the {LABEL} label."
 IDENTITY = ["-c", "user.name=Example Tester", "-c", "user.email=tester@example.invalid",

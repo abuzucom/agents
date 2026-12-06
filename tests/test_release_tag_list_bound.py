@@ -5,8 +5,9 @@ import sys
 import unittest
 
 from tests.test_release_check_tag import RELEASE_PATH, load_release
+from tests.shard_guard_timeout import read_guard_timeout_seconds
 
-TIMEOUT_SECONDS = 30
+TIMEOUT_SECONDS = read_guard_timeout_seconds()
 STABLE_TAG = "v1.2.3\n"
 
 

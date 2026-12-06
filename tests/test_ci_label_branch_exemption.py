@@ -18,9 +18,11 @@ sys.path.insert(0, str(REPOSITORY_ROOT / "hooks"))
 import _gate_core as core
 import deny_mcp_github_writes as gate
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 HOOK_PATH = REPOSITORY_ROOT / "hooks" / "reinject_agents_policy.py"
-HOOK_TIMEOUT_SECONDS = 30
-GIT_TIMEOUT_SECONDS = 30
+HOOK_TIMEOUT_SECONDS = read_guard_timeout_seconds()
+GIT_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 LABEL = sorted(core.CI_REQUIRED_LABELS)[0]
 REMINDER = f"The check stays red until a person adds the {LABEL} label."
 FIXTURE_PATH = "hooks/check.txt"

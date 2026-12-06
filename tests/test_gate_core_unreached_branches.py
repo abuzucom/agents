@@ -15,12 +15,13 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from hooks import _gate_core as core
+from tests.shard_guard_timeout import read_guard_timeout_seconds
 
 ACCOUNT_DENY_REASON = "account and group deletion is prohibited for agents"
 SHELL_ALIAS_HIDES_WRITE = "git shell alias may hide a Git write"
 SHELL_ALIAS_UNINSPECTABLE = "git shell alias may execute an uninspectable command"
 SHELL_ALIAS_UNPARSABLE = "git shell alias could not be inspected"
-TIMEOUT_SECONDS = 30
+TIMEOUT_SECONDS = read_guard_timeout_seconds()
 
 
 class AccountDeletionVerdictTest(unittest.TestCase):
