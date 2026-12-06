@@ -86,7 +86,8 @@ class ShellEnforcementTest(NativeGateCase):
                            check=True, capture_output=True)
             for client, tool, key in SHELL_KEYS:
                 with self.subTest(client=client):
-                    result = self.run_call(client, tool, {key: "git push --force-with-lease"},
+                    result = self.run_call(client, tool,
+                                           {key: "git push --force-with-lease origin feat/x"},
                                            repository)
                     expected = "force_ask" if client == "antigravity" else "deny"
                     self.assertEqual(native_decision(client, result), expected)
