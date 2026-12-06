@@ -16,7 +16,9 @@ REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPOSITORY_ROOT / "hooks"))
 import _gate_core as core
 
-GIT_TIMEOUT_SECONDS = 30
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
+GIT_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 LABEL = sorted(core.CI_REQUIRED_LABELS)[0]
 CHECKER_PATH = Path(*core.CI_LABEL_CHECKER_PARTS)
 PATHSPEC = core.LITERAL_ICASE_PATHSPEC

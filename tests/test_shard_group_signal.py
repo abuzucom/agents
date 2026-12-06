@@ -45,8 +45,10 @@ class GroupSignalFailureTest(unittest.TestCase):
         self.assertIn("refused", report)
 
     def test_missing_group_stops_process(self):
-        self.terminate_with_group_error(ProcessLookupError("gone"))
+        report = self.terminate_with_group_error(ProcessLookupError("gone"))
         self.assertIsNotNone(self.process.poll())
+        self.assertIn(f"could not signal process group {self.process.pid}", report)
+        self.assertIn("gone", report)
 
 
 if __name__ == "__main__":

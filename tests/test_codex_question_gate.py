@@ -11,9 +11,11 @@ import sys
 import unittest
 from pathlib import Path
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 ROOT = Path(__file__).resolve().parent.parent
 ADAPTER = ROOT / "hooks" / "native_client_gate.py"
-TIMEOUT_SECONDS = 60
+TIMEOUT_SECONDS = read_guard_timeout_seconds()
 DENY_EXIT = 2
 QUESTION_TOOL = "request_user_input"
 

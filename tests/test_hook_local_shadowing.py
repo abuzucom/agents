@@ -15,8 +15,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 ROOT = Path(__file__).resolve().parent.parent
-TIMEOUT_SECONDS = 60
+TIMEOUT_SECONDS = read_guard_timeout_seconds()
 DENY_EXIT = 2
 MARKER_VARIABLE = "LOCAL_SHADOW_MARKER_DIRECTORY"
 DELEGATING_TEXT = "Please run git merge --abort to clear the conflict."

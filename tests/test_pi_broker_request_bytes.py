@@ -12,9 +12,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 ROOT = Path(__file__).resolve().parent.parent
 BROKER = ROOT / "broker" / "pi_broker.py"
-TIMEOUT_SECONDS = 120
+TIMEOUT_SECONDS = read_guard_timeout_seconds()
 DENY_EXIT_CODE = 2
 INVALID_UTF8 = b'{"tool": "\xff\xfe"}'
 

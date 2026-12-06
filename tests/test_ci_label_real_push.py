@@ -18,7 +18,9 @@ sys.path.insert(0, str(REPOSITORY_ROOT / "hooks"))
 import _gate_core as core
 import _git_probe
 
-GIT_TIMEOUT_SECONDS = 30
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
+GIT_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 LABEL = sorted(core.CI_REQUIRED_LABELS)[0]
 FEATURE_BRANCH = "feat/example-work"
 # A non-ASCII branch name. Strict UTF-8 decoding must still resolve it.

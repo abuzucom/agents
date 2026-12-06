@@ -42,11 +42,19 @@ class ShardLabelMatchTest(unittest.TestCase):
         for label in (HEAVY_LABEL, "tests/" + HEAVY_LABEL, HEAVY_LABEL + ".test_case"):
             with self.subTest(label=label):
                 self.assertTrue(shard_runner.is_resource_heavy(label))
+                self.assertEqual(
+                    shard_runner.matching_shard_label(
+                        label, shard_runner.RESOURCE_HEAVY_TEST_SHARDS),
+                    HEAVY_LABEL)
 
     def test_heavy_label_lookalikes_differ(self):
         for label in (HEAVY_LABEL + "Extra", ORDINARY_LABEL):
             with self.subTest(label=label):
                 self.assertFalse(shard_runner.is_resource_heavy(label))
+                self.assertEqual(
+                    shard_runner.matching_shard_label(
+                        label, shard_runner.RESOURCE_HEAVY_TEST_SHARDS),
+                    "")
 
     def test_priority_follows_listed_order(self):
         index = shard_runner.PRIORITY_TEST_SHARDS.index(HEAVY_LABEL)

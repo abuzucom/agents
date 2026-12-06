@@ -13,13 +13,14 @@ import unittest
 from pathlib import Path
 
 from tests.read_only_branch_support import BLOCKING_EXIT_CODE, BranchFixture, decision
+from tests.shard_guard_timeout import read_guard_timeout_seconds
 
 ROOT = Path(__file__).resolve().parent.parent
 HOOKS = ROOT / "hooks"
 CLIENT = "pi"
 INVALID_BRANCH = "claude/pi-client-fixture"
 RECOVERY_COMMAND = "git branch -m fix/recovered"
-HOOK_TIMEOUT_SECONDS = 30
+HOOK_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 USAGE_ERROR_TEXT = "invalid choice"
 UNKNOWN_CLIENT_TEXT = "unknown --client value"
 MCP_DELETE = "mcp__github__delete_repository"

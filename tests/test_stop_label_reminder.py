@@ -12,9 +12,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HOOK_PATH = REPO_ROOT / "hooks" / "reinject_agents_policy.py"
-HOOK_TIMEOUT_SECONDS = 30
+HOOK_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 REMINDER = "Done. CI stays red until a person adds the gate-change-approved label."
 CLEAN = "Done. The hook refuses label reminders."
 

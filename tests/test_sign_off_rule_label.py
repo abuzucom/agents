@@ -11,11 +11,13 @@ import sys
 import unittest
 from pathlib import Path
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 ROOT = Path(__file__).resolve().parent.parent
 QUESTION_HOOK = ROOT / "hooks" / "enforce_single_question.py"
 CONSENT_HOOK = ROOT / "hooks" / "require_consent.py"
 NATIVE_GATE = ROOT / "hooks" / "native_client_gate.py"
-TIMEOUT_SECONDS = 60
+TIMEOUT_SECONDS = read_guard_timeout_seconds()
 SIGN_OFF = "(Requires sign-off)"
 RECOMMENDED = "(Recommended)"
 GATED_RULES = (2, 3, 6, 9, 22)

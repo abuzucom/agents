@@ -17,8 +17,9 @@ from pathlib import Path
 
 from tests.test_release_draft_lookup import find_step
 from tests.test_release_workflow_wiring import load_workflow
+from tests.shard_guard_timeout import read_guard_timeout_seconds
 
-TIMEOUT_SECONDS = 30
+TIMEOUT_SECONDS = read_guard_timeout_seconds()
 TAG = "v9.8.7"
 REPOSITORY = "example-owner/example-repository"
 INSPECT_STEP = "Inspect existing draft"

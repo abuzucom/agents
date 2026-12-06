@@ -16,8 +16,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 ROOT = Path(__file__).resolve().parent.parent
-TIMEOUT_SECONDS = 120
+TIMEOUT_SECONDS = read_guard_timeout_seconds()
 DENY_EXIT = 2
 MARKER_VARIABLE = "STDLIB_SHADOW_MARKER_DIRECTORY"
 PLANTED_MODULES = ("sys", "os", "json", "functools", "argparse", "re", "subprocess",

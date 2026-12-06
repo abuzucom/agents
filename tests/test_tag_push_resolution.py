@@ -11,9 +11,11 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "hooks"))
 import _gate_core
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 FIXTURE_OBJECT_ID = "0123456789abcdef0123456789abcdef01234567"
 BLOCKING_EXIT_CODE = 2
-TIMEOUT_SECONDS = 30
+TIMEOUT_SECONDS = read_guard_timeout_seconds()
 
 
 def build_repository(root: Path) -> Path:
