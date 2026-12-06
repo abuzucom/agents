@@ -23,6 +23,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   temporary base object link and the restored alternates file.
 - `tests/test_compliance_info_dir.py` covers the removal of an
   `objects/info` directory that the checker created.
+- `tests/test_compliance_store_isolation.py` shows that the candidate
+  object store never satisfies the base commit check.
 - `tests/shard_guard_timeout.py` derives a per-call guard timeout from the
   shard limit. The guard is half of `AGENTS_TEST_SHARD_TIMEOUT_SECONDS`.
   `tests/test_shard_guard_timeout.py` covers the default, a raised limit,
