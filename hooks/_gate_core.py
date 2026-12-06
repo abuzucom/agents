@@ -449,7 +449,7 @@ def _push_flags_force(flags: list) -> bool:
 def _push_destination_name(refspec: str) -> str:
     """Return the casefolded branch name a refspec writes on the remote.
 
-    A source-only `HEAD` or `@` pushes the checked-out branch to the remote
+    A `HEAD` or `@` with no colon pushes the checked-out branch to the remote
     branch of the same name. It maps to a marker that the caller resolves.
     """
     source, separator, destination = refspec.removeprefix("+").partition(":")

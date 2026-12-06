@@ -14,6 +14,13 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.76.7] (2026-12-06)
+
+### Fixed
+- The forced push destination wording in `CHANGELOG.md`, `hooks/_gate_core.py`,
+  and `tests/test_forced_push_destination.py` drops a term from
+  `scripts/prose_bans.txt`. The agent prose gate failed on it.
+
 ## [2.76.6] (2026-12-05)
 
 ### Added
@@ -82,8 +89,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   An unreadable `hooks/primary-branch.txt` or an unresolved repository
   location names the recovery step in the deny reason. The
   `hooks/block_destructive_bash.py` docstring lists the new deny and ask
-  forms. A source-only `HEAD` or `@` resolves to the branch the target
-  repository HEAD names. A feature branch asks. A stable branch, a detached
+  forms. A `HEAD` or `@` refspec with no colon resolves to the branch the
+  target repository HEAD names. A feature branch asks. A stable branch, a detached
   HEAD, or an unreadable HEAD denies.
 - Remove seven `AGENTS.md` sentences that repeat a non-negotiable rule.
   Non-negotiable rules 5 and 9 now require explicit consent and

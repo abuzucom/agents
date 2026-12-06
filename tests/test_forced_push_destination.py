@@ -3,7 +3,7 @@
 The branch gate reads only the local checked-out branch. A forced push from
 a feature branch can still name a stable branch as its destination. The
 shared gate in `hooks/_gate_core.py` therefore reads the refspec
-destination. A source-only `HEAD` or `@` resolves to the branch the target
+destination. A `HEAD` or `@` with no colon resolves to the branch the target
 repository's HEAD names. A forced push with no named destination denies,
 because the configured upstream can be a stable branch. A forced push to a
 feature destination keeps its consent route.
@@ -142,7 +142,7 @@ class ForcedPushDestinationTest(unittest.TestCase):
 
 
 class CurrentBranchDestinationTest(unittest.TestCase):
-    """A source-only HEAD or @ pushes the branch the target HEAD names."""
+    """A HEAD or @ with no colon pushes the branch the target HEAD names."""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -150,7 +150,7 @@ class CurrentBranchDestinationTest(unittest.TestCase):
         self.root = Path(temporary.name)
 
     def assert_all(self, expected: str) -> None:
-        """Assert one verdict for every source-only current branch push."""
+        """Assert one verdict for every current branch push."""
         for args in CURRENT_BRANCH_PUSHES:
             with self.subTest(args=args):
                 self.assertEqual(push_verdict_in(self.root, args)[0], expected)
