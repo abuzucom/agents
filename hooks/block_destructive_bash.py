@@ -17,14 +17,16 @@ that reads the string lets each of those through while appearing to work.
 Two outcomes, because two different rules are in play:
 
 `deny` covers commands with no legitimate form in this workflow: a recursive
-`rm` aimed at `/`, `~`, or `$HOME`, a bare `git push --force`/`-f`, and
-`git reset --hard`. It prints the reason on stderr and exits 2, so the block
-holds wherever stdout JSON is ignored.
+`rm` aimed at `/`, `~`, or `$HOME`, `git push --mirror`, and a forced push
+to a stable branch or `master` or with no named destination. It prints the
+reason on stderr and exits 2, so the block holds wherever stdout JSON is
+ignored.
 
 `ask` covers acts that are legitimate with the user's consent and forbidden
-without it: a recursive `rm` against any other target, the
-`--force-with-lease` family, `git push --mirror`, `git push --delete`, a
-forced (`+`) refspec, `git commit --amend`, `git rebase`, and
+without it: a recursive `rm` against any other target, a forced push to a
+named feature branch through `--force`, `-f`, the `--force-with-lease`
+family, or a `+` refspec, `git reset --hard`, `git push --delete`,
+`git commit --amend`, `git rebase`, and
 `git filter-branch`. Routing these through the permission prompt puts the
 decision where AGENTS.md puts it, with the human, at the act. Rule 2 carries
 no scope qualifier, so a scratch directory the session created itself is

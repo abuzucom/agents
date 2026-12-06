@@ -14,7 +14,14 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.75.11] (2026-12-05)
+## [2.76.7] (2026-12-06)
+
+### Fixed
+- The forced push destination wording in `CHANGELOG.md`, `hooks/_gate_core.py`,
+  and `tests/test_forced_push_destination.py` drops a term from
+  `scripts/prose_bans.txt`. The agent prose gate failed on it.
+
+## [2.76.6] (2026-12-05)
 
 ### Added
 - `tests/test_freeman_skip_scope.py` runs the `quality-review-pr.yml` resolve
@@ -67,6 +74,27 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   its origin config constant `GITHUB_ORIGIN_CONFIG`.
 
 ### Changed
+- Route `git reset --hard` and `git push --force-with-lease` on a feature
+  branch to active human consent. Rule 18 names this route as its sole
+  exception. The gates refuse both on a stable branch.
+- Change the shared gate verdict for `git reset --hard` from deny to ask.
+  Unattended modes still deny it.
+- Deny a forced push to a stable branch or `master`, or one that names no
+  destination. `--mirror`, `--all`, and an unreadable
+  `hooks/primary-branch.txt` also deny. A forced push to a named feature
+  branch still asks. `tests/test_forced_push_destination.py` covers each
+  form, an unresolved `GIT_DIR` included. `tests/test_tag_push_resolution.py`
+  now expects a `--mirror` push to deny. The `--mirror` consent reason in
+  `_push_flag_reason` goes away because the destination check denies first.
+  An unreadable `hooks/primary-branch.txt` or an unresolved repository
+  location names the recovery step in the deny reason. The
+  `hooks/block_destructive_bash.py` docstring lists the new deny and ask
+  forms. A `HEAD` or `@` refspec with no colon resolves to the branch the
+  target repository HEAD names. A feature branch asks. A stable branch, a detached
+  HEAD, or an unreadable HEAD denies.
+- Remove seven `AGENTS.md` sentences that repeat a non-negotiable rule.
+  Non-negotiable rules 5 and 9 now require explicit consent and
+  authorization. The removal keeps the policy within its size limits.
 - Bind resolution patches to the reported candidate tree.
 - Verify patch paths before applying the patch to the temporary index and worktree.
 - Distinguish Git conflict relocations from tracked names with similar suffixes.
