@@ -33,7 +33,7 @@ of `quality-review-pr.yml`. The job compares the check name itself. A fork
 pull request gets a skipped check and no provider key.
 
 Both callers pin the reusable workflow and `personas_ref` to agents-personas
-commit `184ba25133d91581286055f92456170907f87d26`, version 1.3.8. Keeping one
+commit `9d9b9e719975ee42e0add010fb51ac068f5eeda8`, version 1.6.2. Keeping one
 revision for both means the policy and its runner never diverge. Change the
 pin only on purpose. Record the change in `CHANGELOG.md`.
 

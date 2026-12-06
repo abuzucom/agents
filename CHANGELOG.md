@@ -14,11 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.9] (2026-12-06)
+## [2.76.10] (2026-12-06)
 
 ### Changed
 - Condense agent policy and supporting guidance. Keep the current compaction
   and gate requirements. Regenerate policy copies and digests.
+- Pin all persona review workflows to agents-personas 1.6.2 at commit
+  `9d9b9e719975ee42e0add010fb51ac068f5eeda8`. Update every `uses:` pin and
+  `personas_ref`, the wiring test constants, `docs/pr-security-review.md`,
+  and the label caller digest in `.compliance-tree-exemptions.json`
+  together. The 1.6.2 wrappers keep the same inputs, secrets, and
+  permissions. Version 1.6.2 adds no new persona.
 - Rule 14 again forbids proceeding past Git's automatic identity warning.
 
 ### Fixed
