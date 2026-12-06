@@ -14,12 +14,13 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.20] (2026-12-06)
+## [2.76.21] (2026-12-06)
 
 ### Added
 - `tests/shard_guard_timeout.py` derives a per-call guard timeout from the
   shard limit. The guard is half of `AGENTS_TEST_SHARD_TIMEOUT_SECONDS`.
-  `tests/test_shard_guard_timeout.py` covers the default and a raised limit.
+  `tests/test_shard_guard_timeout.py` covers the default, a raised limit,
+  and malformed limits. Expected values derive from the runner default.
 - `tests/test_windows_shard_timeout.py` pins the Windows shard limit. Only
   the `tests-windows` run step sets `AGENTS_TEST_SHARD_TIMEOUT_SECONDS`.
 - `tests/test_complete_gate_adoption_install.py` covers the rewrite of
