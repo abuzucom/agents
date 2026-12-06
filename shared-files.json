@@ -34,7 +34,7 @@
     "scripts/check_local_paths.py": "9b12d12d3da1f44ca6756f331b22586ba32bf907af1e1703c0f91cace0f9db11",
     "scripts/check_native_hook_launchers.py": "bf75517a89af52f7e8615a060d76f045722188784d5d69eb8fc315576a478584",
     "scripts/check_shared_neutrality.py": "1d2e69ca0c7b7db1bcf4c0b30bf2e7caa21c65a7a66c5d9c557f1f29677359ad",
-    "scripts/complete_gate_adoption.py": "28cd8a77b12bbdb513210cd26908f8a099aa77d7c6b8204cb333e1a2e31b5188",
+    "scripts/complete_gate_adoption.py": "99c7000b3b644023fe5ce44128219606011bb9b224793cf8791b8b5d8529bda3",
     "scripts/delete_zone_path.py": "88f2a563a266100697a44d052224ad72dd1012bf028a75fa4c17cc73e2865874",
     "scripts/merge_checked.py": "2808f4638fbd757e0904e11f9100591d1540024b81d5f47ffde70089b649a8d2",
     "skills/commit-and-draft-pr/SKILL.md": "b24013da42416c9a4653819df5e6ca2e5ba9d8f697d1156a86b976acf418e442",
