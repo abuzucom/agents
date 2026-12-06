@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.11] (2026-12-06)
+## [2.76.12] (2026-12-06)
 
 ### Changed
 - Condense agent policy and supporting guidance. Keep the current compaction
@@ -35,7 +35,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   a jq filter now keeps its earlier ask verdict. A token stored by
   `gh auth login` in the keyring or `hosts.yml` stays out of reach,
   because gojq reads only environment variables. Add
-  `tests/test_trusted_gh_api_jq_env.py`. The two jq cases in
+  `tests/test_trusted_gh_api_jq_env.py`. It asserts the ask verdict for
+  each jq spelling and position. It also asserts the allow for each
+  matching request without the filter. The two jq cases in
   `tests/test_trusted_gh_api_read_gate.py` move from the allowed list to
   the not-allowed list.
 - The forced push destination wording in `CHANGELOG.md`, `hooks/_gate_core.py`,
