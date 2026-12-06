@@ -98,7 +98,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the advisory and dropped the path with conflict markers. Only that call
   site skips the advisory. Every other failure reason keeps its first line.
   The scanner advisory now states that it is not a scan failure. Add
-  `tests/test_merge_checked_advisory.py`.
+  `tests/test_merge_checked_advisory.py`. `shared-files.json` records the
+  new `scripts/merge_checked.py` digest.
 - `scripts/check_compliance_tree.py` links the workflow base object
   directories into the candidate `objects/info/alternates` file for the
   scan only. The range checkers run Git through `scripts/trusted_git.py`.
