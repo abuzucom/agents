@@ -924,6 +924,12 @@ compaction boundary and the first assistant reply.
 Designed denials, prompts, refusals, blocks of opaque commands, and exit code 2 on
 missing shared modules are policy outcomes. They are not defects.
 
+An unquoted `&` inside a URL query string splits the command in Bash. The
+Bash gate reports that split as malformed input instead of a policy block
+when the gate allows the quoted command. The report names that command. The
+report permits one corrected submission. A split that the gate still denies
+once quoted keeps the standard denial. Every other `&` keeps it as well.
+
 Run:
 
 - `python scripts/check_gate_adoption.py`

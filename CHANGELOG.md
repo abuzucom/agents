@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.17] (2026-12-06)
+## [2.76.18] (2026-12-06)
 
 ### Added
 - `tests/test_windows_shard_timeout.py` pins the Windows shard limit. Only
@@ -102,6 +102,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The forced push destination wording in `CHANGELOG.md`, `hooks/_gate_core.py`,
   and `tests/test_forced_push_destination.py` drops a term from
   `scripts/prose_bans.txt`. The agent prose gate failed on it.
+- The Bash gate reports a URL query split at an unquoted `&` as malformed
+  input only when the gate allows the quoted command. The message names that
+  command and permits one corrected submission. A split the gate still
+  denies once quoted, and every other `&`, keeps the standard denial.
+  `tests/test_unquoted_ampersand_input.py`,
+  `tests/test_unquoted_ampersand_scope.py`,
+  `tests/test_unquoted_ampersand_bounds.py`,
+  `tests/test_unquoted_ampersand_parse.py`, and
+  `tests/test_unquoted_ampersand_reasons.py` cover the behavior and the
+  complete message of each case.
 
 ## [2.76.6] (2026-12-05)
 
