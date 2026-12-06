@@ -4,7 +4,6 @@ import argparse
 import json
 import os
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -205,19 +204,6 @@ def _create_target_parents(root: Path, target: Path) -> list[Path]:
     return created
 
 
-def _matches_target(source: Path, target: Path) -> bool:
-    """Return whether a regular target already holds the candidate bytes and mode."""
-    if source.is_symlink() or not source.is_file() or not target.is_file():
-        return False
-    source_status = source.stat()
-    target_status = target.stat()
-    if stat.S_IMODE(source_status.st_mode) != stat.S_IMODE(target_status.st_mode):
-        return False
-    if source_status.st_size != target_status.st_size:
-        return False
-    return source.read_bytes() == target.read_bytes()
-
-
 def _install_each(
     root: Path,
     candidate: Path,
@@ -225,16 +211,15 @@ def _install_each(
     backup: Path,
     changes: tuple[list, list],
 ) -> None:
-    """Replace each changed target and record every change for rollback.
+    """Replace each target and record every change for rollback.
 
-    A target that already matches its candidate stays untouched. Rewriting
-    it would change nothing and costs file writes on every adoption.
+    Every target gets a new file, even one with identical bytes. A rewrite
+    sets the owner and access control state the same way on every platform.
+    A byte compare cannot see owner, ACL, or extended attribute differences.
     """
     replaced, created_directories = changes
     for relative in paths:
         target = _target_path(root, relative)
-        if _matches_target(candidate / relative, target):
-            continue
         created_directories.extend(_create_target_parents(root, target))
         existed = target.exists()
         if existed:

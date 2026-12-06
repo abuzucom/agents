@@ -335,19 +335,36 @@ def terminate_windows_process_tree(process: subprocess.Popen) -> None:
         process.kill()
 
 
+def signal_process_group(process: subprocess.Popen, signal_number: int) -> None:
+    """Signal the shard's process group, or the shard process alone on failure.
+
+    A group can be gone already. macOS also refuses killpg with EPERM on a
+    group that holds only an unreaped zombie. Either way the shard process
+    still gets a kill.
+    """
+    try:
+        os.killpg(process.pid, signal_number)
+    except (ProcessLookupError, PermissionError) as error:
+        print("hook coverage: could not signal process group %d (%s). "
+              "Stopping the shard process alone." % (process.pid, error),
+              file=sys.stderr, flush=True)
+        if process.poll() is None:
+            process.kill()
+
+
 def terminate_process_tree(process: subprocess.Popen) -> None:
     """Stop a timed-out test process and all descendants."""
     if os.name == "nt":
         terminate_windows_process_tree(process)
     else:
-        os.killpg(process.pid, signal.SIGTERM)
+        signal_process_group(process, signal.SIGTERM)
     try:
         process.wait(timeout=PROCESS_SHUTDOWN_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         if os.name == "nt":
             process.kill()
         else:
-            os.killpg(process.pid, signal.SIGKILL)
+            signal_process_group(process, signal.SIGKILL)
         try:
             process.wait(timeout=PROCESS_SHUTDOWN_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:

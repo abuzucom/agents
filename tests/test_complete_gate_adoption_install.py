@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The installer rewrites only changed targets and names the failing tree."""
+"""The installer rewrites every target and names the failing tree."""
 import importlib.util
 import os
 import shutil
@@ -31,7 +31,7 @@ def write_file(path: Path, content: str) -> None:
 
 
 class InstallChangedTargetsTest(unittest.TestCase):
-    """A target that already matches its candidate keeps its file."""
+    """Every target gets a new file from its candidate, even an identical one."""
 
     def setUp(self) -> None:
         self.script = load_script()
@@ -42,12 +42,13 @@ class InstallChangedTargetsTest(unittest.TestCase):
         self.source = self.candidate / RELATIVE
         self.target = self.root / RELATIVE
 
-    def test_identical_target_keeps_file(self) -> None:
+    def test_identical_target_gets_rewritten(self) -> None:
         write_file(self.source, "same content")
         write_file(self.target, "same content")
         before = self.target.stat().st_ino
         self.script._install_paths(self.root, self.candidate, [RELATIVE])
-        self.assertEqual(self.target.stat().st_ino, before)
+        self.assertNotEqual(self.target.stat().st_ino, before)
+        self.assertEqual(self.target.read_text(encoding="utf-8"), "same content")
 
     def test_changed_target_gets_candidate(self) -> None:
         write_file(self.source, "new content")
