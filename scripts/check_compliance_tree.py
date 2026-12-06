@@ -78,6 +78,7 @@ TRUSTED_ENVIRONMENT = {
         "${{ github.workspace }}/trusted-base/.git/objects"
     ),
 }
+ALTERNATES_VARIABLE = "GIT_ALTERNATE_OBJECT_DIRECTORIES"
 SUPPORTED_ENTRIES = {
     (b"100644", b"blob"),
     (b"100755", b"blob"),
@@ -1323,6 +1324,114 @@ def _resolve_repo(raw_path: str) -> Path:
     return repo
 
 
+def _holds_commit(directory: Path, repo: Path, commit: str) -> bool:
+    """Return True when one object directory alone holds the named commit.
+
+    Git reads only that directory. The workflow variable and the candidate
+    store stay out of the lookup.
+    """
+    executable, safe_path = _resolve_git(repo)
+    environment = _git_environment(safe_path)
+    environment.pop(ALTERNATES_VARIABLE, None)
+    environment["GIT_OBJECT_DIRECTORY"] = str(directory)
+    prefix = _git_prefix(executable, repo, environment)
+    return_code, output = _capture_bounded(
+        prefix + ["cat-file", "-t", commit], repo, environment, MAX_GIT_DIAGNOSTIC)
+    return return_code == 0 and output.strip() == b"commit"
+
+
+def _base_object_directory(entry: str, repo: Path, base: str) -> Path:
+    """Return one workflow object directory after its trust checks."""
+    if "\n" in entry or "\r" in entry:
+        raise RuntimeError(f"{ALTERNATES_VARIABLE} entries must be single-line paths")
+    directory = Path(entry)
+    if not directory.is_absolute():
+        raise RuntimeError(f"{ALTERNATES_VARIABLE} entries must be absolute paths")
+    if directory.is_symlink():
+        raise RuntimeError(f"{ALTERNATES_VARIABLE} entries must not be a symbolic link")
+    if not directory.is_dir():
+        raise RuntimeError(f"{ALTERNATES_VARIABLE} entries must name existing directories")
+    resolved = directory.resolve(strict=True)
+    if _is_within(resolved, repo):
+        raise RuntimeError(
+            f"{ALTERNATES_VARIABLE} entries must lie outside the candidate repository")
+    if not _holds_commit(resolved, repo, base):
+        raise RuntimeError(f"{ALTERNATES_VARIABLE} entries must hold the --base commit")
+    return resolved
+
+
+def _base_object_directories(repo: Path, base: str) -> list[Path]:
+    """Return the trusted base object directories the workflow exposes.
+
+    The trusted workflow binds the variable to the trusted base objects. Each
+    entry must be one absolute directory outside the candidate. Each entry must
+    hold the base commit itself. A line break would add a second entry.
+    """
+    entries = os.environ.get(ALTERNATES_VARIABLE, "").split(os.pathsep)
+    return [_base_object_directory(entry, repo, base) for entry in entries if entry]
+
+
+def _alternates_file(repo: Path) -> Path:
+    """Return the candidate alternates file path inside the candidate repository."""
+    executable, safe_path = _resolve_git(repo)
+    environment = _git_environment(safe_path)
+    prefix = _git_prefix(executable, repo, environment)
+    raw_objects = _run_git(
+        prefix, ["rev-parse", "--path-format=absolute", "--git-path", "objects"],
+        repo, environment, MAX_GIT_DIAGNOSTIC)
+    objects = Path(raw_objects.decode("utf-8", errors="strict").strip())
+    if not objects.is_absolute() or objects.is_symlink() or not objects.is_dir():
+        raise RuntimeError("could not locate the candidate object directory")
+    if not _is_within(objects.resolve(strict=True), repo):
+        raise RuntimeError("the candidate object directory lies outside the candidate repository")
+    info = objects / "info"
+    alternates = info / "alternates"
+    if info.is_symlink() or alternates.is_symlink():
+        raise RuntimeError("the candidate alternates path must not be a symbolic link")
+    return alternates
+
+
+def _restore_alternates(alternates: Path, original: bytes | None, created_info: bool) -> None:
+    """Put the candidate alternates file and its directory back to their prior state."""
+    if original is not None:
+        alternates.write_bytes(original)
+        return
+    alternates.unlink(missing_ok=True)
+    if created_info:
+        alternates.parent.rmdir()
+
+
+@contextmanager
+def _linked_base_objects(repo: Path, base: str):
+    """Link the trusted base objects into the candidate for the scan only.
+
+    The range checkers run Git through trusted_git.py. That wrapper passes an
+    allowlisted environment without GIT_ALTERNATE_OBJECT_DIRECTORIES. A head
+    behind its base then lacks the base commit, and the range walk fails. The
+    alternates file reaches those Git processes. The file returns to its prior
+    bytes when the scan ends. A new info directory goes away with it. Git reads
+    each entry this checker writes with an LF line ending.
+    """
+    directories = _base_object_directories(repo, base) if base else []
+    if not directories:
+        yield
+        return
+    alternates = _alternates_file(repo)
+    original = alternates.read_bytes() if alternates.is_file() else None
+    content = original or b""
+    recorded = set(content.decode("utf-8", errors="strict").splitlines())
+    missing = [str(directory) for directory in directories if str(directory) not in recorded]
+    separator = b"\n" if content and not content.endswith(b"\n") else b""
+    linked = content + separator + "".join(f"{entry}\n" for entry in missing).encode("utf-8")
+    created_info = not alternates.parent.is_dir()
+    alternates.parent.mkdir(exist_ok=True)
+    try:
+        alternates.write_bytes(linked)
+        yield
+    finally:
+        _restore_alternates(alternates, original, created_info)
+
+
 def _usage() -> str:
     """Return the stable CLI usage text."""
     return (
@@ -1348,11 +1457,13 @@ def main() -> int:
         repo = _resolve_repo(values["--repo"])
         object_id = _validate_object_id(values["--tree"])
         values["--tree"] = object_id
+        base = _validate_object_id(values["--base"]) if values.get("--base", "") else ""
         checkers = _load_checkers()
         local_scanner = _local_path_scanner(checkers)
         exemptions = load_exemptions(_trusted_root())
-        violations = _scan_tree(repo, object_id, checkers, local_scanner, exemptions)
-        violations.extend(_scan_metadata(values, repo, checkers, local_scanner))
+        with _linked_base_objects(repo, base):
+            violations = _scan_tree(repo, object_id, checkers, local_scanner, exemptions)
+            violations.extend(_scan_metadata(values, repo, checkers, local_scanner))
         return _report(violations)
     except (Exception, KeyboardInterrupt) as error:
         print(f"error: {_sanitize(error)}", file=sys.stderr)
