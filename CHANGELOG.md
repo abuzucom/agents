@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.16] (2026-12-06)
+## [2.76.17] (2026-12-06)
 
 ### Added
 - `tests/test_windows_shard_timeout.py` pins the Windows shard limit. Only
@@ -27,6 +27,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   group during shard termination.
 - `tests/test_conflict_preview_causes.py` covers the named preview failure
   causes and one slow Git call inside the preview total.
+- `tests/test_taskkill_exited_process.py` covers a `taskkill` failure for a
+  shard process that already exited.
 
 ### Changed
 - The `tests-windows` job in `sync-check.yml` sets a 90 second shard limit.
@@ -77,6 +79,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `scripts/check_hook_coverage.py` handles a refused or missing process
   group. It reports the group and kills the shard process alone. A macOS
   `killpg` with EPERM previously raised out of the shard runner.
+- `scripts/check_hook_coverage.py` prints no `taskkill` report for a shard
+  process that exited after the timeout fired. `taskkill` exits 128 for a
+  process that no longer exists. The report previously fired on that race.
 - A failed conflict preview Git call names its cause. The cause is a
   timeout, an output overflow, or the exit code. One message previously
   covered all causes.

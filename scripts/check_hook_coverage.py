@@ -328,11 +328,14 @@ def terminate_windows_process_tree(process: subprocess.Popen) -> None:
         if completed.returncode == 0:
             return
         cause = "exit code %d" % completed.returncode
+    # taskkill also fails for a process that exited after the timeout fired.
+    # That race leaves nothing to stop, so it prints no report.
+    if process.poll() is not None:
+        return
     print("hook coverage: taskkill could not stop process %d (%s). Stopping "
           "the shard process alone. Child processes may keep running."
           % (process.pid, cause), file=sys.stderr, flush=True)
-    if process.poll() is None:
-        process.kill()
+    process.kill()
 
 
 def signal_process_group(process: subprocess.Popen, signal_number: int) -> None:
