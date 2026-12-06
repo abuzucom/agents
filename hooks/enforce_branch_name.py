@@ -595,8 +595,20 @@ def command_execution_violation(command: str, project_dir: str, tool_name: str) 
         if reason:
             correction = _sole_form_correction(segment, (gate, reason), segments[index + 1:],
                                                project_dir, roots)
-            return (gate, correction) if correction else (gate, reason)
+            if correction:
+                return gate, correction
+            return gate, _url_input_error(command, (gate, reason), project_dir, tool_name)
     return GATE, ""
+
+
+def _url_input_error(command: str, verdict: tuple, project_dir: str, tool_name: str) -> str:
+    """Return the input error for a URL split at an unquoted &, or the original reason."""
+    gate, reason = verdict
+    # PowerShell and CMD give & other meanings. Only a command gate finding is replaced,
+    # so a branch or Git metadata finding keeps its own text.
+    if tool_name in CMD_TOOLS or tool_name == "PowerShell" or gate != command_gate.GATE:
+        return reason
+    return command_gate.unquoted_ampersand_reason(command, project_dir) or reason
 
 
 def _sole_form_correction(segment: list, verdict: tuple, rest: list, project_dir: str,
@@ -767,7 +779,9 @@ def recovery_authorization_reason(branch_name: str, rebase_active: bool = False)
 
 def _deny(client: str, reason: str, gate: str = GATE) -> int:
     """Emit one native client denial that names the deciding gate file."""
-    message = core.with_denial_response(f"blocked by hooks/{gate}: {reason}")
+    # Malformed input reads as an input error, so the agent fixes the command and does not stop.
+    opening = "input error caught by" if reason.startswith(core.INPUT_ERROR_PREFIX) else "blocked by"
+    message = core.with_denial_response(f"{opening} hooks/{gate}: {reason}")
     if client in ("gemini", "antigravity"):
         print(json.dumps({"decision": "deny", "reason": message}))
         return 0

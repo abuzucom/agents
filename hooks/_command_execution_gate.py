@@ -111,6 +111,12 @@ API_GRAPHQL_PATH = "graphql"
 # so no spelling of the path can reach the GraphQL endpoint.
 API_PATH_SEGMENT = re.compile(r"\A[A-Za-z0-9_-][A-Za-z0-9._-]*\Z")
 API_QUERY = re.compile(r"\A[A-Za-z0-9._~=&,+-]*\Z")
+# A split URL query shows as a URL token, a lone & token, and a name=value token. The route
+# class holds host, port, and path characters. The input error requires at least one slash.
+URL_ROUTE = re.compile(r"\A[A-Za-z0-9._~:/-]+\Z")
+URL_PATH_SEPARATOR = "/"
+QUERY_PARAMETER = re.compile(r"\A[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9._~,+-]*\Z")
+BACKGROUND_OPERATOR = "&"
 SHELL_OPERATORS = (";", "&", "&&", "|", "||", "(", ")")
 OPERATOR_CHARACTERS = frozenset(bash_parser.PUNCTUATION_CHARS)
 CHAIN_OPERATOR = "&&"
@@ -354,6 +360,62 @@ def standalone_form_correction(segment: list, project_dir: str) -> str:
     # mirrored into other repositories, so this form reuses the existing prefix.
     return (f"{core.CORRECTION_PREFIX} Run exactly '{standalone}' as its own command. "
             "That run is the required correction and not a variant")
+
+
+def _url_query_argument(token: str) -> bool:
+    """Return whether a token is a URL or REST path that carries a query with a value."""
+    route, separator, query = token.partition("?")
+    if not separator or "=" not in query or not API_QUERY.fullmatch(query):
+        return False
+    path = route.removeprefix("https://").removeprefix("http://")
+    return URL_PATH_SEPARATOR in path and bool(URL_ROUTE.fullmatch(path))
+
+
+def _split_query_end(tokens: list, start: int) -> int:
+    """Return the index after the last `& name=value` pair that continues a split query."""
+    end = start
+    while (end + 1 < len(tokens) and tokens[end] == BACKGROUND_OPERATOR
+           and QUERY_PARAMETER.fullmatch(tokens[end + 1])):
+        end += 2
+    return end
+
+
+def unquoted_ampersand_reason(command: str, project_dir: str) -> str:
+    """Return the input error for a URL query split at an unquoted &, or "".
+
+    Only a URL or REST path argument with a query qualifies. Every other &
+    keeps the standard denial. The named correction is judged again when
+    the agent submits it, so naming it grants nothing.
+    """
+    tokens, complete = bash_parser._tokenize_line(command)
+    if not complete:
+        return ""
+    for index, token in enumerate(tokens[1:], 1):
+        if _url_query_argument(token) and _split_query_end(tokens, index + 1) > index + 1:
+            return _input_error_text(tokens, index, project_dir)
+    return ""
+
+
+def _input_error_text(tokens: list, index: int, project_dir: str) -> str:
+    """Describe the split URL query at `index` when the quoted command is allowed, or "".
+
+    The input error tells the agent that no policy rejected the operation. That holds only
+    when the gate allows the quoted command, so every other split keeps the original denial.
+    """
+    end = _split_query_end(tokens, index + 1)
+    prefix = tokens[:index]
+    if end != len(tokens) or any(shlex.quote(token) != token for token in prefix):
+        return ""
+    pieces = [tokens[index]] + tokens[index + 2:end:2]
+    corrected = " ".join(prefix + [shlex.quote(BACKGROUND_OPERATOR.join(pieces))])
+    decision, _reason = workflow_decision(corrected, project_dir)
+    if decision != ALLOW:
+        return ""
+    detached = core.sanitize(" & ".join(pieces[1:]))
+    return (f"{core.INPUT_ERROR_PREFIX} An unquoted & split the URL argument "
+            f"'{core.sanitize(tokens[index])}'. Bash runs the first part in the background and "
+            f"'{detached}' as a separate command. Quote the whole URL. "
+            f"Run exactly `{core.sanitize(corrected)}` as its own command")
 
 
 def _test_or_lint_form(executable: list) -> bool:

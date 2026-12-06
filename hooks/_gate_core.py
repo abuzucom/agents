@@ -1773,6 +1773,13 @@ CORRECTION_PREFIX = "Chained repository script."
 CORRECTION_RESPONSE = ("Run the named command once as its own command without asking. "
                        "If that run is denied, stop and report both denials to the active human. "
                        "Do not propose a gate change.")
+# A reason that opens with this prefix reports malformed command text, such as
+# a URL query split at an unquoted &. No policy judged the intended operation.
+INPUT_ERROR_PREFIX = "Malformed command input."
+INPUT_ERROR_RESPONSE = ("No policy rejected the requested operation. Fix the command syntax and "
+                        "submit the corrected command once. If the corrected command is denied, "
+                        "stop and report both denials to the active human. Do not propose a gate "
+                        "change.")
 
 
 def with_denial_response(message: str) -> str:
@@ -1782,8 +1789,11 @@ def with_denial_response(message: str) -> str:
         text += "."
     # Only the reason position counts. Gate prefixes hold no ": " themselves.
     reason = text.split(": ", 1)[1] if ": " in text else ""
-    response = CORRECTION_RESPONSE if reason.startswith(CORRECTION_PREFIX) else DENIAL_RESPONSE
-    return f"{text} {response}"
+    if reason.startswith(CORRECTION_PREFIX):
+        return f"{text} {CORRECTION_RESPONSE}"
+    if reason.startswith(INPUT_ERROR_PREFIX):
+        return f"{text} {INPUT_ERROR_RESPONSE}"
+    return f"{text} {DENIAL_RESPONSE}"
 
 
 def emit(gate: str, decision: str, reason: str, prefix: str = "blocked by") -> int:
