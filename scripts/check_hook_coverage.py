@@ -282,43 +282,37 @@ def normalize_shard_label(label: str) -> str:
     return label.removeprefix("tests/")
 
 
+def matching_shard_label(label: str, listed_labels) -> str:
+    """Return the listed class label that a class or method label names, or ""."""
+    normalized = normalize_shard_label(label)
+    if normalized in listed_labels:
+        return normalized
+    class_label = normalized.rpartition(".")[0]
+    while class_label:
+        if class_label in listed_labels:
+            return class_label
+        class_label = class_label.rpartition(".")[0]
+    return ""
+
+
 def shard_priority(label: str, ordinary_priority: int) -> int:
     """Return the configured priority for one class or method label."""
-    normalized = normalize_shard_label(label)
-    index = PRIORITY_INDEX.get(normalized)
-    if index is not None:
-        return index
-    for index, priority_label in enumerate(PRIORITY_TEST_SHARDS):
-        if normalized.startswith(priority_label + "."):
-            return index
-    return ordinary_priority
+    listed = matching_shard_label(label, PRIORITY_INDEX)
+    return PRIORITY_INDEX[listed] if listed else ordinary_priority
 
 
 def is_resource_heavy(label: str) -> bool:
     """Return whether a class or method label receives the resource timeout."""
-    normalized = normalize_shard_label(label)
-    if normalized in RESOURCE_HEAVY_TEST_SHARDS:
-        return True
-    return any(
-        normalized.startswith(resource_label + ".")
-        for resource_label in RESOURCE_HEAVY_TEST_SHARDS
-    )
+    return bool(matching_shard_label(label, RESOURCE_HEAVY_TEST_SHARDS))
 
 
 def is_exclusive_shard(label: str) -> bool:
     """Return whether a class or method label requires isolated execution."""
-    normalized = normalize_shard_label(label)
-    if normalized in EXCLUSIVE_TEST_SHARDS:
-        return True
-    return any(
-        normalized.startswith(exclusive_label + ".")
-        for exclusive_label in EXCLUSIVE_TEST_SHARDS
-    )
+    return bool(matching_shard_label(label, EXCLUSIVE_TEST_SHARDS))
 
 
 def terminate_windows_process_tree(process: subprocess.Popen) -> None:
     """Stop a Windows process tree with taskkill and fall back to kill."""
-    killed_tree = False
     try:
         completed = subprocess.run(
             ["taskkill", "/PID", str(process.pid), "/T", "/F"],
@@ -328,11 +322,37 @@ def terminate_windows_process_tree(process: subprocess.Popen) -> None:
             timeout=PROCESS_SHUTDOWN_TIMEOUT_SECONDS,
             check=False,
         )
-        killed_tree = completed.returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        killed_tree = False
-    if not killed_tree and process.poll() is None:
-        process.kill()
+    except (OSError, subprocess.TimeoutExpired) as error:
+        cause = " ".join(str(error).split())
+    else:
+        if completed.returncode == 0:
+            return
+        cause = "exit code %d" % completed.returncode
+    # taskkill also fails for a process that exited after the timeout fired.
+    # That race leaves nothing to stop, so it prints no report.
+    if process.poll() is not None:
+        return
+    print("hook coverage: taskkill could not stop process %d (%s). Stopping "
+          "the shard process alone. Child processes may keep running."
+          % (process.pid, cause), file=sys.stderr, flush=True)
+    process.kill()
+
+
+def signal_process_group(process: subprocess.Popen, signal_number: int) -> None:
+    """Signal the shard's process group, or the shard process alone on failure.
+
+    A group can be gone already. macOS also refuses killpg with EPERM on a
+    group that holds only an unreaped zombie. Either way the shard process
+    still gets a kill.
+    """
+    try:
+        os.killpg(process.pid, signal_number)
+    except (ProcessLookupError, PermissionError) as error:
+        print("hook coverage: could not signal process group %d (%s). "
+              "Stopping the shard process alone." % (process.pid, error),
+              file=sys.stderr, flush=True)
+        if process.poll() is None:
+            process.kill()
 
 
 def terminate_process_tree(process: subprocess.Popen) -> None:
@@ -340,18 +360,20 @@ def terminate_process_tree(process: subprocess.Popen) -> None:
     if os.name == "nt":
         terminate_windows_process_tree(process)
     else:
-        os.killpg(process.pid, signal.SIGTERM)
+        signal_process_group(process, signal.SIGTERM)
     try:
         process.wait(timeout=PROCESS_SHUTDOWN_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         if os.name == "nt":
             process.kill()
         else:
-            os.killpg(process.pid, signal.SIGKILL)
+            signal_process_group(process, signal.SIGKILL)
         try:
             process.wait(timeout=PROCESS_SHUTDOWN_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
-            return
+            print("hook coverage: process %d did not exit after a forced kill. "
+                  "Stop it by process ID before the next run."
+                  % process.pid, file=sys.stderr, flush=True)
 
 
 def run_test_shard(
@@ -365,33 +387,44 @@ def run_test_shard(
     """Run one test class with a timeout and return its captured result."""
     print("hook coverage: started %s" % label, file=sys.stderr, flush=True)
     started = time.monotonic()
-    creationflags = 0
-    if os.name == "nt":
-        creationflags = subprocess.CREATE_NEW_PROCESS_GROUP
-    process = subprocess.Popen(
-        [sys.executable, "-m", "unittest", import_name],
-        cwd=root, env=environment, stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-        start_new_session=os.name != "nt", creationflags=creationflags)
+    process = start_shard_process(root, environment, import_name)
     if process_registry is not None:
         process_registry.register_process(label, process)
     try:
-        stdout, stderr = process.communicate(timeout=timeout)
-        timed_out = False
-    except subprocess.TimeoutExpired:
-        terminate_process_tree(process)
-        try:
-            stdout, stderr = process.communicate(
-                timeout=PROCESS_SHUTDOWN_TIMEOUT_SECONDS)
-        except subprocess.TimeoutExpired:
-            stdout, stderr = "", "process shutdown timed out waiting for pipes"
-        timed_out = True
+        stdout, stderr, timed_out = collect_shard_output(process, timeout)
     finally:
         if process_registry is not None:
             process_registry.unregister_process(label)
     elapsed = time.monotonic() - started
     return TestShardResult(
         label, elapsed, process.returncode, stdout, stderr, timed_out)
+
+
+def start_shard_process(root: str, environment: dict, import_name: str) -> subprocess.Popen:
+    """Start one test class in its own process group with captured output."""
+    creationflags = 0
+    if os.name == "nt":
+        creationflags = subprocess.CREATE_NEW_PROCESS_GROUP
+    return subprocess.Popen(
+        [sys.executable, "-m", "unittest", import_name],
+        cwd=root, env=environment, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+        start_new_session=os.name != "nt", creationflags=creationflags)
+
+
+def collect_shard_output(process: subprocess.Popen, timeout: float) -> tuple:
+    """Return (stdout, stderr, timed out) and stop the tree after a timeout."""
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        terminate_process_tree(process)
+    else:
+        return stdout, stderr, False
+    try:
+        stdout, stderr = process.communicate(timeout=PROCESS_SHUTDOWN_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        stdout, stderr = "", "process shutdown timed out waiting for pipes"
+    return stdout, stderr, True
 
 
 def result_problem(result: TestShardResult, timeout: float) -> str:
@@ -470,6 +503,8 @@ def collect_completed_results(
         label, _import_name, _is_exclusive, shard_timeout = details
         try:
             shard_result = completed_future.result()
+        # A worker thread can raise any type, such as OSError from Popen or
+        # MemoryError. Each one becomes a reported shard failure.
         except Exception as error:
             return f"{label} worker failed before reporting a result: {error}"
         problem = record_result(shard_result, shard_timeout)

@@ -63,11 +63,11 @@ def _candidate_paths(candidate: Path) -> list[str]:
     return sorted(paths)
 
 
-def _validate_candidate(root: Path, candidate: Path) -> None:
-    """Reject an incomplete candidate before any target file changes."""
+def _adoption_check_code(root: Path, tree: Path) -> int:
+    """Return the exit code of the root's adoption checker over one tree."""
     checker = root / "scripts" / "check_gate_adoption.py"
     result = subprocess.run(
-        [sys.executable, "-E", "-s", str(checker), "--root", str(candidate)],
+        [sys.executable, "-E", "-s", str(checker), "--root", str(tree)],
         cwd=root,
         capture_output=True,
         text=True,
@@ -76,7 +76,13 @@ def _validate_candidate(root: Path, candidate: Path) -> None:
         timeout=CHECK_TIMEOUT_SECONDS,
         check=False,
     )
-    if result.returncode:
+    return result.returncode
+
+
+def _validate_candidate(root: Path, candidate: Path) -> None:
+    """Reject an incomplete candidate before any target file changes."""
+    returncode = _adoption_check_code(root, candidate)
+    if returncode:
         raise ValueError("candidate fails check_gate_adoption.py")
 
 
@@ -116,7 +122,12 @@ def _validate_local_paths(root: Path) -> None:
 
 def _validate_installed(root: Path) -> None:
     """Verify the installed gate set, then the local-path gate."""
-    _validate_candidate(root, root)
+    returncode = _adoption_check_code(root, root)
+    if returncode:
+        raise ValueError(
+            "installed gate set fails check_gate_adoption.py. Recovery: the "
+            "transaction restores every prior target. Run 'python "
+            "scripts/check_gate_adoption.py' to list the missing artifacts.")
     _validate_local_paths(root)
 
 
@@ -193,6 +204,41 @@ def _create_target_parents(root: Path, target: Path) -> list[Path]:
     return created
 
 
+def _install_each(
+    root: Path,
+    candidate: Path,
+    paths: list[str],
+    backup: Path,
+    changes: tuple[list, list],
+) -> None:
+    """Replace each target and record every change for rollback.
+
+    Every target gets a new file, even one with identical bytes. A rewrite
+    sets the owner and access control state the same way on every platform.
+    A byte compare cannot see owner, ACL, or extended attribute differences.
+    """
+    replaced, created_directories = changes
+    for relative in paths:
+        target = _target_path(root, relative)
+        created_directories.extend(_create_target_parents(root, target))
+        existed = target.exists()
+        if existed:
+            _replace_file(target, _backup_path(backup, relative))
+        _replace_file(candidate / relative, target)
+        replaced.append((relative, existed))
+
+
+def _roll_back(
+    root: Path, backup: Path, changes: tuple[list, list], error: Exception,
+) -> None:
+    """Restore every recorded change and report a rollback that fails."""
+    replaced, created_directories = changes
+    try:
+        _restore_paths(root, backup, replaced, created_directories)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as restore_error:
+        raise OSError(f"{error}; rollback failed: {restore_error}") from restore_error
+
+
 def _install_paths(
     root: Path, candidate: Path, paths: list[str], validate=None,
 ) -> None:
@@ -200,24 +246,13 @@ def _install_paths(
     root = root.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix=".gate-adoption-", dir=root) as temporary:
         backup = Path(temporary)
-        replaced = []
-        created_directories = []
+        changes = ([], [])
         try:
-            for relative in paths:
-                target = _target_path(root, relative)
-                created_directories.extend(_create_target_parents(root, target))
-                existed = target.exists()
-                if existed:
-                    _replace_file(target, _backup_path(backup, relative))
-                _replace_file(candidate / relative, target)
-                replaced.append((relative, existed))
+            _install_each(root, candidate, paths, backup, changes)
             if validate is not None:
                 validate()
         except (OSError, ValueError, subprocess.TimeoutExpired) as error:
-            try:
-                _restore_paths(root, backup, replaced, created_directories)
-            except (OSError, ValueError, subprocess.TimeoutExpired) as restore_error:
-                raise OSError(f"{error}; rollback failed: {restore_error}") from restore_error
+            _roll_back(root, backup, changes, error)
             raise
 
 

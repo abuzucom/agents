@@ -14,9 +14,47 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.13] (2026-12-06)
+## [2.76.17] (2026-12-06)
+
+### Added
+- `tests/test_windows_shard_timeout.py` pins the Windows shard limit. Only
+  the `tests-windows` run step sets `AGENTS_TEST_SHARD_TIMEOUT_SECONDS`.
+- `tests/test_complete_gate_adoption_install.py` covers the rewrite of
+  every target and the installed tree failure message.
+- `tests/test_shard_runner_helpers.py` covers shard label matching, a
+  timed out shard, and the termination reports.
+- `tests/test_shard_group_signal.py` covers a refused or missing process
+  group during shard termination.
+- `tests/test_conflict_preview_causes.py` covers the named preview failure
+  causes and one slow Git call inside the preview total.
+- `tests/test_taskkill_exited_process.py` covers a `taskkill` failure for a
+  shard process that already exited.
 
 ### Changed
+- The `tests-windows` job in `sync-check.yml` sets a 90 second shard limit.
+  Shards that take about one second on Linux took 30 to 32 seconds on
+  Windows runners. The slow shard differs between runs. The Linux and
+  macOS jobs keep the 30 second default.
+- `scripts/complete_gate_adoption.py` moves install and rollback into
+  helpers. Every target still gets a new file. A byte compare cannot see
+  owner, ACL, or extended attribute differences on Linux, macOS, or
+  Windows.
+- `hooks/_gate_core.py` lets one conflict preview Git call use the whole
+  10 second preview total. A single `merge-tree` call on Windows outlasted
+  the former 5 second share. The preview total and every client hook
+  budget stay unchanged.
+- `tests/test_mcp_gate_registration.py` copies the repository tree once per
+  class. Each test and subtest gets a tree of links to that copy. The fixture
+  previously wrote about six full copies.
+- `scripts/check_hook_coverage.py` shares one label matcher across shard
+  priority, the resource limit, and exclusive shards. `run_test_shard`
+  moves process start and output collection into helpers.
+- `tests/test_complete_gate_adoption_main.py` links the staged candidate to
+  the copied root. The fixture previously wrote a second full copy of every
+  tracked file. Each script run now gets half of the shard limit. The
+  former 600 second limit could never fire inside a 30 second shard.
+- `tests/test_pi_broker_snapshot.py` drops a second copy of two tracked
+  files in `copy_gate_root`.
 - Condense agent policy and supporting guidance. Keep the current compaction
   and gate requirements. Regenerate policy copies and digests.
 - Pin all persona review workflows to agents-personas 1.6.2 at commit
@@ -28,6 +66,25 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Rule 14 again forbids proceeding past Git's automatic identity warning.
 
 ### Fixed
+- `scripts/check_hook_coverage.py` reports a failed `taskkill` with its
+  cause. It also reports a process that survives a forced kill. Both
+  failures previously left no trace in the output.
+- A failed check of the installed tree now names the installed gate set.
+  The message previously named the candidate.
+- A comment on the Windows run step and on the broad worker catch states
+  each reason.
+- The sleeper child in `tests/test_shard_runner_helpers.py` ignores SIGTERM.
+  The forced kill then reaches a live process. macOS refused `killpg` on a
+  group that held only an unreaped zombie.
+- `scripts/check_hook_coverage.py` handles a refused or missing process
+  group. It reports the group and kills the shard process alone. A macOS
+  `killpg` with EPERM previously raised out of the shard runner.
+- `scripts/check_hook_coverage.py` prints no `taskkill` report for a shard
+  process that exited after the timeout fired. `taskkill` exits 128 for a
+  process that no longer exists. The report previously fired on that race.
+- A failed conflict preview Git call names its cause. The cause is a
+  timeout, an output overflow, or the exit code. One message previously
+  covered all causes.
 - The read-only `run api` allow no longer admits a `--jq` or `-q` filter.
   gh evaluates the filter with gojq and loads the process environment into
   the `$ENV` and `env` builtins. A filter such as `env.GH_TOKEN` printed

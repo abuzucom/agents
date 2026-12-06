@@ -1196,7 +1196,10 @@ def git_identity_verdict(args: list, environment: list = None, cwd: str = "") ->
 # A conflict writes markers into the working tree. A marker in a gate file
 # breaks the gate for every client, and a cloud session has no terminal to
 # repair it. The gate previews each conflict-capable operation before it runs.
-CONFLICT_PREVIEW_TIMEOUT_SECONDS = 5
+# One Git call may use the whole preview total. On Windows a single merge-tree
+# call can outlast a smaller share while the rev-parse calls finish fast. The
+# total below still bounds the preview.
+CONFLICT_PREVIEW_TIMEOUT_SECONDS = 10
 # One preview spans many Git calls. The total stays inside the 20 s gate limit
 # of the native adapter.
 CONFLICT_PREVIEW_TOTAL_SECONDS = 10
@@ -1310,6 +1313,17 @@ def _conflict_reason(label: str, paths: list) -> tuple:
                     "isolated object store. Do not start it. Report the conflicting paths")
 
 
+def _preview_failure_cause(timed_out: bool, output: list, returncode, accepted: tuple) -> str:
+    """Return the observed cause of a failed preview Git run, or an empty string."""
+    if timed_out:
+        return "timed out"
+    if not output or output[0] is None:
+        return "output over the bound or unreadable"
+    if returncode not in accepted:
+        return f"exit code {returncode}"
+    return ""
+
+
 def _run_preview_git(context: dict, arguments: list, objects: str = "",
                      accepted: tuple = (0,)) -> tuple:
     """Return (exit code, output) of one bounded preview Git run.
@@ -1340,8 +1354,9 @@ def _run_preview_git(context: dict, arguments: list, objects: str = "",
                 process.kill()
             process.wait()
             reader.join()
-    if timed_out or not output or output[0] is None or process.returncode not in accepted:
-        raise PreviewFailure(f"git {arguments[0]} did not finish within its limits")
+    cause = _preview_failure_cause(timed_out, output, process.returncode, accepted)
+    if cause:
+        raise PreviewFailure(f"git {arguments[0]} did not finish within its limits ({cause})")
     return process.returncode, output[0]
 
 

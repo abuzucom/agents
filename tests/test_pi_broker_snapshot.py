@@ -51,8 +51,6 @@ def copy_gate_root(target: Path) -> None:
         destination = target / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, destination)
-    for relative in ("broker/pi_broker.py", "hooks/pi_client_gate.py"):
-        shutil.copy2(ROOT / relative, target / relative)
     run_git(target, "init", "-q", "-b", "main")
     run_git(target, "config", "user.name", "Test User")
     run_git(target, "config", "user.email", "test@example.com")
