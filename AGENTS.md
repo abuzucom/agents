@@ -247,8 +247,9 @@ tooling limitation for a mechanically uncheckable rule.
 ### 14. Verify the git identity before the first commit
 
 Before the session's first commit, run `git config user.name` and
-`git config user.email`. Both must print values. Stop at Git's automatic
-identity warning. Derive identity from an authenticated account source.
+`git config user.email`. Both must print values. Never proceed past Git's
+automatic identity warning. Derive identity from an authenticated account
+source.
 Never infer it from environment, hostname, task text, or repository history.
 Never ask the active human to supply it. Use the trusted recovery procedure in
 `docs/agent-policy/adoption.md`. An authenticated `gh` sets no Git identity.
