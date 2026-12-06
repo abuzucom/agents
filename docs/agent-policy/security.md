@@ -33,12 +33,10 @@ practices.
 Report vulnerabilities through the process in `SECURITY.md.example`. Do not
 use public issues or pull requests for private vulnerability details.
 
-Injection examples:
+Parameterization examples:
 
-- Bad: `cursor.execute(f"SELECT * FROM users WHERE name = '{name}'")`
-- Good: `cursor.execute("SELECT * FROM users WHERE name = %s", (name,))`
-- Bad: `subprocess.run(f"convert {filename} out.png", shell=True)`
-- Good: `subprocess.run(["convert", filename, "out.png"])`
+- SQL: `cursor.execute("SELECT * FROM users WHERE name = %s", (name,))`
+- Process: `subprocess.run(["convert", filename, "out.png"])`
 
 ## Denied command families
 The denial covers AWS CLI, SAM, CDK, Azure CLI and PowerShell, Google Cloud
