@@ -41,6 +41,10 @@ MAX_MESSAGE_BYTES = 64 * 1024
 MAX_RESOLUTION_BYTES = 1024 * 1024
 MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 MAX_REASON_CHARACTERS = 300
+# check_conflict_markers.py prints this advisory ahead of its findings on a
+# Git older than 2.45. The advisory changes no verdict. A failure reason names
+# the finding after it.
+SCANNER_ADVISORY_PREFIX = "warning: this git predates cat-file --no-lazy-fetch"
 OUTPUT_POLL_SECONDS = 0.1
 MERGE_CONFLICT_EXIT = 1
 SHARED_MANIFEST = "shared-files.json"
@@ -74,9 +78,16 @@ def _load_gate_core():
     return _gate_core
 
 
-def _first_line(text: str) -> str:
-    """Return the first nonblank line of Git output as short printable ASCII."""
+def _first_line(text: str, skipped_prefix: str = "") -> str:
+    """Return the first nonblank line of Git output as short printable ASCII.
+
+    A nonempty `skipped_prefix` drops lines that start with it while another
+    line remains. A lone skipped line stays the reason.
+    """
     lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if skipped_prefix:
+        kept = [line for line in lines if not line.startswith(skipped_prefix)]
+        lines = kept or lines
     reason = lines[0] if lines else "no reason given"
     # The reason comes from Git or hook output. Keep it on one printable line.
     printable = "".join(character for character in reason if " " <= character <= "~")
@@ -148,8 +159,12 @@ def _git(root: Path, *args: str, timeout: int = GIT_TIMEOUT_SECONDS,
 
 
 def _run_command(command: list[str], timeout: int,
-                 input_data: bytes | None = None) -> tuple[int, str, str]:
-    """Capture one process within the output and time bounds."""
+                 input_data: bytes | None = None,
+                 skipped_prefix: str = "") -> tuple[int, str, str]:
+    """Capture one process within the output and time bounds.
+
+    `skipped_prefix` reaches `_first_line` for the returned reason.
+    """
     input_stream = tempfile.TemporaryFile() if input_data is not None else nullcontext(subprocess.DEVNULL)
     with input_stream as stdin, tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
         if input_data is not None:
@@ -164,7 +179,7 @@ def _run_command(command: list[str], timeout: int,
         if overrun:
             return -1, "", overrun
         output, errors = _read_capture(stdout), _read_capture(stderr)
-    return code, output, _first_line(errors or output)
+    return code, output, _first_line(errors or output, skipped_prefix)
 
 
 def _resolve(root: Path, revision: str) -> str:
@@ -579,9 +594,10 @@ def _check_resolved_tree(root: Path, tree: str) -> str:
     """Run the repository conflict scanner against the final staged tree."""
     scanner = Path(__file__).resolve().with_name("check_conflict_markers.py")
     command = [sys.executable, str(scanner), "--tree", tree, "--repo", str(root)]
-    code, output, reason = _run_command(command, GIT_TIMEOUT_SECONDS)
+    code, output, reason = _run_command(command, GIT_TIMEOUT_SECONDS,
+                                        skipped_prefix=SCANNER_ADVISORY_PREFIX)
     if code != 0:
-        details = _first_line(output) if output.strip() else reason
+        details = _first_line(output, SCANNER_ADVISORY_PREFIX) if output.strip() else reason
         return f"the resolved tree failed the conflict markers check: {details}. {NO_CHANGE}"
     return ""
 

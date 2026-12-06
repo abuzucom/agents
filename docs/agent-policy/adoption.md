@@ -162,6 +162,28 @@ commit. Write the trailer. `hooks/enforce_single_question.py` denies a
 question that names the trailer. `hooks/reinject_agents_policy.py` adds
 this directive to every lifecycle context.
 
+### Cloud session identity
+Cloud agent sessions start in a fresh container. The platform can set a global
+Git identity. Claude Code cloud sessions set `Claude <noreply@anthropic.com>`.
+The identity checks reject a platform identity in every new session. Set the
+operator identity in the cloud environment setup script. Use the setup step
+that runs after the clone and before the agent starts. A value in the clone's
+own Git config overrides a platform global value. Replace each placeholder
+with an identity that Rule 14 accepts:
+
+```bash
+if [ -d <clone-directory> ]; then
+  git -C <clone-directory> config user.name '<name>'
+  git -C <clone-directory> config user.email '<email>'
+fi
+```
+
+Save a filled-in script in a personal environment. An organization environment
+applies one identity to every member. Never commit a filled-in script. Verify
+the identity in the first session with
+`python scripts/check_git_identity.py --strict`. A nonzero exit names each
+rejected field.
+
 ## Handoff
 Use `scripts/read_git_state.py` after consent. Obtain
 consent before builds and before each workflow that the command execution gate

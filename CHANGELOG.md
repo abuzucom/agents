@@ -14,9 +14,13 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.22] (2026-12-06)
+## [2.76.23] (2026-12-06)
 
 ### Added
+- `docs/agent-policy/adoption.md` documents a cloud environment setup script
+  that sets the operator Git identity in the clone. Cloud agent platforms can
+  set a global identity that the identity checks reject. The script uses
+  placeholders only. The section names the strict identity check.
 - `tests/test_compliance_stale_base.py` runs the immutable compliance
   checker on a pull request head that lacks the newest base commit.
 - `tests/test_compliance_base_link.py` covers the trust checks on the
@@ -88,6 +92,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Rule 14 again forbids proceeding past Git's automatic identity warning.
 
 ### Fixed
+- `scripts/merge_checked.py` skips the conflict scanner advisory when it
+  reports a failed resolved tree check. On a Git older than 2.45 the
+  scanner prints that advisory ahead of its findings. The helper reported
+  the advisory and dropped the path with conflict markers. Only that call
+  site skips the advisory. Every other failure reason keeps its first line.
+  The scanner advisory now states that it is not a scan failure. Add
+  `tests/test_merge_checked_advisory.py`.
 - `scripts/check_compliance_tree.py` links the workflow base object
   directories into the candidate `objects/info/alternates` file for the
   scan only. The range checkers run Git through `scripts/trusted_git.py`.

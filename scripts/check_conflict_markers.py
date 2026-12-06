@@ -725,7 +725,8 @@ def _supports_no_lazy_fetch(repo_root: str) -> bool:
         "warning: this git predates cat-file --no-lazy-fetch (Git 2.45), so "
         "a partial clone may fetch a missing object while scanning. Object "
         "names still verify their content and replacement refs stay "
-        "disabled, so no verdict changes.",
+        "disabled, so no verdict changes. This advisory is not a scan "
+        "failure. Do not report it as a failure.",
         file=sys.stderr)
     return False
 
