@@ -15,7 +15,11 @@ from scripts import check_hook_coverage as shard_runner
 HEAVY_LABEL = "test_merge_checked.py::MergeCheckedTest"
 ORDINARY_LABEL = "test_example.py::ExampleTest"
 SLEEP_SECONDS = 60
-SLEEP_CODE = f"import time; time.sleep({SLEEP_SECONDS})"
+# The child ignores SIGTERM. The forced kill then reaches a live process. A
+# group of only an unreaped zombie makes macOS killpg raise PermissionError.
+SLEEP_CODE = (
+    "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+    f"time.sleep({SLEEP_SECONDS})")
 TASKKILL_FAILURE_CODE = 128
 CHILD_EXIT_TIMEOUT_SECONDS = 10
 SHORT_TIMEOUT_SECONDS = 2

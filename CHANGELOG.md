@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.14] (2026-12-06)
+## [2.76.15] (2026-12-06)
 
 ### Added
 - `tests/test_windows_shard_timeout.py` pins the Windows shard limit. Only
@@ -60,6 +60,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   The message previously named the candidate.
 - A comment on the Windows run step and on the broad worker catch states
   each reason.
+- The sleeper child in `tests/test_shard_runner_helpers.py` ignores SIGTERM.
+  The forced kill then reaches a live process. macOS refused `killpg` on a
+  group that held only an unreaped zombie.
 - The read-only `run api` allow no longer admits a `--jq` or `-q` filter.
   gh evaluates the filter with gojq and loads the process environment into
   the `$ENV` and `env` builtins. A filter such as `env.GH_TOKEN` printed
