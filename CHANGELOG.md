@@ -14,9 +14,15 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.76.21] (2026-12-06)
+## [2.76.22] (2026-12-06)
 
 ### Added
+- `tests/test_compliance_stale_base.py` runs the immutable compliance
+  checker on a pull request head that lacks the newest base commit.
+- `tests/test_compliance_base_link.py` covers the trust checks on the
+  temporary base object link and the restored alternates file.
+- `tests/test_compliance_info_dir.py` covers the removal of an
+  `objects/info` directory that the checker created.
 - `tests/shard_guard_timeout.py` derives a per-call guard timeout from the
   shard limit. The guard is half of `AGENTS_TEST_SHARD_TIMEOUT_SECONDS`.
   `tests/test_shard_guard_timeout.py` covers the default, a raised limit,
@@ -80,6 +86,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Rule 14 again forbids proceeding past Git's automatic identity warning.
 
 ### Fixed
+- `scripts/check_compliance_tree.py` links the workflow base object
+  directories into the candidate `objects/info/alternates` file for the
+  scan only. The range checkers run Git through `scripts/trusted_git.py`.
+  That wrapper drops `GIT_ALTERNATE_OBJECT_DIRECTORIES`. A pull request
+  head behind its base then lacked the base commit, and `rev-list` exited
+  128. The file returns to its prior bytes afterwards. A new `info`
+  directory goes away with it. The checker writes each of its entries with
+  an LF line ending. Each entry must be an absolute, single-line, existing
+  directory outside the candidate. It must not be a symbolic link. It must
+  hold the `--base` commit on its own. The checker validates `--tree` and
+  `--base` before it links anything. The workflow trusts the variable only
+  because the base branch workflow sets it.
 - `scripts/check_hook_coverage.py` reports a failed `taskkill` with its
   cause. It also reports a process that survives a forced kill. Both
   failures previously left no trace in the output.
