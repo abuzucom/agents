@@ -14,15 +14,137 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.73.9] (2026-12-05)
+## [2.76.7] (2026-12-06)
 
-### Changed
-- Condense agent policy and supporting guidance. Keep the current compaction
-  and gate requirements. Regenerate policy copies and digests.
+### Fixed
+- The forced push destination wording in `CHANGELOG.md`, `hooks/_gate_core.py`,
+  and `tests/test_forced_push_destination.py` drops a term from
+  `scripts/prose_bans.txt`. The agent prose gate failed on it.
 
-## [2.73.7] (2026-12-04)
+## [2.76.6] (2026-12-05)
 
 ### Added
+- `tests/test_freeman_skip_scope.py` runs the `quality-review-pr.yml` resolve
+  script under Node against a fake GitHub API. Only a Freeman verdict from the
+  GitHub Actions app in a suite of a `workflow_run` execution of
+  `quality-review-pr.yml` sets `freeman_reviewed`. A euler verdict, a pull
+  request suite, another workflow file, a foreign app, a non-verdict title,
+  and a check without a suite leave the head unreviewed. On a CI runner
+  without Node the test fails instead of skipping.
+- `tests/test_freeman_review_inputs.py` pins the complete `with:` block of the
+  `freeman` job.
+- `docs/pr-security-review.md` states the Freeman trust boundary. It names
+  the pull request text the model reads, the wrapper write scopes, the skip
+  condition, and the fork rule.
+- `AGENTS.md` Authorization requires each recommendation to carry its true
+  reason. The text now reads "give one recommendation with the true
+  reason". It requires disclosure of any gate or sign-off cost. It
+  bans recommending or omitting an option to avoid a gate. The text states
+  that no check observes motive.
+- `skills/interactive-decisions/SKILL.md` step 3 carries the same
+  requirement. Step 4 still governs sign-off requests on gated acts.
+- `tests/test_recommendation_rule_text.py` pins the new Authorization
+  sentences, the skill step text, and the sentences that carry the removed
+  passages in every policy and skill copy.
+
+### Removed
+- `AGENTS.md` drops three redundant passages to stay under the size limit:
+  - Retry discipline drops "Stop after the second failure." The sentence
+    before it bars running a failing command more than twice.
+  - Branch naming drops the sentence on read-only inspection. "Repository
+    actions include reads" and "Invalid branches block every ordinary
+    repository action" carry it.
+  - Rule 13 drops "Never claim CI backing for such a rule." Its first
+    sentence bars any rule from claiming absent CI or tooling enforcement.
+
+### Fixed
+- A pipe, `;`, or chain around a pytest, ruff, or unittest form that the gate
+  allows alone now names the exact bare command. The denial tells the agent to
+  run it once without asking. Forms that need consent, unaccepted forms,
+  redirects, wrappers, tokens that need shell quoting, and commands with a
+  second failing segment keep the stop response. Only a command gate denial
+  earns the correction, and the reporting gate stays the gate that judged the
+  segment. The correction names a bare command only when
+  `workflow_decision` allows that exact text, the same call the hook makes for
+  a standalone run. The shared `hooks/_gate_core.py` stays unchanged.
+  `tests/test_chained_tool_correction.py` covers each outcome.
+- The correction drops an unreachable reparse check. Shell-safe tokens already
+  join to text that parses back to the same tokens. The repository program
+  test also writes a `.bat` stub for Windows PATH lookup. The test names
+  its origin config constant `GITHUB_ORIGIN_CONFIG`.
+
+### Changed
+- Route `git reset --hard` and `git push --force-with-lease` on a feature
+  branch to active human consent. Rule 18 names this route as its sole
+  exception. The gates refuse both on a stable branch.
+- Change the shared gate verdict for `git reset --hard` from deny to ask.
+  Unattended modes still deny it.
+- Deny a forced push to a stable branch or `master`, or one that names no
+  destination. `--mirror`, `--all`, and an unreadable
+  `hooks/primary-branch.txt` also deny. A forced push to a named feature
+  branch still asks. `tests/test_forced_push_destination.py` covers each
+  form, an unresolved `GIT_DIR` included. `tests/test_tag_push_resolution.py`
+  now expects a `--mirror` push to deny. The `--mirror` consent reason in
+  `_push_flag_reason` goes away because the destination check denies first.
+  An unreadable `hooks/primary-branch.txt` or an unresolved repository
+  location names the recovery step in the deny reason. The
+  `hooks/block_destructive_bash.py` docstring lists the new deny and ask
+  forms. A `HEAD` or `@` refspec with no colon resolves to the branch the
+  target repository HEAD names. A feature branch asks. A stable branch, a detached
+  HEAD, or an unreadable HEAD denies.
+- Remove seven `AGENTS.md` sentences that repeat a non-negotiable rule.
+  Non-negotiable rules 5 and 9 now require explicit consent and
+  authorization. The removal keeps the policy within its size limits.
+- Bind resolution patches to the reported candidate tree.
+- Verify patch paths before applying the patch to the temporary index and worktree.
+- Distinguish Git conflict relocations from tracked names with similar suffixes.
+- Add test coverage for the existing preview timeout cleanup.
+- Run a sleeping child for the timeout test probe and require that substitution.
+  A real Git exit before the zero timeout check no longer passes the preview.
+  The test also requires the preview to return before the sleeping child exits.
+- Give the `test_merge_checked.py::MergeCheckedTest` hook coverage shard the
+  existing 180 second resource time limit and an early start. A Windows runner
+  took 23.8 seconds of the 30 second default limit and exceeded it on other
+  runs. The shard test takes the label from test discovery and checks the
+  limit that the runner applies.
+- Rewrite two test regular expressions with disjoint line forms. A failed
+  match no longer backtracks across overlapping quantifiers. The workflow run
+  block test also requires at least one matched block and accepts space or
+  tab indentation.
+- Check the supporting file count before the combined size tests divide by it.
+- Close the cached hook workers of the list operator tests in
+  `tearDownModule`. A comment states the purpose of that cache.
+- Skip the repeated changelog verdict pair when a zone's local date equals the
+  UTC date. Track seen hook commands in a set. Match YAML sequence entries
+  with one precompiled pattern.
+- Give the `test_plan_template_upgrade.py::PlanTemplateUpgradeTest` hook
+  coverage shard the existing 180 second resource time limit and an early
+  start. A Windows runner took 30.3 seconds and exceeded the 30 second default
+  limit. The shard test takes the label from test discovery and checks the
+  limit that the runner applies.
+- The resolve job checks euler and Freeman verdicts through one
+  `verdictFromCaller` helper. Both personas share one filter chain. The
+  comment states the `workflow_run` scope the filter enforces. The helper
+  compares each check name itself instead of relying on the API
+  `check_name` filter alone.
+- `tests/test_review_verdict_execution.py` gives each check fixture the
+  caller's check name. A new case gives the euler lookup a check under
+  another persona's name and requires `already_reviewed` to stay false.
+- The `freeman` job sets `critical_flows: ""`, `test_layout: ""`, and
+  `include_advisory: false`. The caller sets these values itself. A later pin
+  move cannot change these values without a caller edit.
+
+## [2.75.0] (2026-12-04)
+
+### Added
+- Accept explicit patches for ordinary conflicts in the checked merge helper.
+  Validate the resolved tree in a temporary worktree. Stop on conflicts in
+  critical gate files.
+- Read both parents' shared gate inventories during a checked merge.
+  Reject differences between the preview and candidate conflict paths.
+- Run the Freeman test review after Convention Sync Check and Immutable
+  Compliance pass. Review every pull request path. Fail the check on a BLOCK
+  verdict and skip heads that already have a Freeman verdict from this caller.
 - Rule 23 bans naming a CI-required label unless the active human asks.
   `CI_REQUIRED_LABELS` in `hooks/_gate_core.py` lists the labels.
   `scripts/trusted_gh.py`, `hooks/deny_mcp_github_writes.py`, and the Claude
@@ -31,6 +153,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   cover each gate.
 
 ### Changed
+- Pin all persona review workflows to agents-personas 1.3.8. Update the
+  workflow inputs, wiring tests, and compliance exemptions together.
 - Rule 23 and `skills/pr-steward/SKILL.md` no longer ask agents to report a
   label as a blocker.
 - `_latest_turn` in `hooks/reinject_agents_policy.py` returns only the
