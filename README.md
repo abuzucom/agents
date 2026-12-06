@@ -146,8 +146,11 @@ without a prompt when every condition holds:
   or `--hostname` option appears.
 - The path holds plain segments and an optional plain query. Its first
   segment is not `graphql`.
-- Other options come from `--jq`, `-q`, `--paginate`, `--slurp`, `-i`,
-  `--include`, and `--silent`.
+- Other options come from `--paginate`, `--slurp`, `-i`, `--include`, and
+  `--silent`.
+- No `--jq` or `-q` filter appears. gh loads the process environment into
+  the jq `$ENV` and `env` builtins. A filter can print a token held in an
+  environment variable.
 
 The allow holds on every branch state. Every other wrapper call keeps its
 ask or deny verdict.
