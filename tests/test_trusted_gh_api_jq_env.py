@@ -45,7 +45,21 @@ JQ_SCAN_PAIRS = (
     (("-q", "env", "user"), ("user",), "user"),
     (("user", "--jq", "repos"), ("user",), "user"),
     (("user", "--jq=env"), ("user",), "user"),
+    (("--jq=env", "repos/OWNER/REPO"), ("repos/OWNER/REPO",), "repos/OWNER/REPO"),
+    (("-q=env", "repos/OWNER/REPO"), ("repos/OWNER/REPO",), "repos/OWNER/REPO"),
 )
+
+# Each request pairs a jq filter with a shape outside the read allow. None
+# may run without a prompt.
+JQ_NON_READ_REQUESTS = (
+    "api -X POST repos/OWNER/REPO/issues --jq .id",
+    "api repos/OWNER/REPO repos/OWNER/OTHER --jq .id",
+)
+
+# The gate recognizes no workflow when a command argument depends on shell
+# expansion. It returns this empty decision and leaves the command to the
+# other shell gates.
+UNRECOGNIZED_DECISION = ""
 
 
 def api_decision(arguments: str) -> str:
@@ -67,10 +81,13 @@ class ApiJqFilterTest(unittest.TestCase):
             with self.subTest(arguments=plain):
                 self.assertEqual(api_decision(plain), GATE.ALLOW)
 
-    # The shell expands `$ENV` before the wrapper runs. The gate judges
-    # that expansion apart from the jq rule, so only the allow is excluded.
-    def test_env_expansion_not_allowed(self):
-        self.assertNotEqual(api_decision("api user --jq $ENV"), GATE.ALLOW)
+    def test_env_expansion_not_recognized(self):
+        self.assertEqual(api_decision("api user --jq $ENV"), UNRECOGNIZED_DECISION)
+
+    def test_jq_non_reads_not_allowed(self):
+        for arguments in JQ_NON_READ_REQUESTS:
+            with self.subTest(arguments=arguments):
+                self.assertNotEqual(api_decision(arguments), GATE.ALLOW)
 
     def test_option_scan_rejects_jq(self):
         for filtered, _plain, _path in JQ_SCAN_PAIRS:
