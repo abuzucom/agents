@@ -115,10 +115,31 @@ boundary. It blocks the turn end until one response holds a fenced
 summary and of each `<tools-used-before-summary>` element. Only line endings
 may differ. The block may add only whitespace and `<system-reminder>` tags. A
 repeated failure in one turn ends the turn with a notice to the active human.
+The check also reads the payload `last_assistant_message`. The `Stop` event
+can fire before the final reply reaches the transcript file. A block reason
+names the first mismatch by position only. It never quotes the compaction
+text.
 
-Gemini and Antigravity expose no compaction event to repository hooks. No
-repository hook can verify disclosure, the stop, plan mode, or continuation
-claims. An external harness must enforce them.
+The Codex `Stop` hook applies the same exact-copy check to the rollout file
+named by `transcript_path`. The last line with `type` `compacted` marks the
+boundary. Its `payload.message` holds the text the model sees. Assistant
+`response_item` messages with `output_text` blocks after it and the payload
+`last_assistant_message` are the candidates. An empty compaction text, such
+as one from remote compaction, and an unreadable or absent rollout pass with
+a notice.
+
+Gemini hooks receive no compaction text. `PreCompress` writes `pending` to
+`.scratch/<session id>/compaction-pending` through link-refusing opens.
+While the state stays pending, `BeforeModel` prepends the compaction
+directive. `AfterAgent` denies a `prompt_response` without a closed,
+non-empty `COMPACTION TEXT DISCLOSURE` block. A passing response sets the
+state to `disclosed`. The Gemini check verifies structure only. It cannot
+detect a paraphrase.
+
+Antigravity and Pi expose no compaction event to repository hooks. No
+repository hook can verify disclosure there. No repository hook in any
+client can verify the stop, plan mode, or continuation claims. An external
+harness must enforce them.
 
 ## Adoption transaction
 `hooks/enforce_gate_adoption.py` calls `scripts/check_gate_adoption.py` before
