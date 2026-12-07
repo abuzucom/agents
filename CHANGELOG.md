@@ -14,9 +14,25 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.77.1] (2026-12-07)
+## [2.78.0] (2026-12-07)
 
 ### Added
+- The command gate allows strict read program forms in a POSIX shell tool
+  (issue 286). The forms cover `date`, `stat`, `grep`, `egrep`, `fgrep`,
+  `file`, `nl`, `od`, `hexdump`, `strings`, `readlink`, `realpath`,
+  `basename`, and `dirname`. Each form lists exact flag tokens. File
+  operands pass the checksum operand check. A glob or brace character
+  requests consent.
+- `diff` accepts `-N`, `--new-file`, `-x <pattern>`, `--exclude=<pattern>`,
+  and short groups of `u`, `q`, `r`, and `N` in a POSIX shell tool.
+- A POSIX shell tool or a PowerShell tool accepts a `;` list of accepted
+  forms. CMD keeps `&&` chains only.
+- `workflow_decision`, `workflow_needs_consent`, and `read_only_workflow`
+  accept an optional `tool_name` keyword. An empty name keeps the earlier
+  forms. The branch hook passes the shell tool name.
+- `tests/test_read_program_forms.py` and `tests/test_read_program_hook.py`
+  cover the allowed forms, consent forms, write and execution forms, and
+  shell selection.
 - The Codex `Stop` hook runs the compaction disclosure check. It compares
   the disclosure with the last `compacted` rollout line and the payload
   `last_assistant_message`.

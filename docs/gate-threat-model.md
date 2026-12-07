@@ -184,6 +184,20 @@ include the following actions:
   A pre-execution hook cannot bind execution to the inspected bytes. Plain
   `cat` already reads paths outside the repository without a prompt. The race
   therefore opens no read beyond the existing inspection commands.
+- A POSIX shell tool runs strict read program forms without a prompt. The
+  forms cover `date`, `stat`, `grep`, `egrep`, `fgrep`, `file`, `nl`, `od`,
+  `hexdump`, `strings`, `readlink`, `realpath`, `basename`, `dirname`, and
+  extra `diff` flags. Each form lists exact flag tokens. GNU getopt accepts
+  unique abbreviations such as `--se` for `date --set`. An exact match keeps
+  every abbreviation outside the form. A `diff` short group expands letter by
+  letter. A group with `l` keeps the opaque denial, because `diff -l` starts
+  the `pr` program. File operands pass the checksum operand check. Parsed
+  tokens have lost their quotes. A glob or brace character in any token
+  therefore requests consent. Flags that write, set the clock, load a file
+  as configuration, or recurse stay outside the forms. `rgrep` and `grep -r`
+  ignore `.gitignore` and could read `.env` files and credentials in
+  `.git/config`. CMD and PowerShell bind `date` and `diff` to other commands.
+  Those tools receive none of the forms.
 - Metadata checks classify the write destination separately from reference
   content. Linked worktrees use resolved administration paths. Unresolved
   directory-root writes deny. Copy options that name a target directory identify destinations.

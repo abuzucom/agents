@@ -4,6 +4,7 @@ The branch hook imports this module for every shell command it inspects.
 Denials and consent prompts from this module name this file, so a blocked
 program points at the command allowlist and not at branch naming.
 """
+import collections
 import functools
 import json
 import os
@@ -282,6 +283,66 @@ GNU_MODE_MARKERS = frozenset({" ", "*"})
 TAG_NAME_OPENER = " ("
 TAG_DIGEST_SEPARATOR = ") = "
 ESCAPED_NAME_PREFIX = "\\"
+# The read program forms below assume POSIX programs and a POSIX shell. CMD and PowerShell bind
+# names such as `date` to other commands. CMD `date <value>` sets the system clock.
+POSIX_SHELL_TOOLS = frozenset({"Bash"})
+# A generic shell tool starts a POSIX shell everywhere except Windows.
+GENERIC_SHELL_TOOLS = frozenset({"run_command", "run_shell_command"})
+WINDOWS_OS_NAME = "nt"
+# PowerShell ends a statement at `;` like a POSIX shell. CMD reads `;` as an argument delimiter.
+SEMICOLON_LIST_TOOLS = frozenset({"PowerShell"})
+LIST_OPERATOR = ";"
+UNMATCHED = ("", "", False)
+OPERANDS_NONE = "none"
+OPERANDS_FILES = "files"
+# Name operands are strings the program transforms without opening them.
+OPERANDS_NAMES = "names"
+ReadProgramForm = collections.namedtuple("ReadProgramForm", ("flags", "value_options", "operands"))
+# A format holds conversion specifiers and plain separators only. Backslash escapes stay out.
+FORMAT_VALUE_PATTERN = re.compile(r"[A-Za-z0-9%:._/ -]{1,64}")
+FORMAT_OPTIONS = frozenset({"-c", "--format"})
+DATE_PROGRAM = "date"
+STAT_PROGRAM = "stat"
+DATE_FORMAT_PREFIX = "+"
+# Each listed token must match exactly. GNU getopt accepts unique abbreviations such as
+# `--se` for `--set`, so a token outside these sets leaves the form unmatched. Every
+# operand-free `date` call only prints. Any `date` operand except one `+FORMAT` sets the clock.
+READ_PROGRAM_FORMS = {
+    DATE_PROGRAM: ReadProgramForm(frozenset({"-u", "--utc"}), {}, OPERANDS_NONE),
+    STAT_PROGRAM: ReadProgramForm(
+        frozenset({"-L"}), {option: FORMAT_VALUE_PATTERN for option in FORMAT_OPTIONS}, OPERANDS_FILES),
+    "file": ReadProgramForm(frozenset(), {}, OPERANDS_FILES),
+    "nl": ReadProgramForm(frozenset(), {}, OPERANDS_FILES),
+    "od": ReadProgramForm(frozenset(), {}, OPERANDS_FILES),
+    "hexdump": ReadProgramForm(frozenset(), {}, OPERANDS_FILES),
+    "strings": ReadProgramForm(frozenset(), {}, OPERANDS_FILES),
+    "readlink": ReadProgramForm(frozenset(), {}, OPERANDS_FILES),
+    "realpath": ReadProgramForm(frozenset(), {}, OPERANDS_FILES),
+    "basename": ReadProgramForm(frozenset(), {}, OPERANDS_NAMES),
+    "dirname": ReadProgramForm(frozenset(), {}, OPERANDS_NAMES),
+}
+# Bare `date` prints the time. No other single-token part names a listed read.
+BARE_READ_PROGRAMS = frozenset({DATE_PROGRAM})
+# `%` stays forbidden elsewhere because CMD expands `%NAME%`. A POSIX shell leaves it literal.
+FORMAT_FORBIDDEN_CHARACTERS = WORKFLOW_FORBIDDEN_CHARACTERS.replace("%", "")
+# rgrep and `-r` stay out. A recursive grep ignores .gitignore and reads secrets that rg skips.
+SEARCH_PROGRAMS = frozenset({"grep", "egrep", "fgrep"})
+GREP_FLAGS = frozenset({
+    "-n", "--line-number", "-l", "--files-with-matches", "-i", "--ignore-case",
+    "-F", "--fixed-strings",
+})
+GREP_PATTERN_OPTIONS = frozenset({"-e", "--regexp"})
+END_OF_OPTIONS = "--"
+DIFF_PROGRAM = "diff"
+# `-N` reads absent files as empty. It opens nothing beyond the judged operands.
+DIFF_EXTRA_FLAGS = frozenset({"-N", "--new-file"})
+# A grouped short flag expands only to these letters. `-l` starts the pr program.
+DIFF_GROUP_LETTERS = frozenset("uqrN")
+DIFF_EXCLUDE_OPTION = "-x"
+DIFF_EXCLUDE_PREFIX = "--exclude="
+# Shell glob characters stay out. The tokens have lost their quotes, so Bash could expand them.
+DIFF_EXCLUDE_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,128}")
+SHORT_GROUP_PATTERN = re.compile(r"-[A-Za-z]{2,}")
 
 
 def segment_program_reason(segment: list) -> str:
@@ -920,31 +981,65 @@ def _python_workflow(tokens: list, project_dir: str) -> bool:
     return _python_verdict(tokens, project_dir)[0] in (ALLOW, ASK)
 
 
-def _literal_part(tokens: list) -> bool:
+def _posix_shell(tool_name: str) -> bool:
+    """Return whether a shell tool runs a POSIX shell."""
+    return tool_name in POSIX_SHELL_TOOLS or (
+        tool_name in GENERIC_SHELL_TOOLS and os.name != WINDOWS_OS_NAME)
+
+
+def _list_operators(tool_name: str) -> frozenset:
+    """Return the tokens that separate command parts for one shell tool."""
+    if _posix_shell(tool_name) or tool_name in SEMICOLON_LIST_TOOLS:
+        return frozenset({CHAIN_OPERATOR, LIST_OPERATOR})
+    return frozenset({CHAIN_OPERATOR})
+
+
+def _format_value_token(tokens: list, index: int) -> bool:
+    """Return whether one token is a `date +FORMAT` or `stat -c FORMAT` value."""
+    if tokens[0] == DATE_PROGRAM:
+        return index > 0 and tokens[index].startswith(DATE_FORMAT_PREFIX)
+    return tokens[0] == STAT_PROGRAM and index > 1 and tokens[index - 1] in FORMAT_OPTIONS
+
+
+def _token_forbidden(tokens: list, index: int, posix: bool) -> bool:
+    """Return whether one token holds an operator, an expansion, or a forbidden character."""
+    token = tokens[index]
+    forbidden = WORKFLOW_FORBIDDEN_CHARACTERS
+    if posix and _format_value_token(tokens, index):
+        forbidden = FORMAT_FORBIDDEN_CHARACTERS
+    return (core.is_ambiguous(token) or bool(token and OPERATOR_CHARACTERS.issuperset(token))
+            or any(character in token for character in forbidden))
+
+
+def _literal_part(tokens: list, posix: bool = False) -> bool:
     """Return whether tokens form one command without operators or expansion."""
-    if not 1 < len(tokens) <= MAX_WORKFLOW_ARGUMENTS:
+    bare_read = posix and bool(tokens) and tokens[0] in BARE_READ_PROGRAMS
+    minimum = 1 if bare_read else 2
+    if not minimum <= len(tokens) <= MAX_WORKFLOW_ARGUMENTS:
         return False
-    return not any(
-        core.is_ambiguous(token) or (token and OPERATOR_CHARACTERS.issuperset(token))
-        or any(character in token for character in WORKFLOW_FORBIDDEN_CHARACTERS)
-        for token in tokens)
+    return not any(_token_forbidden(tokens, index, posix) for index in range(len(tokens)))
 
 
-def _command_parts(command: str) -> list:
-    """Return the token list of each && chain part, or [] for any other syntax."""
+def _command_parts(command: str, tool_name: str = "") -> list:
+    """Return the token list of each && chain part, or [] for any other syntax.
+
+    A POSIX shell or PowerShell tool also splits parts at `;`.
+    """
     if ("\n" in command or "\r" in command or COMMENT_CHARACTER in command
             or len(command) > bash_parser.MAX_COMMAND_CHARACTERS):
         return []
     tokens, complete = bash_parser._tokenize_line(command)
     if not complete:
         return []
+    separators = _list_operators(tool_name)
     parts = [[]]
     for token in tokens:
-        if token == CHAIN_OPERATOR:
+        if token in separators:
             parts.append([])
         else:
             parts[-1].append(token)
-    if len(parts) > MAX_CHAIN_PARTS or not all(_literal_part(part) for part in parts):
+    posix = _posix_shell(tool_name)
+    if len(parts) > MAX_CHAIN_PARTS or not all(_literal_part(part, posix) for part in parts):
         return []
     return parts
 
@@ -1615,9 +1710,165 @@ def _zone_helper_verdict(arguments: tuple, project_dir: str, session_id: str) ->
     return ASK, ZONE_DELETE_REASON, False
 
 
-def _program_verdict(tokens: list, project_dir: str, session_id: str = "") -> tuple:
+def _option_value(arguments: list, index: int) -> str:
+    """Return the token after an option, or "" when the option ends the arguments."""
+    return arguments[index + 1] if index + 1 < len(arguments) else ""
+
+
+def _date_format_accepted(token: str, formats_seen: int) -> bool:
+    """Return whether one `+FORMAT` token is the first and holds a plain format."""
+    return formats_seen == 0 and bool(FORMAT_VALUE_PATTERN.fullmatch(token[len(DATE_FORMAT_PREFIX):]))
+
+
+def _form_operands(program: str, form: ReadProgramForm, arguments: list):
+    """Return the operands of a call that uses only listed flags and values, or None."""
+    operands = []
+    formats_seen = 0
+    index = 0
+    while index < len(arguments):
+        token = arguments[index]
+        if token in form.value_options:
+            if not form.value_options[token].fullmatch(_option_value(arguments, index)):
+                return None
+            index += OPTION_WITH_VALUE_WIDTH
+            continue
+        if token.startswith("-"):
+            # A lone `-` reads standard input, which the gate cannot inspect.
+            if token not in form.flags:
+                return None
+        elif program == DATE_PROGRAM and token.startswith(DATE_FORMAT_PREFIX):
+            if not _date_format_accepted(token, formats_seen):
+                return None
+            formats_seen += 1
+        else:
+            operands.append(token)
+        index += 1
+    if form.operands == OPERANDS_NONE:
+        return None if operands else operands
+    # Without an operand the program reads standard input.
+    return operands or None
+
+
+def _expansion_in(arguments: list) -> bool:
+    """Return whether any token holds a glob or brace character the shell can expand."""
+    return any(CHECKSUM_EXPANSION_CHARACTERS.intersection(token) for token in arguments)
+
+
+def _read_form_verdict(program: str, arguments: list, project_dir: str) -> tuple:
+    """Return (decision, reason, read-only) for one listed read program."""
+    form = READ_PROGRAM_FORMS[program]
+    operands = _form_operands(program, form, arguments)
+    if operands is None:
+        return UNMATCHED
+    # The parsed tokens have lost their quotes, so an expansion could name unseen paths.
+    if _expansion_in(arguments):
+        return ASK, "", True
+    if form.operands != OPERANDS_FILES:
+        return ALLOW, "", True
+    # These programs open only the named path. A folder operand reads no tree.
+    return _judged_operands_verdict(project_dir, operands, {}), "", True
+
+
+def _grep_arguments(arguments: list):
+    """Return (patterns, operands) for a grep call with listed flags only, or None."""
+    patterns = []
+    operands = []
+    options_done = False
+    index = 0
+    while index < len(arguments):
+        token = arguments[index]
+        # GNU grep reads an option after an operand too, so every position is checked.
+        if options_done or not token.startswith("-"):
+            operands.append(token)
+        elif token == END_OF_OPTIONS:
+            options_done = True
+        elif token in GREP_PATTERN_OPTIONS:
+            if index + 1 >= len(arguments):
+                return None
+            patterns.append(arguments[index + 1])
+            index += OPTION_WITH_VALUE_WIDTH
+            continue
+        elif token not in GREP_FLAGS:
+            return None
+        index += 1
+    if not patterns and operands:
+        patterns.append(operands.pop(0))
+    return patterns, operands
+
+
+def _grep_verdict(arguments: list, project_dir: str) -> tuple:
+    """Return (decision, reason, read-only) for one grep search of named files."""
+    parsed = _grep_arguments(arguments)
+    if parsed is None or not parsed[0] or not parsed[1]:
+        return UNMATCHED
+    _patterns, files = parsed
+    if _expansion_in(arguments):
+        return ASK, "", True
+    folders = {}
+    decision = _judged_operands_verdict(project_dir, files, folders)
+    # A folder operand needs -r to read anything. Recursion stays outside the accepted form.
+    if decision == ALLOW and folders:
+        return UNMATCHED
+    return decision, "", True
+
+
+def _diff_exclusion_width(arguments: list, index: int):
+    """Return how many tokens one valid exclusion spans, 0 for no exclusion, or None."""
+    token = arguments[index]
+    if token == DIFF_EXCLUDE_OPTION:
+        valid = DIFF_EXCLUDE_PATTERN.fullmatch(_option_value(arguments, index))
+        return OPTION_WITH_VALUE_WIDTH if valid else None
+    if token.startswith(DIFF_EXCLUDE_PREFIX):
+        return 1 if DIFF_EXCLUDE_PATTERN.fullmatch(token[len(DIFF_EXCLUDE_PREFIX):]) else None
+    return 0
+
+
+def _expanded_diff_arguments(arguments: list):
+    """Return diff arguments with groups split and read-neutral options removed, or None."""
+    expanded = []
+    index = 0
+    while index < len(arguments):
+        width = _diff_exclusion_width(arguments, index)
+        if width is None:
+            return None
+        if width:
+            index += width
+            continue
+        token = arguments[index]
+        if SHORT_GROUP_PATTERN.fullmatch(token):
+            if not DIFF_GROUP_LETTERS.issuperset(token[1:]):
+                return None
+            expanded.extend("-" + letter for letter in token[1:] if "-" + letter not in DIFF_EXTRA_FLAGS)
+        elif token not in DIFF_EXTRA_FLAGS:
+            expanded.append(token)
+        index += 1
+    return expanded
+
+
+def _posix_read_verdict(tokens: list, project_dir: str):
+    """Return (decision, reason, read-only) for a POSIX read program, or None for another program."""
+    program = tokens[0]
+    if program in READ_PROGRAM_FORMS:
+        return _read_form_verdict(program, tokens[1:], project_dir)
+    if program in SEARCH_PROGRAMS:
+        return _grep_verdict(tokens[1:], project_dir)
+    if program == DIFF_PROGRAM:
+        arguments = _expanded_diff_arguments(tokens[1:])
+        if arguments is None:
+            return UNMATCHED
+        # The reduced call keeps the listed flag, operand count, and tree walk checks.
+        return _checksum_verdict([program] + arguments, project_dir)
+    return None
+
+
+def _program_verdict(tokens: list, project_dir: str, session_id: str = "",
+                     posix: bool = False) -> tuple:
     """Return (decision, reason, read-only) for one literal command by program."""
     program = tokens[0]
+    if posix:
+        verdict = _posix_read_verdict(tokens, project_dir)
+        if verdict is not None:
+            return verdict
     if program == "npm":
         decision, reason = _npm_decision(tokens, project_dir)
         return decision, reason, False
@@ -1644,9 +1895,10 @@ def _program_verdict(tokens: list, project_dir: str, session_id: str = "") -> tu
     return _checksum_verdict(tokens, project_dir)
 
 
-def _part_verdict(tokens: list, project_dir: str, session_id: str = "") -> tuple:
+def _part_verdict(tokens: list, project_dir: str, session_id: str = "",
+                  posix: bool = False) -> tuple:
     """Return (decision, reason, read-only) with consent text and PATH disclosure applied."""
-    decision, reason, read_only = _program_verdict(tokens, project_dir, session_id)
+    decision, reason, read_only = _program_verdict(tokens, project_dir, session_id, posix)
     # Repository writers control a program that PATH resolves inside the repository.
     if decision == ALLOW and _repository_program_path(tokens[0], project_dir):
         decision = ASK
@@ -1655,10 +1907,12 @@ def _part_verdict(tokens: list, project_dir: str, session_id: str = "") -> tuple
     return decision, reason, read_only
 
 
-def _workflow_verdict(command: str, project_dir: str, session_id: str = "") -> tuple:
-    """Return (decision, reason, read-only) for one command or an && chain."""
-    parts = _command_parts(command)
-    verdicts = [_part_verdict(part, project_dir, session_id) for part in parts]
+def _workflow_verdict(command: str, project_dir: str, session_id: str = "",
+                      tool_name: str = "") -> tuple:
+    """Return (decision, reason, read-only) for one command or a list of commands."""
+    parts = _command_parts(command, tool_name)
+    posix = _posix_shell(tool_name)
+    verdicts = [_part_verdict(part, project_dir, session_id, posix) for part in parts]
     decisions = [verdict[0] for verdict in verdicts]
     if not verdicts:
         return "", "", False
@@ -1673,28 +1927,32 @@ def _workflow_verdict(command: str, project_dir: str, session_id: str = "") -> t
     return ALLOW, "", read_only
 
 
-def workflow_decision(command: str, project_dir: str, session_id: str = "") -> tuple:
+def workflow_decision(command: str, project_dir: str, session_id: str = "",
+                      tool_name: str = "") -> tuple:
     """Return ("allow", ""), ("ask", prompt), ("deny", reason), or ("", "").
 
     The command holds one literal workflow or an && chain of them. A chain
     takes the strictest decision of its parts. `session_id` names the
-    caller's zone folders. Without it no delete is recognized.
+    caller's zone folders. Without it no delete is recognized. `tool_name`
+    names the shell tool. A POSIX shell tool adds the read program forms
+    and `;` lists. PowerShell adds `;` lists. An empty name keeps the
+    shell-independent forms only.
     """
-    decision, reason, _read_only = _workflow_verdict(command, project_dir, session_id)
+    decision, reason, _read_only = _workflow_verdict(command, project_dir, session_id, tool_name)
     return decision, reason
 
 
-def workflow_needs_consent(command: str, project_dir: str) -> bool:
+def workflow_needs_consent(command: str, project_dir: str, tool_name: str = "") -> bool:
     """Return whether a recognized workflow routes to consent."""
-    return workflow_decision(command, project_dir)[0] == ASK
+    return workflow_decision(command, project_dir, tool_name=tool_name)[0] == ASK
 
 
-def read_only_workflow(command: str, project_dir: str) -> bool:
+def read_only_workflow(command: str, project_dir: str, tool_name: str = "") -> bool:
     """Return whether a recognized workflow only inspects the repository."""
     # npm always executes repository code, so skip the manifest read entirely.
-    if any(part[0] == "npm" for part in _command_parts(command)):
+    if any(part[0] == "npm" for part in _command_parts(command, tool_name)):
         return False
-    decision, _reason, read_only = _workflow_verdict(command, project_dir)
+    decision, _reason, read_only = _workflow_verdict(command, project_dir, tool_name=tool_name)
     return decision in (ALLOW, ASK) and read_only
 
 
