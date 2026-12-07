@@ -943,12 +943,12 @@ These forms also run without a prompt:
   `certutil -hashfile`
 
 A Bash tool also runs these read forms without a prompt. A generic shell tool
-runs them off Windows only:
+runs the same forms off Windows only:
 
 - `date` with optional `-u`, `--utc`, and one `+FORMAT`
 - `stat` with optional `-L` and one `-c` or `--format` value
-- `grep`, `egrep`, and `fgrep` with `-n`, `-l`, `-i`, `-F`, `-e`, their long
-  names, `--`, a pattern, and one or more file operands
+- `grep`, `egrep`, and `fgrep` with `-n`, `-l`, `-i`, `-F`, `-e`, the long
+  spellings of those flags, `--`, a pattern, and one or more file operands
 - `file`, `nl`, `od`, `hexdump`, `strings`, `readlink`, and `realpath` with
   file operands and no flags
 - `basename` and `dirname` with operands and no flags
