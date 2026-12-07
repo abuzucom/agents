@@ -84,6 +84,7 @@ UNMATCHED_COMMANDS = (
     "grep --include=x todo README.md",
     "grep todo",
     "grep -e todo",
+    "grep -n README.md -e",
     "grep -n todo hooks",
     "rgrep todo .",
     "file -C -m magic",
