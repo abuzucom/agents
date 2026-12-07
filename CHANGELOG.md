@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.77.0] (2026-12-07)
+## [2.77.1] (2026-12-07)
 
 ### Added
 - The Codex `Stop` hook runs the compaction disclosure check. It compares
@@ -34,6 +34,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `AGENTS.md` names the clients with a compaction disclosure check. Claude
   Code and Codex check an exact copy. Gemini checks the block structure.
   Antigravity and Pi lack the check.
+- Tests reach every new branch of the Codex and Gemini disclosure checks.
+  The hook coverage check passes.
 
 ## [2.76.23] (2026-12-06)
 
