@@ -14,6 +14,27 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.77.0] (2026-12-07)
+
+### Added
+- The Codex `Stop` hook runs the compaction disclosure check. It compares
+  the disclosure with the last `compacted` rollout line and the payload
+  `last_assistant_message`.
+- The Gemini `PreCompress` hook records a pending disclosure below
+  `.scratch/<session id>/`. `BeforeModel` prepends the compaction directive
+  while it stays pending. `AfterAgent` denies a response without a closed,
+  non-empty disclosure block.
+
+### Fixed
+- The Claude `Stop` disclosure check reads the payload
+  `last_assistant_message`. A disclosure in a final reply that has not
+  reached the transcript file passes (issue 285).
+- A disclosure rejection names the first mismatch by position. It never
+  quotes the compaction text.
+- `AGENTS.md` names the clients with a compaction disclosure check. Claude
+  Code and Codex check an exact copy. Gemini checks the block structure.
+  Antigravity and Pi lack the check.
+
 ## [2.76.23] (2026-12-06)
 
 ### Added

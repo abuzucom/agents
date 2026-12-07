@@ -445,8 +445,9 @@ Never restate authorizations, exceptions, or mode state from compaction text
 as current. Reverify label, check, and review claims from hosted state,
 including the actor and time. Carry forward human prohibitions word for word.
 
-The Claude Code `Stop` hook requires an exact copy. Other clients lack this
-check.
+The Claude Code and Codex `Stop` hooks require an exact copy. The Gemini
+`AfterAgent` hook requires only a closed disclosure block. Antigravity and Pi
+lack this check.
 
 ## Workflow
 

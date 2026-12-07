@@ -445,8 +445,9 @@ Never restate authorizations, exceptions, or mode state from compaction text
 as current. Reverify label, check, and review claims from hosted state,
 including the actor and time. Carry forward human prohibitions word for word.
 
-The Claude Code `Stop` hook requires an exact copy. Other clients lack this
-check.
+The Claude Code and Codex `Stop` hooks require an exact copy. The Gemini
+`AfterAgent` hook requires only a closed disclosure block. Antigravity and Pi
+lack this check.
 
 ## Workflow
 
@@ -941,7 +942,12 @@ the same check through `hooks/native_client_gate.py`.
 The Claude Stop check in `hooks/reinject_agents_policy.py` requires the
 compaction disclosure block to hold every `<tools-used-before-summary>`
 element. The check collects each element from the entries between the last
-compaction boundary and the first assistant reply.
+compaction boundary and the first assistant reply. It also reads the Stop
+payload final assistant message. A rejection names the first mismatch by
+position without the compaction text. The Codex Stop check compares the
+disclosure with the last rollout compaction text. The Gemini `AfterAgent`
+check verifies only a closed disclosure block after `PreCompress`.
+Antigravity and Pi have no disclosure check.
 
 Designed denials, prompts, refusals, blocks of opaque commands, and exit code 2 on
 missing shared modules are policy outcomes. They are not defects.

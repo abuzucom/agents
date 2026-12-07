@@ -30,13 +30,20 @@ Read-only inspection for the plan stays allowed.
 ## Client map
 
 - In Claude and Codex, the reinjection hook prepends a compaction directive.
-- Gemini and Antigravity expose no compaction event to repository hooks.
-  Apply the steps on any summary notice.
+- In Gemini, the `PreCompress` hook records a pending disclosure. Each model
+  request then carries the compaction directive until a response holds the
+  disclosure block.
+- Antigravity and Pi expose no compaction event to repository hooks. Apply
+  the steps on any summary notice.
 
 ## Enforcement
 
-In Claude Code the Stop hook checks the disclosure block for an exact copy.
-Other clients lack that check. The stop and the replan stay Tier 3 guidance
-with no repository check.
+- Claude Code and Codex: the Stop hook checks the disclosure block for an
+  exact copy of the compaction text.
+- Gemini: the `AfterAgent` hook checks only that the response holds a closed,
+  non-empty disclosure block. Gemini hooks receive no compaction text.
+- Antigravity and Pi: no check.
+
+The stop and the replan stay Tier 3 guidance with no repository check.
 
 Tiers: `docs/enforcement-matrix.md`.

@@ -64,6 +64,38 @@ LABEL_REPEAT_NOTICE = ("The reply still names a CI-required label after a block 
                        "The active human decides the next step.")
 REPEAT_NOTICES = {LABEL_REMINDER_REASON: LABEL_REPEAT_NOTICE}
 MAX_TRANSCRIPT_SCAN_BYTES = 64 * 1024 * 1024
+# Fixed descriptions of a disclosure defect. Each names a position only, so
+# the Stop reason never echoes untrusted compaction text.
+MISMATCH_NO_BLOCK = "No fenced block starts with the marker line."
+MISMATCH_UNCLOSED = "The disclosure fence never closes."
+MISMATCH_SUMMARY_LINE = "The copy of the compaction summary first differs at summary line {line}."
+MISMATCH_TOOL_LIST = "Tool list element {index} of {count} is missing."
+MISMATCH_ADDED_TEXT = "The block holds text beyond the required pieces and wrapper tags."
+MISMATCH_EMPTY = "The disclosure block is empty."
+# Codex writes each compaction as a rollout line of this type. Its
+# `payload.message` holds the text the model sees after the compaction.
+CODEX_COMPACTED_TYPE = "compacted"
+CODEX_BOUNDARY_TOKEN = b'"compacted"'
+CODEX_REPLY_TYPE = "response_item"
+CODEX_OUTPUT_TEXT_TYPE = "output_text"
+UNVERIFIED_SUFFIX = "Repository hooks cannot verify the disclosure for this turn."
+CODEX_NO_SUMMARY_NOTICE = ("The compaction disclosure check found no compaction text in the "
+                           f"last Codex compaction line. {UNVERIFIED_SUFFIX}")
+SCAN_LIMIT_NOTICE = ("The compaction disclosure check stopped at the scan limit without "
+                     f"a compaction boundary. {UNVERIFIED_SUFFIX}")
+# Gemini hooks see no compaction text. PreCompress records a pending
+# disclosure in this file below `.scratch/<session id>/`. AfterAgent checks
+# the response structure while the state stays pending.
+GEMINI_MARKER_NAME = "compaction-pending"
+GEMINI_PENDING = "pending"
+GEMINI_DISCLOSED = "disclosed"
+GEMINI_DISCLOSURE_EVENTS = ("PreCompress", "AfterAgent")
+MAX_MARKER_CHARS = 64
+PRIVATE_FILE_MODE = 0o600
+DIRECTORY_OPEN_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+NO_FOLLOW_DIRECTORY_FLAGS = DIRECTORY_OPEN_FLAGS | getattr(os, "O_NOFOLLOW", 0)
+GEMINI_NO_MARKER_NOTICE = ("The compaction disclosure check could not record the Gemini "
+                           f"compression for this session. {UNVERIFIED_SUFFIX}")
 EXACT_COPY_DEFINITION = (
     "An exact copy holds every character of the compaction text in order. "
     "Include every reminder, tag, and block between the first line and the "
@@ -302,9 +334,31 @@ def emit_codex(payload: dict, policy: str, digest: str) -> int:
     return 0
 
 
-def emit_gemini(payload: dict, policy: str, digest: str) -> int:
-    """Emit complete Gemini lifecycle or per-model context."""
+def _gemini_disclosure_pending(root, payload: dict) -> bool:
+    """Return whether this Gemini session awaits a compaction disclosure.
+
+    A marker read failure leaves policy delivery intact and notes the fault.
+    """
+    if root is None:
+        return False
+    try:
+        return read_gemini_marker(root, payload.get("session_id")) == GEMINI_PENDING
+    except OSError as error:
+        print(f"reinject_agents_policy: Gemini disclosure state unreadable "
+              f"({type(error).__name__}). Restore .scratch/<session id>/ as a folder.",
+              file=sys.stderr)
+        return False
+
+
+def emit_gemini(payload: dict, policy: str, digest: str, root=None) -> int:
+    """Emit complete Gemini lifecycle or per-model context.
+
+    `root` locates the session disclosure marker. A pending disclosure
+    prepends the compaction directive to every model request.
+    """
     context = policy_context(policy, digest)
+    if _gemini_disclosure_pending(root, payload):
+        context = COMPACTION_DIRECTIVE + context
     if payload.get("hook_event_name") != "BeforeModel":
         print(json.dumps({"hookSpecificOutput": {"additionalContext": context}}))
         return 0
@@ -355,16 +409,32 @@ def _is_boundary_line(line: bytes) -> bool:
             and entry.get("subtype") == COMPACT_BOUNDARY_SUBTYPE)
 
 
-def _boundary_line_start(data: bytes, position: int) -> int:
+def _is_codex_boundary_line(line: bytes) -> bool:
+    """Return whether one Codex rollout line parses as a compaction line."""
+    try:
+        entry = json.loads(line)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return False
+    return isinstance(entry, dict) and entry.get("type") == CODEX_COMPACTED_TYPE
+
+
+# Each client format pairs a raw byte token with a parser that confirms a
+# boundary line. The token keeps the backward scan cheap.
+CLAUDE_BOUNDARY = (BOUNDARY_TOKEN, _is_boundary_line)
+CODEX_BOUNDARY = (CODEX_BOUNDARY_TOKEN, _is_codex_boundary_line)
+
+
+def _boundary_line_start(data: bytes, position: int, boundary: tuple = CLAUDE_BOUNDARY) -> int:
     """Return where the last parsed boundary line starts in `data`.
 
     Returns NO_BOUNDARY when `data` holds none. Returns NEED_EARLIER_BYTES
     when a token sits on a line that may begin before `data`. A raw token
     inside other text, such as a tool argument, never counts as a boundary.
     """
+    token, is_boundary = boundary
     search_end = len(data)
     while True:
-        token_index = data.rfind(BOUNDARY_TOKEN, 0, search_end)
+        token_index = data.rfind(token, 0, search_end)
         if token_index < 0:
             return NO_BOUNDARY
         line_start = data.rfind(b"\n", 0, token_index) + 1
@@ -372,12 +442,12 @@ def _boundary_line_start(data: bytes, position: int) -> int:
             return NEED_EARLIER_BYTES
         line_end = data.find(b"\n", token_index)
         line = data[line_start:] if line_end < 0 else data[line_start:line_end]
-        if _is_boundary_line(line):
+        if is_boundary(line):
             return line_start
         search_end = line_start
 
 
-def _scan_backward(handle, size: int) -> tuple:
+def _scan_backward(handle, size: int, boundary: tuple = CLAUDE_BOUNDARY) -> tuple:
     """Return (bytes from the last boundary line, complete) for one transcript.
 
     The scan reads TRANSCRIPT_CHUNK_BYTES at a time from the end. It stops at
@@ -392,7 +462,7 @@ def _scan_backward(handle, size: int) -> tuple:
         handle.seek(start)
         data = handle.read(position - start) + data
         position = start
-        line_start = _boundary_line_start(data, position)
+        line_start = _boundary_line_start(data, position, boundary)
         if line_start >= 0:
             return data[line_start:], True
     if position == 0:
@@ -400,14 +470,14 @@ def _scan_backward(handle, size: int) -> tuple:
     return data, False
 
 
-def read_transcript_from_last_boundary(path_value) -> tuple:
+def read_transcript_from_last_boundary(path_value, boundary: tuple = CLAUDE_BOUNDARY) -> tuple:
     """Return (decoded text from the last boundary, complete scan).
 
     Raises OSError or ValueError when the transcript cannot be read.
     """
     with _open_transcript(path_value) as handle:
         size = os.fstat(handle.fileno()).st_size
-        data, complete = _scan_backward(handle, size)
+        data, complete = _scan_backward(handle, size, boundary)
     return data.decode("utf-8", errors="replace"), complete
 
 
@@ -535,31 +605,96 @@ def _closing_fence_index(lines: list, start: int, fence: str) -> int:
     return -1
 
 
-def has_disclosure_block(text: str, summary: str, extra: tuple = ()) -> bool:
-    """Return whether `text` holds a closed disclosure block that copies `summary` exactly.
+def _disclosure_bodies(text: str) -> list:
+    """Return the body of each marker block in `text`. An unclosed block yields None.
 
     The block opens with a fence, its first line is the marker, and a line of
-    the same fence character at least as long closes it. The summary and each
-    `extra` text must appear in the body as exact unbroken spans. The body may
-    add only whitespace and wrapper tags.
+    the same fence character at least as long closes it.
     """
     lines = text.splitlines()
-    required = [_normalize_line_endings(item) for item in (summary, *extra)]
+    bodies = []
     for index, line in enumerate(lines[:-1]):
         opening = FENCE_PATTERN.fullmatch(line.rstrip())
         if opening is None or lines[index + 1].strip() != DISCLOSURE_MARKER:
             continue
         closing = _closing_fence_index(lines, index + 2, opening.group(1))
         if closing < 0:
+            bodies.append(None)
             continue
-        body = _normalize_line_endings("\n".join(lines[index + 2:closing]))
-        if all(item in body for item in required) and _holds_only_wrappers(body, required):
-            return True
-    return False
+        bodies.append(_normalize_line_endings("\n".join(lines[index + 2:closing])))
+    return bodies
 
 
-def compaction_verdict(transcript: str):
-    """Return None to pass, ("notice", text), or ("block", reason) for a transcript."""
+def _first_differing_line(body: str, summary: str) -> int:
+    """Return the 1-based summary line where the copy in `body` first differs.
+
+    The comparison starts at the first body line equal to the first summary
+    line, or at the body start when no line matches.
+    """
+    summary_lines = summary.split("\n")
+    body_lines = body.split("\n")
+    start = body_lines.index(summary_lines[0]) if summary_lines[0] in body_lines else 0
+    copied = body_lines[start:]
+    for number, expected in enumerate(summary_lines, start=1):
+        if number > len(copied) or copied[number - 1] != expected:
+            return number
+    return len(summary_lines)
+
+
+def _body_defect(body, required: list):
+    """Return None when `body` copies every required piece, else a fixed defect text.
+
+    `required` holds the summary first and each tool list element after it.
+    The defect text names positions only. It never echoes transcript text.
+    """
+    if body is None:
+        return MISMATCH_UNCLOSED
+    if required[0] not in body:
+        return MISMATCH_SUMMARY_LINE.format(line=_first_differing_line(body, required[0]))
+    tool_count = len(required) - 1
+    for position, piece in enumerate(required[1:], start=1):
+        if piece not in body:
+            return MISMATCH_TOOL_LIST.format(index=position, count=tool_count)
+    if not _holds_only_wrappers(body, required):
+        return MISMATCH_ADDED_TEXT
+    return None
+
+
+def _required_pieces(summary: str, extra: tuple) -> list:
+    """Return the normalized summary followed by each normalized extra text."""
+    return [_normalize_line_endings(item) for item in (summary, *extra)]
+
+
+def has_disclosure_block(text: str, summary: str, extra: tuple = ()) -> bool:
+    """Return whether `text` holds a closed disclosure block that copies `summary` exactly.
+
+    The summary and each `extra` text must appear in the body as exact
+    unbroken spans. The body may add only whitespace and wrapper tags.
+    """
+    required = _required_pieces(summary, extra)
+    return any(body is not None and _body_defect(body, required) is None
+               for body in _disclosure_bodies(text))
+
+
+def describe_disclosure_mismatch(texts: list, summary: str, extra: tuple = ()) -> str:
+    """Return a fixed description of the defect in the latest disclosure block.
+
+    The description carries counts and line numbers only.
+    """
+    required = _required_pieces(summary, extra)
+    defect = MISMATCH_NO_BLOCK
+    for text in texts:
+        for body in _disclosure_bodies(text):
+            defect = _body_defect(body, required) or defect
+    return defect
+
+
+def compaction_verdict(transcript: str, last_message=None):
+    """Return None to pass, ("notice", text), or ("block", reason) for a transcript.
+
+    `last_message` carries the Stop payload final assistant message. The
+    Stop event can fire before that message reaches the transcript file.
+    """
     found = _scan_after_last_compaction(transcript)
     if found is None:
         return None
@@ -568,17 +703,93 @@ def compaction_verdict(transcript: str):
         return "notice", ("The compaction disclosure check found no compaction summary "
                           "after the last boundary. Repository hooks cannot verify the "
                           "disclosure for this turn.")
+    return disclosure_verdict(summary, tool_blocks, _with_last_message(texts, last_message))
+
+
+def _with_last_message(texts: list, last_message) -> list:
+    """Return `texts` plus the Stop payload final message when it is text."""
+    candidates = list(texts)
+    if isinstance(last_message, str):
+        candidates.append(last_message)
+    return candidates
+
+
+def disclosure_verdict(summary: str, tool_blocks: list, candidates: list):
+    """Return None when a candidate holds the exact disclosure, else ("block", reason).
+
+    Every client with access to the compaction text shares this comparison.
+    """
     extra = tuple(tool_blocks)
-    if any(has_disclosure_block(text, summary, extra) for text in texts):
+    if any(has_disclosure_block(text, summary, extra) for text in candidates):
         return None
+    mismatch = describe_disclosure_mismatch(candidates, summary, extra)
     return "block", (
         "No response since the last compaction holds the complete disclosure. "
+        f"{mismatch} "
         "Reproduce the complete compaction text and every "
         f"{TOOLS_USED_OPEN} block inside a closed fenced block "
         f"with the first line {DISCLOSURE_MARKER}. {EXACT_COPY_DEFINITION} "
         "Copy it again from the source text. Use a fence longer than any "
         "fence inside the compaction text. Then end the turn, re-enter plan "
         "mode, and wait for fresh active-human approval of a new plan.")
+
+
+def _parse_json_line(line: str):
+    """Return one JSONL line as a dict, or None for any other content."""
+    try:
+        entry = json.loads(line)
+    except json.JSONDecodeError:
+        return None
+    return entry if isinstance(entry, dict) else None
+
+
+def _codex_reply_text(payload) -> str:
+    """Return the output text of one Codex assistant message payload, or an empty string."""
+    if not isinstance(payload, dict) or payload.get("type") != "message":
+        return ""
+    content = payload.get("content")
+    if payload.get("role") != "assistant" or not isinstance(content, list):
+        return ""
+    return "\n".join(block["text"] for block in content
+                     if isinstance(block, dict) and block.get("type") == CODEX_OUTPUT_TEXT_TYPE
+                     and isinstance(block.get("text"), str))
+
+
+def _codex_compacted_message(entry: dict) -> str:
+    """Return the compaction text of one Codex compaction line, or an empty string."""
+    payload = entry.get("payload")
+    message = payload.get("message") if isinstance(payload, dict) else None
+    return message if isinstance(message, str) else ""
+
+
+def scan_codex_rollout(transcript: str):
+    """Return [compaction text, assistant texts] after the last compaction line.
+
+    Returns None when the rollout holds no compaction line. Only assistant
+    `output_text` blocks count as candidates. A user message that quotes
+    the text adds nothing.
+    """
+    found = None
+    for line in transcript.splitlines():
+        entry = _parse_json_line(line)
+        if entry is None:
+            continue
+        if entry.get("type") == CODEX_COMPACTED_TYPE:
+            found = [_codex_compacted_message(entry), []]
+        elif found is not None and entry.get("type") == CODEX_REPLY_TYPE:
+            found[1].append(_codex_reply_text(entry.get("payload")))
+    return found
+
+
+def codex_compaction_verdict(transcript: str, last_message=None):
+    """Return None to pass, ("notice", text), or ("block", reason) for a Codex rollout."""
+    found = scan_codex_rollout(transcript)
+    if found is None:
+        return None
+    message, texts = found
+    if not message:
+        return "notice", CODEX_NO_SUMMARY_NOTICE
+    return disclosure_verdict(message, [], _with_last_message(texts, last_message))
 
 
 def _is_human_prompt(entry: dict) -> bool:
@@ -645,19 +856,39 @@ def emit_claude_stop(payload: dict) -> int:
         verdict = label_reminder_verdict("", payload)
         if verdict is not None:
             return _print_stop_verdict(payload, verdict)
-        print(json.dumps({"systemMessage": (
-            "The compaction disclosure check could not read the transcript "
-            f"({type(error).__name__}). Repository hooks cannot verify the "
-            "disclosure for this turn.")}))
+        print(json.dumps({"systemMessage": _unreadable_notice(error)}))
         return 0
-    verdict = compaction_verdict(transcript)
+    verdict = compaction_verdict(transcript, payload.get("last_assistant_message"))
     if verdict is None or verdict[0] != "block":
         verdict = label_reminder_verdict(transcript, payload) or verdict
     if verdict is None and not complete:
-        verdict = "notice", (
-            "The compaction disclosure check stopped at the scan limit without "
-            "a compaction boundary. Repository hooks cannot verify the "
-            "disclosure for this turn.")
+        verdict = "notice", SCAN_LIMIT_NOTICE
+    if verdict is None:
+        return 0
+    return _print_stop_verdict(payload, verdict)
+
+
+def _unreadable_notice(error: Exception) -> str:
+    """Return the notice for a transcript the check cannot read."""
+    return ("The compaction disclosure check could not read the transcript "
+            f"({type(error).__name__}). {UNVERIFIED_SUFFIX}")
+
+
+def emit_codex_stop(payload: dict) -> int:
+    """Block one Codex turn end on a missing compaction disclosure.
+
+    Codex feeds a block reason back as the next prompt. The check reads the
+    rollout from its last compaction line and the payload final message.
+    """
+    try:
+        transcript, complete = read_transcript_from_last_boundary(
+            payload.get("transcript_path"), CODEX_BOUNDARY)
+    except (OSError, ValueError) as error:
+        print(json.dumps({"systemMessage": _unreadable_notice(error)}))
+        return 0
+    verdict = codex_compaction_verdict(transcript, payload.get("last_assistant_message"))
+    if verdict is None and not complete:
+        verdict = "notice", SCAN_LIMIT_NOTICE
     if verdict is None:
         return 0
     return _print_stop_verdict(payload, verdict)
@@ -673,10 +904,125 @@ def _print_stop_verdict(payload: dict, verdict: tuple) -> int:
     return 0
 
 
+def _marker_supported(session_id) -> bool:
+    """Return whether the session id and platform allow a link-safe marker."""
+    import _zones
+    return (_zones.valid_session_id(session_id) and hasattr(os, "O_NOFOLLOW")
+            and hasattr(os, "O_DIRECTORY") and os.open in os.supports_dir_fd)
+
+
+def _open_session_scratch(root: Path, session_id: str) -> int:
+    """Open `.scratch/<session id>/` below `root` without following a link."""
+    root_descriptor = os.open(root, DIRECTORY_OPEN_FLAGS)
+    try:
+        zone_descriptor = os.open(".scratch", NO_FOLLOW_DIRECTORY_FLAGS, dir_fd=root_descriptor)
+    finally:
+        os.close(root_descriptor)
+    try:
+        return os.open(session_id, NO_FOLLOW_DIRECTORY_FLAGS, dir_fd=zone_descriptor)
+    finally:
+        os.close(zone_descriptor)
+
+
+def write_gemini_marker(root: Path, session_id: str, state: str) -> None:
+    """Write one disclosure state into the session marker file.
+
+    The session zone folders come from the shared workspace helper. The
+    marker opens without following a link.
+    """
+    import prepare_session_workspace
+    prepare_session_workspace.prepare(str(root), session_id)
+    session_descriptor = _open_session_scratch(root, session_id)
+    try:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
+        descriptor = os.open(GEMINI_MARKER_NAME, flags, PRIVATE_FILE_MODE,
+                             dir_fd=session_descriptor)
+    finally:
+        os.close(session_descriptor)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(state)
+
+
+def read_gemini_marker(root: Path, session_id) -> str:
+    """Return the session disclosure state, or an empty string when none exists."""
+    if not _marker_supported(session_id):
+        return ""
+    try:
+        session_descriptor = _open_session_scratch(root, session_id)
+    except FileNotFoundError:
+        return ""
+    try:
+        descriptor = os.open(GEMINI_MARKER_NAME, os.O_RDONLY | os.O_NOFOLLOW,
+                             dir_fd=session_descriptor)
+    except FileNotFoundError:
+        return ""
+    finally:
+        os.close(session_descriptor)
+    with os.fdopen(descriptor, encoding="utf-8") as handle:
+        return handle.read(MAX_MARKER_CHARS)
+
+
+def structural_disclosure_defect(text: str):
+    """Return None when `text` holds a closed non-empty disclosure block, else a defect.
+
+    Gemini hooks see no compaction text. Only the block structure can be
+    checked.
+    """
+    bodies = _disclosure_bodies(text)
+    if not bodies:
+        return MISMATCH_NO_BLOCK
+    if any(body is not None and body.strip() for body in bodies):
+        return None
+    if any(body is None for body in bodies):
+        return MISMATCH_UNCLOSED
+    return MISMATCH_EMPTY
+
+
+def _gemini_after_agent(root: Path, payload: dict) -> int:
+    """Deny one Gemini response that lacks the pending disclosure block."""
+    session_id = payload.get("session_id")
+    if read_gemini_marker(root, session_id) != GEMINI_PENDING:
+        return 0
+    response = payload.get("prompt_response")
+    defect = structural_disclosure_defect(response if isinstance(response, str) else "")
+    if defect is None:
+        write_gemini_marker(root, session_id, GEMINI_DISCLOSED)
+        return 0
+    if payload.get("stop_hook_active") is True:
+        print(json.dumps({"systemMessage": REPEATED_FAILURE_NOTICE}))
+        return 0
+    print(json.dumps({"decision": "deny", "reason": (
+        "No response since the last compression holds the disclosure. "
+        f"{defect} Reproduce the complete compressed context summary inside a "
+        f"closed fenced block with the first line {DISCLOSURE_MARKER}. "
+        f"{EXACT_COPY_DEFINITION} Use a fence longer than any fence inside the "
+        "summary. Then end the turn, re-enter plan mode, and wait for fresh "
+        "active-human approval of a new plan.")}))
+    return 0
+
+
+def emit_gemini_disclosure(payload: dict) -> int:
+    """Record a Gemini compression or check the response that follows it."""
+    root = project_root("gemini", payload)
+    if payload.get("hook_event_name") == "AfterAgent":
+        return _gemini_after_agent(root, payload)
+    session_id = payload.get("session_id")
+    if not _marker_supported(session_id):
+        print(json.dumps({"systemMessage": GEMINI_NO_MARKER_NOTICE}))
+        return 0
+    write_gemini_marker(root, session_id, GEMINI_PENDING)
+    return 0
+
+
 def run_hook(args: argparse.Namespace, payload: dict) -> int:
     """Load policy and dispatch one client output schema."""
-    if args.client == "claude" and payload.get("hook_event_name") == "Stop":
+    event = payload.get("hook_event_name")
+    if args.client == "claude" and event == "Stop":
         return emit_claude_stop(payload)
+    if args.client == "codex" and event == "Stop":
+        return emit_codex_stop(payload)
+    if args.client == "gemini" and event in GEMINI_DISCLOSURE_EVENTS:
+        return emit_gemini_disclosure(payload)
     root = project_root(args.client, payload)
     policy, digest = load_policy(root)
     if args.client == "claude":
@@ -689,7 +1035,7 @@ def run_hook(args: argparse.Namespace, payload: dict) -> int:
     if args.client in ("codex", "pi"):
         return emit_codex(payload, policy, digest)
     if args.client == "gemini":
-        return emit_gemini(payload, policy, digest)
+        return emit_gemini(payload, policy, digest, root)
     return emit_antigravity(payload, policy, digest)
 
 
