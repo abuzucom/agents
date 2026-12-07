@@ -141,15 +141,13 @@ class ReadProgramModuleTest(unittest.TestCase):
     def test_read_forms_read_only(self) -> None:
         for command in ALLOWED_COMMANDS:
             with self.subTest(command=command):
-                self.assertTrue(self.gate.read_only_workflow(
-                    command, PROJECT_DIR, tool_name=POSIX_TOOL))
+                self.assertIs(self.gate.read_only_workflow(
+                    command, PROJECT_DIR, tool_name=POSIX_TOOL), True)
 
     def test_outside_or_glob_operands_ask(self) -> None:
         for command in CONSENT_COMMANDS:
             with self.subTest(command=command):
-                decision, reason = self.decide(command)
-                self.assertEqual(decision, "ask")
-                self.assertIn("execution consent", reason)
+                self.assertEqual(self.decide(command), ("ask", self.gate.WORKFLOW_CONSENT))
 
     def test_write_and_exec_forms_unmatched(self) -> None:
         for command in UNMATCHED_COMMANDS:

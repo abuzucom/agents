@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.78.2] (2026-12-07)
+## [2.78.3] (2026-12-07)
 
 ### Added
 - The command gate allows strict read program forms in a POSIX shell tool
@@ -47,6 +47,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   passes.
 - `tests/test_read_program_forms.py` covers a `grep -e` with no pattern
   value. The hook coverage check reaches every new statement.
+- `tests/test_read_program_shells.py` covers generic shell tools on POSIX
+  and Windows, the `;` list part limit, a mixed list verdict, and the
+  `tool_name` keyword on `workflow_needs_consent`. The read-only and
+  consent assertions compare exact values.
 - The Claude `Stop` disclosure check reads the payload
   `last_assistant_message`. A disclosure in a final reply that has not
   reached the transcript file passes (issue 285).
