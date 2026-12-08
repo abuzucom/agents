@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.78.7] (2026-12-08)
+## [2.78.8] (2026-12-08)
 
 ### Fixed
 - `README.md` states that a `grep` folder operand outside the repository
@@ -30,6 +30,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   exclude value. It also covers each file program without an operand,
   generic shell tool lists on POSIX and Windows, the PowerShell list
   limit, and generic shell tools through the branch hook.
+- `README.md` and `docs/gate-threat-model.md` state that a `basename` or
+  `dirname` operand opens no file and skips the operand check.
 
 ## [2.78.3] (2026-12-07)
 

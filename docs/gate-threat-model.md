@@ -191,7 +191,9 @@ include the following actions:
   unique abbreviations such as `--se` for `date --set`. An exact match keeps
   every abbreviation outside the form. A `diff` short group expands letter by
   letter. A group with `l` keeps the opaque denial, because `diff -l` starts
-  the `pr` program. File operands pass the checksum operand check. The
+  the `pr` program. File operands pass the checksum operand check. A
+  `basename` or `dirname` operand is a name that opens no file. Those
+  operands skip the operand check. The
   tokenizer drops quotes. A glob or brace character in any token
   therefore requests consent. Flags that write, set the clock, load a file
   as configuration, or recurse stay outside the forms. `rgrep` and `grep -r`
