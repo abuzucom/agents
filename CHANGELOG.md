@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.8] (2026-12-08)
+## [2.79.9] (2026-12-08)
 
 ### Added
 - `hooks/enforce_staged_gate_edits.py` denies every file tool write to a live
@@ -30,6 +30,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_gate_transaction_hardening.py` back the new route.
 
 ### Changed
+- The `AGENTS.md` Test names rule requires a name that states only the
+  behavior under test. The rule text states that
+  `scripts/check_test_names.py` checks only the prefix and word count.
+- `AGENTS.md` drops three duplicate statements in the Authorization and
+  Code quality sections. Each rule keeps its meaning and enforcement.
 - `scripts/complete_gate_adoption.py` copies the candidate into a private
   snapshot without following links. It installs only paths in the live
   inventory and refuses `.git` paths. It runs the live checkers and the static

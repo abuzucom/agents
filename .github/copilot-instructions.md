@@ -56,7 +56,7 @@ authorization.
 
 Confirm each gated act immediately before execution. Consent covers only the
 named act and target. An active human retry instruction authorizes a fresh
-attempt of a command no gate denied and overrides retry limits.
+attempt of a command no gate denied.
 
 For each open choice, give one recommendation with the true reason and ask
 once. Never present options without a recommendation. Name any gate or
@@ -560,8 +560,7 @@ Alternatively, use a single lock.
 
 ## Code quality
 
-These rules govern new and modified code only. Do not refactor untouched code in bulk. Report violations in security
-paths.
+These rules govern new and modified code only. Report violations in security paths.
 
 **Nesting.** Keep nesting under 4 levels. Use guard clauses and early returns.
 
@@ -587,8 +586,7 @@ or interfaces.
 or rethrow. Error messages must state the failure and recovery action. Comment
 rare suppressions. Catch the narrowest type.
 
-**Use separate assignments.** Assign the variable first. Then test the
-variable.
+**Use separate assignments.** Assign a variable before testing it.
 
 **Change size.** Split changes over 10 files or 400 lines. Explain the split.
 
@@ -638,8 +636,8 @@ and `scripts/check_english_only.py` warn and always exit 0.
 
 **Numbers.** In prose, comments, commits, and PRs, spell out zero through ten. Use digits above.
 
-**Test names.** Use `test_<subject>_<property>` with at most five words after `test_`. Comments state what the code
-does.
+**Test names.** Use `test_<behavior>` with at most five words after `test_`. Name only the behavior.
+`scripts/check_test_names.py` checks only the prefix and word count. Comments state what the code does.
 
 **Direct factual discourse.** State facts, requirements, results, and concrete
 effects. Omit hedging, fluff, self-justification, self-narration, tutorial
