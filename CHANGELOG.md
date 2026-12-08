@@ -14,9 +14,45 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.77.1] (2026-12-07)
+## [2.78.9] (2026-12-08)
+
+### Fixed
+- `README.md` states that a `grep` folder operand outside the repository
+  requests consent. A folder inside the repository keeps the opaque
+  denial.
+- The read program tests assert the exact consent text for a planted
+  repository `date` and an outside symlink operand. The read-only branch
+  hook test asserts the branch denial text.
+- The planted `date` consent test derives the launcher name from PATH
+  resolution. Windows resolves the launcher through PATHEXT.
+- `tests/test_read_program_edges.py` covers the format and exclude value
+  length bounds, forbidden characters in those values, and an empty
+  exclude value. It also covers each file program without an operand,
+  generic shell tool lists on POSIX and Windows, the PowerShell list
+  limit, and generic shell tools through the branch hook.
+- `README.md` and `docs/gate-threat-model.md` state that a `basename` or
+  `dirname` operand opens no file and skips the operand check.
+- The generic shell tool hook denial test asserts the opaque denial text.
+
+## [2.78.3] (2026-12-07)
 
 ### Added
+- The command gate allows strict read program forms in a POSIX shell tool
+  (issue 286). The forms cover `date`, `stat`, `grep`, `egrep`, `fgrep`,
+  `file`, `nl`, `od`, `hexdump`, `strings`, `readlink`, `realpath`,
+  `basename`, and `dirname`. Each form lists exact flag tokens. File
+  operands pass the checksum operand check. A glob or brace character
+  requests consent.
+- `diff` accepts `-N`, `--new-file`, `-x <pattern>`, `--exclude=<pattern>`,
+  and short groups of `u`, `q`, `r`, and `N` in a POSIX shell tool.
+- A POSIX shell tool or a PowerShell tool accepts a `;` list of accepted
+  forms. CMD keeps `&&` chains only.
+- `workflow_decision`, `workflow_needs_consent`, and `read_only_workflow`
+  accept an optional `tool_name` keyword. An empty name keeps the earlier
+  forms. The branch hook passes the shell tool name.
+- `tests/test_read_program_forms.py` and `tests/test_read_program_hook.py`
+  cover the allowed forms, consent forms, write and execution forms, and
+  shell selection.
 - The Codex `Stop` hook runs the compaction disclosure check. It compares
   the disclosure with the last `compacted` rollout line and the payload
   `last_assistant_message`.
@@ -26,6 +62,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   non-empty disclosure block.
 
 ### Fixed
+- The read program form text in `README.md` and
+  `docs/gate-threat-model.md` uses impersonal voice. The agent prose gate
+  passes.
+- `tests/test_read_program_forms.py` covers a `grep -e` with no pattern
+  value. The hook coverage check reaches every new statement.
+- `tests/test_read_program_shells.py` covers generic shell tools on POSIX
+  and Windows, the `;` list part limit, a mixed list verdict, and the
+  `tool_name` keyword on `workflow_needs_consent`. The read-only and
+  consent assertions compare exact values.
 - The Claude `Stop` disclosure check reads the payload
   `last_assistant_message`. A disclosure in a final reply that has not
   reached the transcript file passes (issue 285).

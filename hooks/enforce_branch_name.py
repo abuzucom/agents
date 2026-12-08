@@ -1113,8 +1113,8 @@ def _read_only_shell(payload: dict, project_dir: str, client: str, branch_name: 
         return _request_authorization(
             client, payload,
             f"Create a feature branch from {_branch_label(branch_name)} before writing")
-    if command_gate.read_only_workflow(command, project_dir):
-        decision, reason = command_gate.workflow_decision(command, project_dir)
+    if command_gate.read_only_workflow(command, project_dir, tool_name=tool_name):
+        decision, reason = command_gate.workflow_decision(command, project_dir, tool_name=tool_name)
         if decision == command_gate.ALLOW:
             return 0
         return _request_authorization(client, payload, reason, command_gate.GATE)
@@ -1264,7 +1264,8 @@ def _handle_pre_tool_use(payload: dict, project_dir: str, client: str) -> int:
         return 0
     session_id = payload.get("session_id")
     decision, reason = command_gate.workflow_decision(
-        command_text, project_dir, session_id=session_id if isinstance(session_id, str) else "")
+        command_text, project_dir, session_id=session_id if isinstance(session_id, str) else "",
+        tool_name=tool_name)
     if decision == command_gate.ALLOW:
         return 0
     if decision == "ask":

@@ -942,6 +942,38 @@ These forms also run without a prompt:
   `diff`, `openssl dgst` with one digest flag, `Get-FileHash`, and
   `certutil -hashfile`
 
+A Bash tool also runs these read forms without a prompt. A generic shell tool
+runs the same forms off Windows only:
+
+- `date` with optional `-u`, `--utc`, and one `+FORMAT`
+- `stat` with optional `-L` and one `-c` or `--format` value
+- `grep`, `egrep`, and `fgrep` with `-n`, `-l`, `-i`, `-F`, `-e`, the long
+  spellings of those flags, `--`, a pattern, and one or more file operands
+- `file`, `nl`, `od`, `hexdump`, `strings`, `readlink`, and `realpath` with
+  file operands and no flags
+- `basename` and `dirname` with operands and no flags
+- `diff` with `-N`, `--new-file`, `-x <pattern>`, `--exclude=<pattern>`, and
+  short groups of `u`, `q`, `r`, and `N`
+
+Each listed flag matches exactly. A GNU abbreviation such as `--se` keeps the
+opaque denial. A format holds letters, digits, `%`, `:`, `.`, `_`, `/`, space,
+and `-`. An exclude pattern holds letters, digits, `.`, `_`, and `-`. File
+operands pass the checksum operand check described below. A folder operand of
+a listed read program opens no tree. A `grep` folder operand inside the
+repository keeps the opaque denial. A file operand outside the repository
+requests consent first. A `basename` or `dirname` operand is a name that opens
+no file. Those operands skip the operand check. A glob or brace character in
+any token requests consent. These forms
+keep the opaque denial:
+
+- `date -s`, `date -f`, and any `date` operand except one `+FORMAT`
+- `file -C`, `file -m`, `file -z`, and `hexdump -f`
+- `grep -r`, `grep -f`, and `rgrep`
+- `diff -l`, `diff --from-file`, `diff --to-file`, and `diff -X`
+
+CMD and PowerShell tools receive none of these read forms. CMD `date` with an
+operand sets the system clock.
+
 The gate denies `python -m unittest discover` over the whole suite when
 `scripts/run_tests.py` exists as a regular file or a link to one. A start
 directory that is the project root or its `tests` directory, under any
@@ -974,7 +1006,9 @@ The gate denies `python -m ruff` when a root `ruff.py` or `ruff/` shadows the
 module. An `allow` form asks instead when PATH resolves its program inside the
 repository.
 A workflow accepts an `&&` chain of up to eight accepted forms. The chain takes
-the strictest verdict of its parts. Workflow requests reject wrappers, other
+the strictest verdict of its parts. A POSIX shell tool or a PowerShell tool
+also accepts a `;` list under the same limit. CMD reads `;` as an argument delimiter and keeps
+`&&` chains only. Workflow requests reject wrappers, other
 operators, `#`, redirection, and shell expansion.
 A denial for Ruff, unittest, or a repository script lists the accepted forms.
 Unattended Claude sessions and clients without an implemented consent response
