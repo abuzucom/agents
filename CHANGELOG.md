@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.9] (2026-12-08)
+## [2.79.10] (2026-12-08)
 
 ### Added
 - `hooks/enforce_staged_gate_edits.py` denies every file tool write to a live
@@ -82,6 +82,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   policy stays below the size limit.
 
 ### Fixed
+- A plain `git push` applies the forced `remote.<name>.push` refspecs from
+  Git config. The shared push gate in `hooks/_gate_core.py` now reads them
+  through the native config reader, `-c` settings and `GIT_CONFIG_COUNT`
+  vectors included. A stable or wildcard destination denies. A feature
+  destination asks. An unreadable config or `GIT_CONFIG_PARAMETERS` denies.
+  `tests/test_configured_push_refspec.py` backs the change.
+  `docs/agent-policy/enforcement.md` states the deny and merges two
+  sentences on the `&` split without a change in meaning.
 - A leading `PATH` or `PATHEXT` assignment voids the gate file reader
   exemption in `hooks/_gate_core.py`. An export of either asks in the Bash,
   CMD, and PowerShell gates.
