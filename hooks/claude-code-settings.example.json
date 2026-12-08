@@ -263,6 +263,15 @@
             "type": "command",
             "command": "python",
             "args": [
+              "${CLAUDE_PROJECT_DIR}/hooks/enforce_staged_gate_edits.py"
+            ],
+            "timeout": 30,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
               "${CLAUDE_PROJECT_DIR}/hooks/require_consent.py"
             ],
             "timeout": 30,

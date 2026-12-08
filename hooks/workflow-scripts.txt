@@ -53,6 +53,9 @@ allow scripts/check_external_pr_refs.py
 allow scripts/check_external_pr_refs.py --unpushed
 allow scripts/check_external_pr_refs.py --base <revision> --head <revision>
 allow scripts/check_gate_adoption.py
+consent-write scripts/complete_gate_adoption.py --candidate <path>
+consent-write scripts/complete_gate_adoption.py --prepare <path>
+allow scripts/verify_gate_modules.py --root <path>
 allow scripts/check_git_identity.py --strict
 allow scripts/check_git_identity.py --strict --unpushed
 allow scripts/check_git_identity.py --advise

@@ -37,6 +37,8 @@ CLIENT_HOOKS = (
     "hooks/enforce_git_identity.py",
     "hooks/prepare_session_workspace.py",
     f"hooks/{TRANSACTION_HOOK}",
+    # Denies every direct file-tool write to a live gate file.
+    "hooks/enforce_staged_gate_edits.py",
     "hooks/native_client_gate.py",
     # The command execution gate denies every repository script without its list.
     "hooks/workflow-scripts.txt",
@@ -47,6 +49,8 @@ REQUIRED_CHECKERS = (
     "scripts/check_commit_attribution.py",
     "scripts/check_commit_message.py",
     "scripts/complete_gate_adoption.py",
+    # The transaction runs this verifier before and after every install.
+    "scripts/verify_gate_modules.py",
     "scripts/check_dockerfile_root.py",
     "scripts/check_external_pr_refs.py",
     "scripts/check_git_identity.py",
@@ -137,6 +141,7 @@ REQUIRED_REGISTRATIONS = {
         "SessionStart": {SESSION_START_MATCHER},
         "PreToolUse": {EDIT_MATCHER},
     },
+    "enforce_staged_gate_edits.py": {"PreToolUse": {EDIT_MATCHER}},
     "prepare_session_workspace.py": {"SessionStart": {SESSION_START_MATCHER}},
     "reinject_agents_policy.py": {
         "SessionStart": {SESSION_START_MATCHER},

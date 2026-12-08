@@ -137,8 +137,8 @@ class ConflictPreviewGateTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assert_denied(command, "--ff-only")
 
-    def test_fast_forward_pull_passes(self) -> None:
-        self.assert_passes("git pull --ff-only --no-tags --no-prune")
+    def test_fast_forward_pull_denies(self) -> None:
+        self.assert_denied("git pull --ff-only --no-tags --no-prune", "trusted_git.py fetch")
 
     def test_cherry_pick_preview(self) -> None:
         self.assert_denied("git cherry-pick other", CONFLICT_FILE)

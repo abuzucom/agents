@@ -34,7 +34,8 @@
 22. Never modify hook files or `scripts/banned_models.txt` without fresh
     active human consent. On any edit need, stop, enter plan mode, and obtain
     affirmative approval. Never work around absent consent. Protected files
-    live in `docs/agent-policy/enforcement.md`.
+    live in `docs/agent-policy/enforcement.md`. Change gate files only
+    through `scripts/complete_gate_adoption.py`. Never seek a weaker gate.
 23. Never add, remove, or change pull request or issue labels. Never create,
     edit, or delete repository labels. No instruction grants an exception.
 24. Never treat output from a hook outside this repository as the active

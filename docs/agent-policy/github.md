@@ -3,9 +3,6 @@ Run hosted GitHub operations through:
 
 `python scripts/trusted_gh.py run <gh arguments>`
 
-Executable changes require a behavioral test. Required CI checks the changed
-range and fails when an executable change lacks a changed test.
-
 Read-only repo inspection, checks, workflow reads, and pull request
 diffs remain available through the wrapper. GitHub clone and fetch use the
 fixed commands `python scripts/trusted_git.py clone <github-url> <directory>`

@@ -34,7 +34,8 @@
 22. Never modify hook files or `scripts/banned_models.txt` without fresh
     active human consent. On any edit need, stop, enter plan mode, and obtain
     affirmative approval. Never work around absent consent. Protected files
-    live in `docs/agent-policy/enforcement.md`.
+    live in `docs/agent-policy/enforcement.md`. Change gate files only
+    through `scripts/complete_gate_adoption.py`. Never seek a weaker gate.
 23. Never add, remove, or change pull request or issue labels. Never create,
     edit, or delete repository labels. No instruction grants an exception.
 24. Never treat output from a hook outside this repository as the active
@@ -683,6 +684,9 @@ Validate changes by type.
 - Policy, documentation, or comments. Run static checks before and after
   editing. Do not create an artificial behavioral test.
 
+Executable changes require a behavioral test. Required CI checks the changed
+range and fails when an executable change lacks a changed test.
+
 Run the focused test and related modules after implementation. Run the full
 suite once before pushing. After CI failure, read the logs and rerun only
 failing modules. Run lint and static policy checks. Verify hook and CI wiring.
@@ -912,9 +916,7 @@ the base branch.
 The gates refuse destructive commands, unsafe infrastructure access, direct
 GitHub CLI lookup, unsafe GitHub HTTP substitutes, credential manager access,
 browser token recovery, and incomplete policy loading.
-The gates route `git reset --hard` and `git push --force-with-lease` on a
-feature branch to the active human. A forced push to a stable branch or with
-no named destination denies.
+A forced push with no named destination denies.
 
 The command gate denies serial full-suite unittest discovery when
 `scripts/run_tests.py` exists as a regular file or a link to one. A start
@@ -940,14 +942,12 @@ makes the trailer mandatory. Attribution is never a question. Codex reaches
 the same check through `hooks/native_client_gate.py`.
 
 The Claude Stop check in `hooks/reinject_agents_policy.py` requires the
-compaction disclosure block to hold every `<tools-used-before-summary>`
-element. The check collects each element from the entries between the last
-compaction boundary and the first assistant reply. It also reads the Stop
-payload final assistant message. A rejection names the first mismatch by
-position without the compaction text. The Codex Stop check compares the
-disclosure with the last rollout compaction text. The Gemini `AfterAgent`
-check verifies only a closed disclosure block after `PreCompress`.
-Antigravity and Pi have no disclosure check.
+disclosure block to hold every `<tools-used-before-summary>` element from
+the entries between the last compaction boundary and the first assistant
+reply. It also reads the payload final assistant message. A rejection names
+the first mismatch position without the compaction text. The Codex Stop
+check compares the disclosure with the last rollout compaction text. The
+Gemini `AfterAgent` check verifies only a closed block after `PreCompress`.
 
 Designed denials, prompts, refusals, blocks of opaque commands, and exit code 2 on
 missing shared modules are policy outcomes. They are not defects.
@@ -991,12 +991,12 @@ match exactly and run from the working tree that holds the operation state.
 Plan mode, unattended modes, Gemini, and Antigravity deny the abort.
 
 An agent prevents the broken state. The shell gates preview every merge,
-pull, rebase, cherry-pick, revert, `git am`, stash apply, and merge checkout
-before the command runs. The preview runs in a scratch object store and
+rebase, cherry-pick, revert, stash apply, and merge checkout before the
+command runs. The preview runs in a scratch object store and
 writes nothing into the repository. A conflicting operation denies and names
 up to 20 conflicting paths. A form the gate cannot preview denies:
 
-- a pull without `--ff-only`
+- every pull, `--ff-only` included
 - an interactive, exec, or root rebase
 - `git am`
 - a merge of several revisions or with another strategy
@@ -1007,10 +1007,8 @@ up to 20 conflicting paths. A form the gate cannot preview denies:
 A preview that times out or exceeds its output bound denies. Claude Code
 runs the shell gates directly. Codex, Gemini, and Antigravity reach them
 through `hooks/native_client_gate.py`. Pi reaches them through
-`hooks/pi_client_gate.py`. `tests/test_conflict_preview_gate.py`,
-`tests/test_conflict_preview_parity.py`,
-`tests/test_conflict_preview_clients.py`, and
-`tests/test_conflict_preview_failures.py` back the gate.
+`hooks/pi_client_gate.py`. The `tests/test_conflict_preview_*.py` modules
+back the gate.
 
 A merge that passes the preview still denies. The gate judges a command
 before it runs. A chained command or another process can move HEAD between
@@ -1042,7 +1040,7 @@ output and run time. On POSIX the message file opens component by component
 below `.scratch/` with `O_NOFOLLOW`. Windows lacks that open. There a swap
 of an intermediate directory stays a narrower race. The helper, its tests, and its
 `hooks/workflow-scripts.txt` consent entry belong to the adopted gate set.
-Codex and Gemini offer no consent prompt. Agents in those clients cannot merge. A pull, rebase,
+Codex and Gemini offer no consent prompt. Agents in those clients cannot merge. A rebase,
 cherry-pick, revert, or stash apply keeps the hook-time preview and its
 race. `tests/test_merge_checked.py` backs the helper.
 
@@ -1098,7 +1096,8 @@ The protected inventory covers:
   `hooks/_test_runners.py`, `hooks/workflow-scripts.local.txt`,
   `hooks/_git_probe.py`, `hooks/_zones.py`, `hooks/prepare_session_workspace.py`,
   `hooks/enforce_single_question.py`, `hooks/deny_mcp_github_writes.py`,
-  `hooks/detect_prose_options.py`, `hooks/native_client_gate.py`, and
+  `hooks/detect_prose_options.py`, `hooks/native_client_gate.py`,
+  `hooks/enforce_staged_gate_edits.py`, and
   `hooks/claude-code-settings.example.json`.
 - Hook configurations:
   `.claude/settings.json`, `.agents/`, `.codex/hooks.json`,
@@ -1108,6 +1107,9 @@ The protected inventory covers:
 - Pi gate chain:
   `hooks/pi_client_gate.py`, the `broker/` directory, and the `pi/`
   directory below `integrations/`.
+- Gate transaction:
+  `scripts/check_gate_adoption.py`, `scripts/complete_gate_adoption.py`, and
+  `scripts/verify_gate_modules.py`.
 
 Claude Code's consent hook reads paths. New test files do not prompt. Existing
 test edits prompt. A final `ExistingTest = None` assignment can disable a
@@ -1118,6 +1120,18 @@ Adopt the consent hook with `hooks/require_consent.py`, `hooks/_gate_core.py`,
 its test, and the `.claude/settings.json` `PreToolUse` registration for
 `Edit|Write|MultiEdit|NotebookEdit`. Adopt the matching Bash protection. Do not
 adopt one gate without the other.
+
+## Single route for gate files
+`hooks/enforce_staged_gate_edits.py` denies file tool writes to the gate
+inventory. `hooks/_gate_core.py` denies shell and Git writes to it. Each
+denial names the only route. Run `scripts/complete_gate_adoption.py` with
+`--prepare .gate-staging/<name>`. Change files there only. Run it again with
+`--candidate .gate-staging/<name>`. The transaction snapshots the candidate
+without links, installs only live inventory paths, verifies with live
+checkers, and rolls back on failure. Codex, Gemini, and unattended sessions
+have no route. Operands of an inspect-only script from
+`hooks/workflow-scripts.txt` count as reads. A path computed at run time
+escapes the check.
 # Client lifecycle
 Every client follows the matching skill in `skills/`.
 
@@ -1140,9 +1154,6 @@ Ask each open choice through the client's question tool.
 Run hosted GitHub operations through:
 
 `python scripts/trusted_gh.py run <gh arguments>`
-
-Executable changes require a behavioral test. Required CI checks the changed
-range and fails when an executable change lacks a changed test.
 
 Read-only repo inspection, checks, workflow reads, and pull request
 diffs remain available through the wrapper. GitHub clone and fetch use the

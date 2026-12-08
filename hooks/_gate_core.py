@@ -33,6 +33,7 @@ import os
 import posixpath
 import re
 import shlex
+import shutil
 import stat
 import subprocess
 import sys
@@ -1226,6 +1227,12 @@ PULL_MERGE_REASON = ("git pull without --ff-only merges fetched commits with no 
                      "preview. Run git fetch, then python scripts/merge_checked.py with the "
                      "fetched commit ID and --message-file <path>. The helper previews that "
                      "merge")
+PULL_UNVERIFIABLE_REASON = (
+    "git pull writes fetched commits before the gate can verify their gate files. The only "
+    "allowed way: run python scripts/trusted_git.py fetch <repository> [refspec], then git "
+    "reset --hard <fetched commit>. The gate verifies the gate modules at that commit first. "
+    "Do not retry another variant. Never propose disabling, weakening, bypassing, or working "
+    "around this gate")
 AM_REASON = ("git am applies patches the gate cannot preview for conflicts. Apply the "
              "change as a commit and use a previewed cherry-pick or merge")
 MERGE_CHECKOUT_REASON = ("git checkout, switch, or restore with --merge or --conflict merges "
@@ -1302,6 +1309,11 @@ def _unpreviewable(label: str, form: str) -> tuple:
                     "form the gate can preview")
 
 
+# Marks a deny for a previewed conflict. Other preview denies name a form the
+# gate cannot preview and keep their reason over the gate file check.
+CONFLICT_REASON_MARKER = " would conflict in "
+
+
 def _conflict_reason(label: str, paths: list) -> tuple:
     """Return a deny naming the conflicting paths, or no verdict for a clean preview."""
     if not paths:
@@ -1309,8 +1321,9 @@ def _conflict_reason(label: str, paths: list) -> tuple:
     shown = ", ".join(sanitize(path) for path in paths[:MAX_LISTED_CONFLICTS])
     extra = len(paths) - MAX_LISTED_CONFLICTS
     more = f" and {extra} more" if extra > 0 else ""
-    return "deny", (f"{label} would conflict in {shown}{more}. The gate previewed it in an "
-                    "isolated object store. Do not start it. Report the conflicting paths")
+    return "deny", (f"{label}{CONFLICT_REASON_MARKER}{shown}{more}. The gate previewed it "
+                    "in an isolated object store. Do not start it. Report the conflicting "
+                    "paths")
 
 
 def _preview_failure_cause(timed_out: bool, output: list, returncode, accepted: tuple) -> str:
@@ -1325,12 +1338,13 @@ def _preview_failure_cause(timed_out: bool, output: list, returncode, accepted: 
 
 
 def _run_preview_git(context: dict, arguments: list, objects: str = "",
-                     accepted: tuple = (0,)) -> tuple:
+                     accepted: tuple = (0,), limit: int = 0) -> tuple:
     """Return (exit code, output) of one bounded preview Git run.
 
     An exit code outside `accepted`, a timeout, or an output overflow raises
     PreviewFailure. `objects` redirects every object write into a scratch
-    store with the repository's own store as an alternate.
+    store with the repository's own store as an alternate. `limit` raises
+    the output bound for a gate source blob. Zero keeps the config bound.
     """
     remaining = context["deadline"] - time.monotonic()
     if remaining <= 0:
@@ -1343,7 +1357,8 @@ def _run_preview_git(context: dict, arguments: list, objects: str = "",
     with subprocess.Popen(context["command"] + arguments, cwd=policy_root(), env=environment,
                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL) as process:
-        reader = threading.Thread(target=_collect_config_output, args=(process, output))
+        reader = threading.Thread(target=_collect_config_output,
+                                  args=(process, output, limit or MAX_CONFIG_BYTES))
         reader.start()
         try:
             process.wait(timeout=min(CONFLICT_PREVIEW_TIMEOUT_SECONDS, remaining))
@@ -1468,9 +1483,17 @@ def preview_merge_conflicts(cwd: str, head: str, target: str) -> tuple:
 
 
 def _pull_preview(rest: list, _open_context) -> tuple:
-    """Deny a pull that can merge. A fast-forward-only pull cannot conflict."""
-    if "--ff-only" in rest:
+    """Deny every pull that writes the tree.
+
+    A pull that can merge has no conflict preview. A fast-forward-only pull
+    writes commits that the gate cannot read before the pull fetches them,
+    so the gate file check cannot run on them.
+    """
+    options, _operands = _split_preview_arguments(rest, frozenset())
+    if _has_control_flag(options):
         return "", ""
+    if "--ff-only" in rest:
+        return "deny", PULL_UNVERIFIABLE_REASON
     return "deny", PULL_MERGE_REASON
 
 
@@ -1613,6 +1636,398 @@ def conflict_preview_verdict(subcommand: str, rest: list, args: list, cwd: str =
                         f"({sanitize(error)}), so the gate cannot clear it")
 
 
+# Git operations that write tracked files into the live working tree. A
+# switch, checkout, or tree-mode reset replaces the tree with one revision.
+# Those pass only after the static verifier approves the gate modules at that
+# revision. A rebase, cherry-pick, revert, or stash apply combines several
+# commits. No single tree exists to verify before it runs, so a gate change
+# there denies. A pathspec write to a gate file always denies.
+TREE_REPLACING_SUBCOMMANDS = frozenset({"switch", "checkout", "reset"})
+TREE_COMBINING_SUBCOMMANDS = frozenset({"rebase", "cherry-pick", "revert", "stash"})
+RESET_TREE_MODES = ("--hard", "--merge", "--keep")
+STASH_APPLYING_VERBS = frozenset({"apply", "pop", "branch"})
+PATHSPEC_MAGIC_CHARACTERS = frozenset("*?[")
+REVISION_VALUE_OPTIONS = {
+    "switch": frozenset({"-c", "-C", "--create", "--force-create", "--orphan", "--conflict"}),
+    "checkout": frozenset({"-b", "-B", "--orphan", "--conflict", "--pathspec-from-file"}),
+    "restore": frozenset({"-s", "--source", "--conflict", "--pathspec-from-file"}),
+    "reset": frozenset({"--pathspec-from-file"}),
+    "rebase": REBASE_VALUE_OPTIONS,
+    "cherry-pick": PICK_VALUE_OPTIONS,
+    "revert": PICK_VALUE_OPTIONS,
+    "stash": frozenset({"-m", "--message", "--pathspec-from-file"}),
+    "rm": frozenset({"--pathspec-from-file"}),
+    "mv": frozenset(),
+    "apply": frozenset({"-p", "-C", "--directory", "--exclude", "--include", "--whitespace",
+                        "--build-fake-ancestor"}),
+    "checkout-index": frozenset({"--prefix", "--stage"}),
+    "read-tree": frozenset({"--prefix", "--index-output", "--exclude-per-directory"}),
+}
+PATH_ONLY_SUBCOMMANDS = frozenset({"restore", "rm", "mv", "checkout-index"})
+# Git resolves these plumbing writers as possible aliases and answers ask.
+# Their gate file check runs first, so a write to gate files denies.
+PLUMBING_WRITER_SUBCOMMANDS = frozenset({"checkout-index", "read-tree"})
+# These apply modes print a report and write nothing.
+APPLY_REPORT_OPTIONS = ("--check", "--stat", "--numstat", "--summary")
+# Header lines whose paths carry the a/ or b/ prefix that -p1 strips.
+APPLY_PREFIXED_HEADERS = ("diff --git ", "--- ", "+++ ")
+# Extended header lines whose paths carry no prefix.
+APPLY_PLAIN_HEADERS = ("rename to ", "copy to ", "rename from ", "copy from ")
+PREVIOUS_BRANCH = "@{-1}"
+GATE_VERIFIER_PATH = ("scripts", "verify_gate_modules.py")
+GATE_MODULE_NAME = re.compile(r"[A-Za-z0-9_]{1,64}\.py")
+MAX_GATE_SOURCE_BYTES = 4 * 1024 * 1024
+GIT_LINK_MODE = "120000"
+
+
+def _git_staging_reason(label: str, problem: str) -> tuple:
+    """Return the fixed deny for a Git operation that would change gate files."""
+    return "deny", " ".join((f"git {label} {problem}.", *STAGING_ROUTE_STEPS))
+
+
+def _split_at_double_dash(rest: list, value_options: frozenset) -> tuple:
+    """Return (options, operands before --, operands after --)."""
+    if "--" in rest:
+        cut = rest.index("--")
+        options, operands = _split_preview_arguments(rest[:cut], value_options)
+        return options, operands, rest[cut + 1:]
+    options, operands = _split_preview_arguments(rest, value_options)
+    return options, operands, []
+
+
+def _pathspec_reaches_gate(pathspec: str, cwd: str, inventory: tuple) -> bool:
+    """Return True when a pathspec can name a live gate file.
+
+    Magic and glob pathspecs, the repository root, an ancestor of an
+    inventory entry, and a path the gate cannot resolve all count.
+    """
+    if pathspec.startswith(":") or PATHSPEC_MAGIC_CHARACTERS & set(pathspec):
+        return True
+    relatives = [relative for relative in _gate_relatives(pathspec, cwd) if relative]
+    if not relatives:
+        return True
+    for relative in relatives:
+        if relative == "." or gate_inventory_entry(relative, inventory):
+            return True
+        prefix = relative.rstrip("/") + "/"
+        if any(entry.startswith(prefix) for entry in inventory):
+            return True
+    return False
+
+
+def _gate_pathspec_verdict(label: str, options: list, pathspecs: list, cwd: str,
+                           inventory: tuple) -> tuple:
+    """Deny a pathspec write that can reach a live gate file."""
+    if any(_option_named(name, ("--pathspec-from-file",)) for name, _value in options):
+        return _git_staging_reason(label, "reads pathspecs from a file the gate cannot inspect")
+    if any(_pathspec_reaches_gate(pathspec, cwd, inventory) for pathspec in pathspecs):
+        return _git_staging_reason(label, "names a pathspec that can reach live gate files")
+    return "", ""
+
+
+def _gate_changes(context: dict, inventory: tuple, base: str, target: str = "") -> bool:
+    """Return True when a diff from `base` touches an inventory path.
+
+    Without `target`, the diff ends at the live working tree.
+    """
+    end = [target] if target else []
+    _code, output = _run_preview_git(
+        context, ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-only",
+                  "-z", base, *end, "--"])
+    names = output.decode("utf-8", errors="replace").split("\0")
+    return any(name and gate_inventory_entry(name.lower(), inventory) for name in names)
+
+
+def _load_gate_verifier():
+    """Load the static gate verifier from the live policy root."""
+    path = os.path.join(policy_root(), *GATE_VERIFIER_PATH)
+    spec = importlib.util.spec_from_file_location("_live_gate_verifier", path)
+    if spec is None or spec.loader is None:
+        raise PreviewFailure("the static gate verifier is unavailable")
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except (OSError, SyntaxError, ImportError) as error:
+        raise PreviewFailure("the static gate verifier cannot load") from error
+    return module
+
+
+def _tree_gate_entries(context: dict, commit: str, scripts: tuple) -> list:
+    """Return (mode, object id, path) for the gate modules at one commit."""
+    _code, output = _run_preview_git(
+        context, ["ls-tree", "-z", "--full-tree", commit, "--", "hooks/", *scripts])
+    entries = []
+    for record in output.decode("utf-8", errors="replace").split("\0"):
+        header, _tab, path = record.partition("\t")
+        fields = header.split(" ")
+        if len(fields) != 3 or fields[1] != "blob":
+            continue
+        is_hook = path.startswith("hooks/") and path.endswith(".py")
+        if is_hook or path in scripts:
+            entries.append((fields[0], fields[2], path))
+    return entries
+
+
+def _materialize_gate_modules(context: dict, commit: str, scripts: tuple, root: str) -> list:
+    """Write the gate modules at `commit` below `root` and return findings."""
+    os.makedirs(os.path.join(root, "hooks", ""), exist_ok=True)
+    os.makedirs(os.path.join(root, "scripts", ""), exist_ok=True)
+    findings = []
+    for mode, object_id, path in _tree_gate_entries(context, commit, scripts):
+        name = path.rsplit("/", 1)[-1]
+        if mode == GIT_LINK_MODE or not GATE_MODULE_NAME.fullmatch(name):
+            findings.append("a gate module is a link or has an unsupported name")
+            continue
+        _code, source = _run_preview_git(context, ["cat-file", "blob", object_id],
+                                         limit=MAX_GATE_SOURCE_BYTES)
+        with open(os.path.join(root, *path.split("/")), "wb") as handle:
+            handle.write(source)
+    return findings
+
+
+def _verify_revision_gates(context: dict, commit: str) -> int:
+    """Return the number of static verifier findings for the gate set at `commit`."""
+    verifier = _load_gate_verifier()
+    scripts = tuple(getattr(verifier, "TRANSACTION_SCRIPTS", ()))
+    with tempfile.TemporaryDirectory() as root:
+        findings = _materialize_gate_modules(context, commit, scripts, root)
+        findings.extend(verifier.verify_tree(root))
+    return len(findings)
+
+
+# Operand positions of the stash revision after the stash verb.
+STASH_VERB_POSITION = 1
+STASH_BRANCH_POSITION = 2
+
+
+def _revision_operands(subcommand: str, options: list, operands: list) -> list:
+    """Return the operands and option values that may name a target revision."""
+    candidates = [operand for operand in operands if not operand.startswith("^")]
+    if subcommand == "stash":
+        verb = candidates[:1]
+        if verb and verb[0] in STASH_APPLYING_VERBS:
+            # `stash branch <name> [<stash>]` names the stash after the branch.
+            position = STASH_BRANCH_POSITION if verb[0] == "branch" else STASH_VERB_POSITION
+            stash = candidates[position:position + 1]
+            return stash or [DEFAULT_STASH]
+        return []
+    return candidates
+
+
+def _replacing_verdict(label: str, context: dict, inventory: tuple, commits: list) -> tuple:
+    """Verify the gate set at each revision a tree-replacing operation moves to."""
+    for commit in commits:
+        if not _gate_changes(context, inventory, commit):
+            continue
+        count = _verify_revision_gates(context, commit)
+        if count:
+            return _git_staging_reason(
+                label, f"would install gate modules that fail static verification "
+                       f"({count} findings) into the live tree")
+    return "", ""
+
+
+def _combining_reason(label: str) -> tuple:
+    """Return the deny for a combining operation that touches gate files."""
+    return _git_staging_reason(label, "would combine commits that change live gate files. "
+                                      "The gate cannot verify the combined tree")
+
+
+def _commit_span(context: dict, revision: str) -> tuple:
+    """Return (base, tip) commit ids for one commit or an A..B range.
+
+    A symmetric A...B range returns ("", "") and the caller denies it.
+    """
+    if "..." in revision:
+        return "", ""
+    if ".." in revision:
+        low, _dots, high = revision.partition("..")
+        return _resolve_commit(context, low or "HEAD"), _resolve_commit(context, high or "HEAD")
+    tip = _resolve_commit(context, revision)
+    return (_resolve_commit(context, revision + "^") if tip else ""), tip
+
+
+def _combining_verdict(label: str, context: dict, inventory: tuple, revisions: list) -> tuple:
+    """Deny a cherry-pick, revert, or stash apply whose commits change a gate file."""
+    for revision in revisions:
+        if revision.isdigit():
+            revision = "stash@{" + revision + "}"
+        base, tip = _commit_span(context, revision)
+        if not base or not tip or _gate_changes(context, inventory, base, tip):
+            return _combining_reason(label)
+    return "", ""
+
+
+def _rebase_gate_verdict(context: dict, options: list, operands: list, inventory: tuple) -> tuple:
+    """Deny a rebase whose new base or replayed commits change a live gate file."""
+    upstream = operands[0] if operands else "@{upstream}"
+    branch = operands[1] if len(operands) > 1 else "HEAD"
+    onto = next((value for name, value in options if _option_named(name, ("--onto",))), upstream)
+    upstream_commit, branch_commit, onto_commit = (
+        _resolve_commit(context, revision) for revision in (upstream, branch, onto))
+    if not (upstream_commit and branch_commit and onto_commit):
+        return _combining_reason("rebase")
+    if (_gate_changes(context, inventory, onto_commit)
+            or _gate_changes(context, inventory, upstream_commit + "..." + branch_commit)):
+        return _combining_reason("rebase")
+    return "", ""
+
+
+def _remote_tracking_commits(context: dict, name: str) -> list:
+    """Return the commits of remote-tracking branches that Git's checkout guess can pick.
+
+    A name with glob characters or a leading dash never reaches Git.
+    """
+    if not name or name.startswith("-") or PATHSPEC_MAGIC_CHARACTERS & set(name):
+        return []
+    _code, output = _run_preview_git(
+        context, ["for-each-ref", "--format=%(objectname)", "refs/remotes/*/" + name])
+    return output.decode("ascii", errors="replace").split()
+
+
+def _replacing_targets(subcommand: str, context: dict, options: list, operands: list) -> tuple:
+    """Return (target commits, path operands) for a switch, checkout, or reset."""
+    commits, paths = [], []
+    for operand in _revision_operands(subcommand, options, operands):
+        operand = PREVIOUS_BRANCH if operand == "-" else operand
+        commit = _resolve_commit(context, operand)
+        guessed = [] if commit else _remote_tracking_commits(context, operand)
+        if commit or guessed:
+            commits.extend([commit] if commit else guessed)
+        elif subcommand == "checkout":
+            paths.append(operand)
+    if subcommand == "reset" and not commits:
+        commits.append(_resolve_commit(context, "HEAD"))
+    return [commit for commit in commits if commit], paths
+
+
+def _revision_context_verdict(subcommand: str, context: dict, parsed: tuple, cwd: str,
+                              inventory: tuple) -> tuple:
+    """Return the gate file verdict for one parsed Git operation in a repository."""
+    options, operands, pathspecs = parsed
+    if subcommand == "rebase":
+        return _rebase_gate_verdict(context, options, operands, inventory)
+    if subcommand in TREE_COMBINING_SUBCOMMANDS:
+        revisions = _revision_operands(subcommand, options, operands)
+        return _combining_verdict(subcommand, context, inventory, revisions)
+    commits, paths = _replacing_targets(subcommand, context, options, operands)
+    if subcommand == "checkout" and (paths or pathspecs):
+        return _gate_pathspec_verdict(subcommand, options, paths + pathspecs, cwd, inventory)
+    return _replacing_verdict(subcommand, context, inventory, commits)
+
+
+def _patch_line_names(line: str) -> tuple:
+    """Return (names, prefixed) for one patch header line, or ((), False)."""
+    for header in APPLY_PREFIXED_HEADERS:
+        if line.startswith(header):
+            body = line[len(header):]
+            names = body.split(" ") if header == "diff --git " else [body.split("\t", 1)[0]]
+            return tuple(names), True
+    for header in APPLY_PLAIN_HEADERS:
+        if line.startswith(header):
+            return (line[len(header):],), False
+    return (), False
+
+
+def _patch_targets(text: str) -> list:
+    """Return every file path that one unified or Git patch names at -p1."""
+    targets = []
+    for line in text.splitlines():
+        names, prefixed = _patch_line_names(line)
+        for name in names:
+            cleaned = name.strip().strip('"')
+            if not cleaned or cleaned == "/dev/null":
+                continue
+            targets.append(cleaned.split("/", 1)[-1] if prefixed else cleaned)
+    return targets
+
+
+# Each patch target costs a path resolution. The bound keeps a crafted patch
+# inside the hook time limit.
+MAX_PATCH_TARGETS = 2000
+
+
+def _apply_verdict(options: list, operands: list, cwd: str, inventory: tuple) -> tuple:
+    """Deny git apply when a patch can touch a gate file or cannot be read."""
+    if any(_option_named(name, APPLY_REPORT_OPTIONS) for name, _value in options) and not any(
+            _option_named(name, ("--apply",)) for name, _value in options):
+        return "", ""
+    strip_values = [value for name, value in options if name == "-p"]
+    if any(_option_named(name, ("--directory",)) for name, _value in options) or any(
+            value != "1" for value in strip_values):
+        return _git_staging_reason("apply", "rewrites patch paths in a way the gate cannot follow")
+    if not operands or "-" in operands:
+        return _git_staging_reason("apply", "reads a patch from standard input the gate cannot "
+                                            "inspect")
+    for operand in operands:
+        path = resolve_untrusted_path(operand, os.path.realpath(cwd or "."))
+        try:
+            if os.path.getsize(path) > MAX_GATE_SOURCE_BYTES:
+                raise OSError("patch exceeds the inspection bound")
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                text = handle.read()
+        except OSError:
+            return _git_staging_reason("apply", "names a patch the gate cannot read")
+        targets = _patch_targets(text)
+        if len(targets) > MAX_PATCH_TARGETS:
+            return _git_staging_reason("apply", "names more patch targets than the gate "
+                                                "inspects")
+        if any(_pathspec_reaches_gate(target, cwd, inventory) for target in targets):
+            return _git_staging_reason("apply", "would change live gate files")
+    return "", ""
+
+
+def _plumbing_verdict(subcommand: str, options: list, operands: list, cwd: str,
+                      inventory: tuple) -> tuple:
+    """Deny checkout-index and read-tree forms that write the live tree broadly."""
+    names = [name for name, _value in options]
+    if subcommand == "read-tree":
+        if "-u" in names:
+            return _git_staging_reason(subcommand, "-u writes the live tree with no gate check")
+        return "", ""
+    if any(_option_named(name, ("--all", "--stdin")) for name in names) or "-a" in names:
+        return _git_staging_reason(subcommand, "writes every indexed file, gate files included")
+    return _gate_pathspec_verdict(subcommand, options, operands, cwd, inventory)
+
+
+def gate_revision_verdict(subcommand: str, rest: list, args: list, cwd: str = "",
+                          environment: list = None) -> tuple:
+    """Deny a Git operation that would put unverified gate files into the live tree.
+
+    Returns a deny or no verdict. Other Git verdicts still apply after it.
+    """
+    value_options = REVISION_VALUE_OPTIONS.get(subcommand)
+    if value_options is None:
+        return "", ""
+    parsed = _split_at_double_dash(rest, value_options)
+    options, operands, pathspecs = parsed
+    if _has_control_flag(options):
+        return "", ""
+    try:
+        inventory = gate_inventory()
+    except ValueError:
+        return "deny", staging_route_reason(LOCAL_GATE_INVENTORY)
+    if subcommand == "switch" and any(_option_named(name, ("--orphan",)) for name, _ in options):
+        return _git_staging_reason(subcommand, "--orphan empties the live tree, gate files included")
+    if subcommand == "apply":
+        return _apply_verdict(options, operands + pathspecs, cwd, inventory)
+    if subcommand in ("checkout-index", "read-tree"):
+        return _plumbing_verdict(subcommand, options, operands + pathspecs, cwd, inventory)
+    if subcommand in PATH_ONLY_SUBCOMMANDS:
+        return _gate_pathspec_verdict(subcommand, options, operands + pathspecs, cwd, inventory)
+    if subcommand == "reset" and not any(_option_named(name, RESET_TREE_MODES)
+                                         for name, _value in options):
+        return "", ""
+    try:
+        context = _preview_context(args, rest, cwd, environment)
+        if context is None:
+            return "", ""
+        return _revision_context_verdict(subcommand, context, parsed, cwd, inventory)
+    except (PreviewFailure, OSError) as error:
+        return "deny", (f"the gate file check for git {subcommand} failed ({sanitize(error)}), "
+                        "so the gate cannot clear it")
+
+
 def git_verdict(args: list, cwd: str = "", environment: list = None,
                 alias_chain: tuple = ()) -> tuple:
     """Return (decision, reason) for a git argument list.
@@ -1636,6 +2051,10 @@ def _git_operation_verdict(args: list, cwd: str, environment: list,
     if subcommand == "update-ref" and any(
             token.casefold().startswith(TAG_REF_PREFIX) for token in rest):
         return "deny", TAG_WRITE_REASON
+    if subcommand in PLUMBING_WRITER_SUBCOMMANDS:
+        plumbing_decision = gate_revision_verdict(subcommand, rest, args, cwd, environment)
+        if plumbing_decision[0]:
+            return plumbing_decision
     resolved = _git_resolution_verdict(
         subcommand, rest, args, cwd, environment or [], alias_chain)
     if resolved is not None:
@@ -1648,6 +2067,14 @@ def _git_operation_verdict(args: list, cwd: str, environment: list,
         if fetch_decision[0]:
             return fetch_decision
     preview_decision = conflict_preview_verdict(subcommand, rest, args, cwd, environment)
+    if preview_decision[0] and CONFLICT_REASON_MARKER not in preview_decision[1]:
+        return preview_decision
+    # A change to gate files reports its own reason before a plain conflict.
+    # Plumbing writers ran the gate file check above.
+    if subcommand not in PLUMBING_WRITER_SUBCOMMANDS:
+        gate_decision = gate_revision_verdict(subcommand, rest, args, cwd, environment)
+        if gate_decision[0]:
+            return gate_decision
     if preview_decision[0]:
         return preview_decision
     alias_decision = alias_verdict("git", [subcommand] + rest)
@@ -3064,28 +3491,369 @@ def _known_write_targets(program: str, args: list, redirects: list) -> list:
     return targets
 
 
-def _protected_path(path: str, cwd: str) -> bool:
-    """Return True when a literal path is under a protected gate directory."""
+# hooks/enforce_staged_gate_edits.py holds the one copy of the gate
+# inventory and the route text. That gate imports only the standard library,
+# so it cannot import this module. This module reads its literal tuples
+# without running it. A missing or unreadable copy leaves the inventory
+# empty, and every gate file check then denies.
+STAGED_GATE_FILE = "enforce_staged_gate_edits.py"
+SHARED_GATE_NAMES = {"GATE_INVENTORY": "inventory", "ROUTE_STEPS": "route"}
+MAX_STAGED_GATE_BYTES = 256 * 1024
+FALLBACK_ROUTE_STEPS = (
+    "The gate inventory cannot be read, so no route exists.",
+    "Stop and report to the active human.",
+)
+
+
+def _literal_assignment(node: ast.stmt) -> tuple:
+    """Return (name, value) for one module-level literal tuple assignment, or ("", None)."""
+    if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+        return "", None
+    target = node.targets[0]
+    if not isinstance(target, ast.Name) or target.id not in SHARED_GATE_NAMES:
+        return "", None
+    try:
+        value = ast.literal_eval(node.value)
+    except ValueError:
+        return "", None
+    if not isinstance(value, tuple) or not all(isinstance(item, str) for item in value):
+        return "", None
+    return target.id, value
+
+
+def _staged_gate_literals() -> dict:
+    """Return the shared literal tuples of the stdlib gate, or {} when unreadable."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), STAGED_GATE_FILE)
+    try:
+        if os.path.getsize(path) > MAX_STAGED_GATE_BYTES:
+            return {}
+        with open(path, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+    except (OSError, UnicodeDecodeError, SyntaxError, ValueError):
+        return {}
+    literals = {}
+    for node in tree.body:
+        name, value = _literal_assignment(node)
+        if name:
+            literals[name] = value
+    return literals
+
+
+_STAGED_GATE_LITERALS = _staged_gate_literals()
+GATE_INVENTORY = _STAGED_GATE_LITERALS.get("GATE_INVENTORY", ())
+LOCAL_GATE_INVENTORY = "hooks/protected-paths.local.txt"
+MAX_LOCAL_GATE_ENTRIES = 512
+MAX_LOCAL_GATE_INVENTORY_BYTES = 64 * 1024
+STAGING_ROUTE_STEPS = _STAGED_GATE_LITERALS.get("ROUTE_STEPS", FALLBACK_ROUTE_STEPS)
+
+
+def _literal_relative(path: str, cwd: str, anchor: str = "") -> str:
+    """Return the lowercased form of a literal path relative to `anchor`, or "".
+
+    The path resolves against `cwd`. Without `anchor`, the result is
+    relative to `cwd` itself.
+    """
     cleaned = path.strip().strip('"').strip("'")
     if not cleaned or is_ambiguous(cleaned):
-        return False
+        return ""
     root = os.path.realpath(cwd or ".")
     candidate = resolve_untrusted_path(cleaned, root)
     try:
-        relative = os.path.relpath(candidate, root)
+        relative = os.path.relpath(candidate, os.path.realpath(anchor) if anchor else root)
     except ValueError:
-        return False
+        return ""
     if relative == os.pardir or relative.startswith(os.pardir + os.sep):
+        return ""
+    return relative.replace("\\", "/").lower()
+
+
+def _gate_relatives(path: str, cwd: str) -> tuple:
+    """Return a path relative to the command directory and to the policy root.
+
+    A command run from a subdirectory such as hooks/ names a gate file
+    without the hooks/ prefix. The policy root form catches that spelling.
+    """
+    return _literal_relative(path, cwd), _literal_relative(path, cwd, policy_root())
+
+
+def _gate_entry_for_path(path: str, cwd: str, inventory: tuple) -> str:
+    """Return the inventory entry that covers a literal path, or ""."""
+    for relative in _gate_relatives(path, cwd):
+        entry = gate_inventory_entry(relative, inventory) if relative else ""
+        if entry:
+            return entry
+    return ""
+
+
+def _protected_path(path: str, cwd: str) -> bool:
+    """Return True when a literal path is under a protected gate directory."""
+    normalized = _literal_relative(path, cwd)
+    if not normalized:
         return False
-    normalized = relative.replace("\\", "/").lower()
     head = normalized.split("/", 1)[0]
     return head in PROTECTED_PATH_PARTS or is_policy_relative(normalized)
 
 
+def _local_gate_entry(line: str) -> str:
+    """Return one normalized local inventory entry, or "" for a blank line."""
+    text = line.strip()
+    if not text or text.startswith("#"):
+        return ""
+    parts = text.replace("\\", "/").split("/")
+    if text.startswith(("/", "\\")) or ".." in parts or ":" in text:
+        raise ValueError("local gate inventory entry leaves the repository")
+    return text.replace("\\", "/").lower()
+
+
+def gate_inventory() -> tuple:
+    """Return the fixed gate inventory plus the adopter's local entries.
+
+    An unreadable fixed or local list raises ValueError. The caller denies
+    rather than guess which paths it would have covered.
+    """
+    if not GATE_INVENTORY:
+        raise ValueError("the gate inventory cannot be read")
+    path = os.path.join(policy_root(), LOCAL_GATE_INVENTORY)
+    try:
+        if os.path.getsize(path) > MAX_LOCAL_GATE_INVENTORY_BYTES:
+            raise ValueError("local gate inventory exceeds its bound")
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except FileNotFoundError:
+        return GATE_INVENTORY
+    except (OSError, UnicodeDecodeError) as error:
+        raise ValueError("local gate inventory cannot be read") from error
+    entries = [entry for entry in map(_local_gate_entry, lines) if entry]
+    if len(entries) > MAX_LOCAL_GATE_ENTRIES:
+        raise ValueError("local gate inventory holds too many entries")
+    return GATE_INVENTORY + tuple(entries)
+
+
+def gate_inventory_entry(relative: str, inventory: tuple) -> str:
+    """Return the inventory entry covering a lowercased relative path, or ""."""
+    for entry in inventory:
+        if entry.endswith("/"):
+            if relative == entry[:-1] or relative.startswith(entry):
+                return entry
+        elif relative == entry:
+            return entry
+    return ""
+
+
+def staging_route_reason(entry: str) -> str:
+    """Return the fixed denial for a shell write to one inventory entry.
+
+    The reason names the matched inventory entry only. Command text never
+    reaches it.
+    """
+    return " ".join((f"direct changes to live gate path {entry} are denied.",
+                     *STAGING_ROUTE_STEPS))
+
+
+# Programs that only read the files they name. Any other program that names a
+# live gate file as an operand can write it, so the gate denies it. `source`
+# and `.` run the file they name. Git gets its own subcommand check below.
+GATE_READER_PROGRAMS = frozenset({
+    "cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg", "wc", "diff",
+    "cmp", "ls", "stat", "file", "sha256sum", "sha512sum", "echo", "printf", "cd", "pushd",
+    "popd", "test", "[", "realpath", "readlink", "basename", "dirname", "nl",
+    "od", "xxd", "hexdump", "strings",
+    "get-content", "gc", "type", "select-string", "sls", "get-childitem", "gci", "dir",
+    "get-item", "gi", "test-path", "resolve-path", "rvpa", "get-filehash", "measure-object",
+    "write-output", "write-host", "set-location", "sl", "chdir", "push-location",
+    "pop-location", "compare-object", "format-hex", "findstr", "fc", "comp", "where",
+})
+# The shell runs these builtins before any PATH lookup. A file on PATH cannot
+# replace them. PowerShell resolves its cmdlets and their aliases before
+# PATH. cmd resolves `type`, `dir`, and `chdir` the same way.
+SHELL_BUILTIN_READERS = frozenset({
+    "echo", "printf", "cd", "pushd", "popd", "test", "[",
+    "get-content", "gc", "type", "select-string", "sls", "get-childitem", "gci", "dir",
+    "get-item", "gi", "test-path", "resolve-path", "rvpa", "get-filehash", "measure-object",
+    "write-output", "write-host", "set-location", "sl", "chdir", "push-location",
+    "pop-location", "compare-object", "format-hex", "where",
+})
+# Git subcommands whose positional gate file operands stay safe. Reads and
+# index updates never write the live tree. gate_revision_verdict checks
+# every subcommand in GIT_REVISION_CHECKED_SUBCOMMANDS.
+GIT_READ_SUBCOMMANDS = PLAN_MODE_GIT_SUBCOMMANDS
+GIT_INDEX_SUBCOMMANDS = frozenset({"add", "commit"})
+GIT_REVISION_CHECKED_SUBCOMMANDS = frozenset(REVISION_VALUE_OPTIONS)
+GIT_GATE_OPERAND_SUBCOMMANDS = (GIT_READ_SUBCOMMANDS | GIT_INDEX_SUBCOMMANDS
+                                | GIT_REVISION_CHECKED_SUBCOMMANDS)
+# An interpreter runs its first operand.
+SCRIPT_INTERPRETER = re.compile(r"^(?:python[0-9.]*|py|pythonw|bash|sh|zsh|dash|node)$")
+# Options whose value an interpreter runs as code.
+INLINE_CODE_OPTIONS = frozenset({"-c", "-e", "--eval"})
+# A literal control token in an argument list means a quoted chain. The
+# workflow classifier would read it as a second command.
+CHAIN_TOKENS = frozenset({"&&", "||", ";", "|", "&"})
+SCRIPT_READ = "read"
+SCRIPT_RUN = "run"
+# Only root writes these directories on a standard install. A reader found
+# anywhere else can be a program that repository or user code placed there.
+POSIX_READER_DIRECTORIES = ("/bin", "/usr/bin", "/sbin", "/usr/sbin")
+WINDOWS_DEFAULT_ROOT = "C:\\Windows"
+WINDOWS_GIT_READER_DIRECTORIES = ("C:\\Program Files\\Git\\usr\\bin",
+                                  "C:\\Program Files\\Git\\bin")
+
+
+def trusted_reader_program(program: str, root: str) -> bool:
+    """Return whether a program counts as a reader of the files it names.
+
+    The shell resolves a builtin before any PATH lookup. Any other reader
+    name counts only when PATH resolves it to a real file in a system
+    directory. The shell can see another PATH than this hook. A system
+    directory stays the same under both. A program given with a path, found
+    nowhere, found in the repository, or found in a user directory counts
+    as a writer.
+    """
+    name = normalize_windows_command_name(program)
+    if name not in GATE_READER_PROGRAMS:
+        return False
+    bare = program.strip().strip('"').strip("'")
+    if "/" in bare or "\\" in bare:
+        return False
+    if name in SHELL_BUILTIN_READERS:
+        return True
+    located = shutil.which(bare)
+    if located is None:
+        return False
+    # The directory that holds the PATH entry decides trust. Only root
+    # writes a system directory, so a link placed there counts. A link
+    # elsewhere never counts, wherever it points.
+    holder = os.path.realpath(os.path.dirname(os.path.abspath(located)))
+    base = os.path.realpath(root)
+    if holder == base or holder.startswith(base + os.sep):
+        return False
+    return os.path.normcase(holder) in trusted_reader_directories()
+
+
+def trusted_reader_directories() -> frozenset:
+    """Return the system directories whose programs may read gate files."""
+    system_root = os.environ.get("SystemRoot") or WINDOWS_DEFAULT_ROOT
+    candidates = (*POSIX_READER_DIRECTORIES, os.path.join(system_root, "System32"),
+                  *WINDOWS_GIT_READER_DIRECTORIES)
+    return frozenset(os.path.normcase(os.path.realpath(path)) for path in candidates)
+
+
+def _gate_operand_values(args: list, skip_script: bool = False) -> list:
+    """Return every operand and option value that can name a file."""
+    values = []
+    script_pending = skip_script
+    for token in args:
+        if token.startswith("-"):
+            _name, separator, value = token.partition("=")
+            if separator and value:
+                values.append(value)
+            continue
+        if script_pending:
+            script_pending = False
+            continue
+        values.append(token)
+    return values
+
+
+def _first_gate_entry(values: list, cwd: str, inventory: tuple) -> str:
+    """Return the first inventory entry any value names, or ""."""
+    for value in values:
+        entry = _gate_entry_for_path(value, cwd, inventory)
+        if entry:
+            return entry
+    return ""
+
+
+def _declared_script_kind(program: str, args: list) -> str:
+    """Return SCRIPT_READ, SCRIPT_RUN, or "" for one interpreter command.
+
+    hooks/workflow-scripts.txt declares the workflow forms. That list is a
+    gate file, so only the staging transaction changes it. The joined text
+    feeds the workflow classifier only. Nothing executes it. A classifier
+    that cannot load or answer returns "", so every operand stays checked.
+    """
+    if CHAIN_TOKENS.intersection(args):
+        return ""
+    # The workflow gate imports this module at load, so the import waits for the call.
+    try:
+        import _command_execution_gate as workflow_gate
+    except ImportError:
+        return ""
+    command = shlex.join([program, *args])
+    try:
+        if workflow_gate.read_only_workflow(command, policy_root()):
+            return SCRIPT_READ
+        decision, _reason = workflow_gate.workflow_decision(command, policy_root())
+    except (OSError, ValueError):
+        return ""
+    return SCRIPT_RUN if decision in ("allow", "ask") else ""
+
+
+def _inline_code_gate_entry(args: list, inventory: tuple) -> str:
+    """Return the inventory entry that inline interpreter code names, or ""."""
+    for index, token in enumerate(args):
+        option, separator, value = token.partition("=")
+        if option not in INLINE_CODE_OPTIONS:
+            continue
+        has_next = index + 1 < len(args)
+        code = value if separator else (args[index + 1] if has_next else "")
+        lowered = code.replace("\\", "/").lower()
+        for entry in inventory:
+            if entry.rstrip("/") in lowered:
+                return entry
+    return ""
+
+
+def _git_gate_operand_entry(args: list, cwd: str, inventory: tuple) -> str:
+    """Return the inventory entry a Git command names outside the checked sets."""
+    subcommand, rest = git_subcommand(args)
+    writes_output = any(token.split("=", 1)[0] in PLAN_MODE_DENIED_GIT_OPTIONS
+                        for token in rest)
+    if subcommand in GIT_GATE_OPERAND_SUBCOMMANDS and not writes_output:
+        option_values = [token.partition("=")[2] for token in rest
+                         if token.startswith("-") and "=" in token]
+        return _first_gate_entry(option_values, cwd, inventory)
+    return _first_gate_entry(_gate_operand_values(rest), cwd, inventory)
+
+
+def _unknown_program_gate_entry(program: str, args: list, cwd: str, inventory: tuple) -> str:
+    """Return the inventory entry a non-reader program names, or ""."""
+    name = normalize_windows_command_name(program)
+    if not name or trusted_reader_program(program, policy_root()):
+        return ""
+    if name == "git":
+        return _git_gate_operand_entry(args, cwd, inventory)
+    if not SCRIPT_INTERPRETER.fullmatch(name):
+        return _first_gate_entry(_gate_operand_values(args), cwd, inventory)
+    kind = _declared_script_kind(program, args)
+    if kind == SCRIPT_READ:
+        return ""
+    entry = _inline_code_gate_entry(args, inventory)
+    if entry:
+        return entry
+    values = _gate_operand_values(args, skip_script=kind == SCRIPT_RUN)
+    return _first_gate_entry(values, cwd, inventory)
+
+
 def protected_write_verdict(program: str, args: list,
                             redirects: list, cwd: str) -> tuple:
-    """Gate known shell writes to hook files that repository writers control."""
-    for target in _known_write_targets(program, args, redirects):
+    """Gate known shell writes to hook files that repository writers control.
+
+    A write to a live gate file denies. The staging transaction is the only
+    route that changes one. Other protected paths keep the consent prompt.
+    """
+    targets = _known_write_targets(program, args, redirects)
+    try:
+        inventory = gate_inventory()
+    except ValueError:
+        return "deny", staging_route_reason(LOCAL_GATE_INVENTORY)
+    for target in targets:
+        entry = _gate_entry_for_path(target, cwd, inventory)
+        if entry:
+            return "deny", staging_route_reason(entry)
+    entry = _unknown_program_gate_entry(program, args, cwd, inventory)
+    if entry:
+        return "deny", staging_route_reason(entry)
+    for target in targets:
         if _protected_path(target, cwd):
             return "ask", ("a known shell write to gate files, .git/, or agent "
                            "policy. These prompts are workflow checks and not "
@@ -3850,11 +4618,11 @@ def _trusted_config_executable(cwd: str) -> str:
     return executable
 
 
-def _collect_config_output(process, result: list) -> None:
+def _collect_config_output(process, result: list, limit: int = MAX_CONFIG_BYTES) -> None:
     """Bound pipe consumption before retaining configuration output."""
     try:
-        output = process.stdout.read(MAX_CONFIG_BYTES + 1)
-        if len(output) > MAX_CONFIG_BYTES:
+        output = process.stdout.read(limit + 1)
+        if len(output) > limit:
             process.kill()
             result.append(None)
         else:

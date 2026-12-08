@@ -85,7 +85,7 @@ BASH_CASES = (
      "a brace group puts a command where a program name goes, so every"
      " verdict read the program as { and cleared the delete"),
     ("{ git push --force; }", DENY, "the same group hiding a history rewrite"),
-    ("{ cp /tmp/evil hooks/_gate_core.py; }", ASK,
+    ("{ cp /tmp/evil hooks/_gate_core.py; }", DENY,
      "and hiding a write to the gate deciding all of this"),
     ("echo `rm -rf /tmp/x`", ASK,
      "backtick substitution glued the command into argument tokens, so the"

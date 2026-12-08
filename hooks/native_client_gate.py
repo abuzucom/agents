@@ -101,6 +101,9 @@ SHELL_GATES = (("block_destructive_bash.py", "Bash"),
 IDENTITY_GATE = "enforce_git_identity.py"
 INFRASTRUCTURE_GATE = "block_infrastructure_access.py"
 CONSENT_GATE = "require_consent.py"
+# Denies every file-tool write to a live gate file. It runs before the
+# consent gate so no consent prompt can stand in for the staging transaction.
+STAGED_EDIT_GATE = "enforce_staged_gate_edits.py"
 PATCH_START = "*** Begin Patch\n"
 PATCH_END = "*** End Patch"
 PATCH_DELETE = "*** Delete File: "
@@ -288,6 +291,7 @@ def inspect_path(tool: str, arguments: dict, path: str, cwd: str, asks: list,
         normalized["new_string"] = arguments["ReplacementContent"]
     require_gate(INFRASTRUCTURE_GATE, tool, normalized, cwd, asks, deadline)
     if tool in WRITE_TOOLS:
+        require_gate(STAGED_EDIT_GATE, tool, normalized, cwd, asks, deadline)
         require_gate(CONSENT_GATE, tool, normalized, cwd, asks, deadline)
 
 

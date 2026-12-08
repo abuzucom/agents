@@ -28,6 +28,8 @@ scripts/banned_models.txt merge=binary
 integrations/pi/** merge=binary
 integrations/broker/** merge=binary
 .gitattributes merge=binary
+scripts/complete_gate_adoption.py merge=binary
+scripts/verify_gate_modules.py merge=binary
 # The gate-adoption check parses this manifest on every tool call. A marker
 # there denies every tool except fixed recovery commands.
 shared-files.json merge=binary

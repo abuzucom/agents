@@ -944,7 +944,19 @@ def write_gemini_marker(root: Path, session_id: str, state: str) -> None:
 
 
 def read_gemini_marker(root: Path, session_id) -> str:
-    """Return the session disclosure state, or an empty string when none exists."""
+    """Return the session disclosure state, or an empty string when none exists.
+
+    A marker that holds any other text reads as pending. The disclosure check
+    then still runs.
+    """
+    state = _read_gemini_marker_text(root, session_id)
+    if state and state not in (GEMINI_PENDING, GEMINI_DISCLOSED):
+        return GEMINI_PENDING
+    return state
+
+
+def _read_gemini_marker_text(root: Path, session_id) -> str:
+    """Return the raw session marker text, or an empty string when none exists."""
     if not _marker_supported(session_id):
         return ""
     try:
