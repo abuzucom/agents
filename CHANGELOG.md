@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.9] (2026-12-08)
+## [2.79.10] (2026-12-08)
 
 ### Added
 - `hooks/enforce_staged_gate_edits.py` denies every file tool write to a live
@@ -82,6 +82,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   policy stays below the size limit.
 
 ### Fixed
+- The command gate denies a command segment with a `PATH`,
+  `GIT_EXEC_PATH`, `LD_*`, or `DYLD_*` prefix assignment. The denial
+  covers every program and the `env` wrapper. `LD_PRELOAD` before `cat`
+  no longer passes as an inspection.
+- The command gate accepts `type` only from CMD and PowerShell tools. The
+  Bash `type` builtin and an unnamed tool keep the opaque denial.
+- An `rg` operand resolves through links before the command gate allows
+  it. A link to a path outside the repository asks. A token with `*`, `?`,
+  or `[` asks.
+- `tests/test_prefix_assignment_gate.py`, `tests/test_type_shell_scope.py`,
+  and `tests/test_search_operand_links.py` back these checks.
 - A leading `PATH` or `PATHEXT` assignment voids the gate file reader
   exemption in `hooks/_gate_core.py`. An export of either asks in the Bash,
   CMD, and PowerShell gates.
