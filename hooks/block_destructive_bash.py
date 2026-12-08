@@ -294,7 +294,7 @@ def _program_verdict(tokens: list, redirects: list,
                           program, args, redirects, _CWD[0]),
                       core.profile_verdict(program, args, redirects),
                       core.protected_write_verdict(
-                          program, args, redirects, _CWD[0]),
+                          program, args, redirects, _CWD[0], environment),
                       core.cmd_delete_verdict(program, args),
                       core.test_write_verdict(program, args, redirects)):
         verdict = core.strongest(verdict, candidate)

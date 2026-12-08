@@ -64,6 +64,7 @@ CONSENT_COMMANDS = (
     "rg -n token /etc/hosts",
     "rg -n token ../other",
     "rg -n token ~/notes",
+    "python scripts/complete_gate_adoption.py --candidate .gate-staging/candidate",
 )
 UNMATCHED_COMMANDS = (
     "ruff",
@@ -86,7 +87,6 @@ UNMATCHED_COMMANDS = (
     "python scripts/check_ascii.py /etc/passwd",
     "python scripts/check_ascii.py ../other.md",
     "python scripts/check_ascii.py --flag",
-    "python scripts/complete_gate_adoption.py --candidate .gate-staging/candidate",
     "python scripts/check_gate_pr_integrity.py",
 )
 # shlex ends a word at `#` and Bash does not, so `#` could hide a second command.

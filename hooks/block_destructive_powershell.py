@@ -224,6 +224,8 @@ def _environment_assignment_verdict(tokens: list) -> tuple:
             name = _environment_reference_name(token)
             if name:
                 break
+    if core.alters_program_lookup(name):
+        return "ask", f"assigning $env:{core.sanitize(name)} {core.LOOKUP_EXPORT_REASON}"
     if not core.is_relevant_git_environment(name):
         return "", ""
     return "ask", (f"assigning $env:{core.sanitize(name)} changes how a later "

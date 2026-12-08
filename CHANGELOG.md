@@ -14,9 +14,89 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.78.9] (2026-12-08)
+## [2.79.8] (2026-12-08)
+
+### Added
+- `hooks/enforce_staged_gate_edits.py` denies every file tool write to a live
+  gate file in every client and permission mode. The denial names the staging
+  transaction as the only route. Staging writes pass only through real
+  directories into files that are not hardlinks of live gate files.
+- `scripts/verify_gate_modules.py` checks candidate gate modules without
+  execution. It rejects syntax errors, unbound module names, stale globals
+  in functions, and missing names read from sibling gate modules.
+- `scripts/complete_gate_adoption.py --prepare .gate-staging/<name>` creates
+  a staging worktree.
+- `tests/test_staged_gate_edits.py` and
+  `tests/test_gate_transaction_hardening.py` back the new route.
+
+### Changed
+- `scripts/complete_gate_adoption.py` copies the candidate into a private
+  snapshot without following links. It installs only paths in the live
+  inventory and refuses `.git` paths. It runs the live checkers and the static
+  verifier from a private copy. Messages print only fixed ASCII text.
+- `hooks/_gate_core.py` denies shell and Git writes to gate files. Switch,
+  checkout, and `reset --hard` pass only after the static verifier approves
+  the target revision. Rebase, cherry-pick, revert, stash apply, restore,
+  `rm`, `mv`, `checkout-index`, `read-tree -u`, and `git apply` deny on any
+  change to a gate file. An unknown program that names a gate file denies.
+- `git pull --ff-only` denies. Fetch through `scripts/trusted_git.py fetch`
+  and move the branch with a verified `git reset --hard`.
+- `AGENTS.md` Rule 22 names the transaction as the only route to change gate
+  files. It bans seeking a weaker gate.
+- The `rebase main` evasion forms in `tests/test_block_destructive_bash.py`
+  run in a scratch repository with gate files equal to the base. A rebase onto
+  a base with other gate files now denies.
+- `GitMetadataWriteTest` in `tests/test_gate_bypass_regressions.py` expects
+  a deny for a shell write below `.git/hooks/`.
+- `HOOK_MATCHERS` in `tests/test_enforce_branch_name.py` declares the new
+  gate registration.
+- `tests/test_native_client_gate.py` expects a deny from every client for a
+  direct edit of a live gate file.
+- `ShellGateTest` in `tests/test_pi_gate_path_protection.py` expects a deny
+  for a shell write below the pi chain paths.
+- `.gitattributes` sets the binary merge driver for
+  `scripts/complete_gate_adoption.py` and `scripts/verify_gate_modules.py`.
+- `tests/test_workflow_allow_verdict.py` expects a consent prompt for the
+  staging transaction command.
+- `tests/test_staged_gate_coverage.py` exercises every reachable branch of
+  the staged-edit gate and the gate file checks in `hooks/_gate_core.py`.
+- `_revision_operands` in `hooks/_gate_core.py` drops a rebase branch that
+  no caller reaches. `_rebase_gate_verdict` reads `--onto` for every rebase.
+- `hook-coverage-baseline.json` records two unreached statements in
+  `git_checker_environment`. The suite now reaches a third.
+- `tests/test_staged_gate_edits.py` starts each gate as client registrations
+  do. The hook coverage tracer then follows the gate processes.
+- `link_tree` in `tests/test_complete_gate_adoption_main.py` copies files.
+  The transaction refuses a hardlinked candidate.
+- The shell gate catch-all in `hooks/_gate_core.py` treats the operands of
+  an inspect-only script from `hooks/workflow-scripts.txt` as reads. The
+  secret and local path scans then accept staged gate files. Every other
+  interpreter form that names a gate file still denies.
+- `docs/agent-policy/enforcement.md` drops text that `AGENTS.md` already
+  states and lists the conflict preview tests by pattern. The assembled
+  policy stays below the size limit.
 
 ### Fixed
+- A leading `PATH` or `PATHEXT` assignment voids the gate file reader
+  exemption in `hooks/_gate_core.py`. An export of either asks in the Bash,
+  CMD, and PowerShell gates.
+- `scripts/complete_gate_adoption.py` refuses a candidate that adds or
+  changes a workflow line without a prompt in either workflow list. The
+  candidate route text must equal the live route text exactly.
+- `scripts/verify_gate_modules.py` reports a module statement that reads
+  its own unbound target and an import of a missing module.
+- `tests/test_program_lookup_gate.py`,
+  `tests/test_candidate_workflow_rules.py`, and
+  `tests/test_verifier_name_resolution.py` back these checks.
+  `test_additions_pass` no longer appends a route step.
+- Revision verification in `hooks/_gate_core.py` lists every top-level
+  script at the target revision. A transaction script import of a script
+  that exists there resolves. `git switch`, `git checkout`, and
+  `git reset --hard` to such a revision ask again.
+  `tests/test_revision_script_imports.py` backs the fix.
+  `tests/test_revision_scratch_scripts.py` and
+  `tests/test_empty_program_operands.py` reach the skip for an unsupported
+  script name and the empty program return.
 - `README.md` states that a `grep` folder operand outside the repository
   requests consent. A folder inside the repository keeps the opaque
   denial.
@@ -33,6 +113,87 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `README.md` and `docs/gate-threat-model.md` state that a `basename` or
   `dirname` operand opens no file and skips the operand check.
 - The generic shell tool hook denial test asserts the opaque denial text.
+- The shell gate catch-all in `hooks/_gate_core.py` no longer treats
+  `source`, `.`, or `git` as readers. A reader given with a path, or one
+  that PATH resolves inside the repository, counts as a writer. A Git
+  subcommand outside the read, index, and revision checked sets denies on a
+  gate file operand.
+- An interpreter that runs a gate file denies unless the command is a
+  declared workflow. Inline code after `-c`, `-e`, or `--eval` that names a
+  gate path denies.
+- `hooks/enforce_staged_gate_edits.py` denies a write when the lexical and
+  resolved paths disagree about `.gate-staging/`. The hardlink scan skips
+  targets on another device.
+- A Gemini disclosure marker with unknown text reads as pending.
+- `scripts/verify_gate_modules.py` resolves `hooks.`-qualified sibling
+  imports.
+- `.gitignore` lists `.gate-staging/`.
+- `tests/test_staged_gate_edits.py` runs the Pi edit check from a session
+  repository on a feature branch. A detached CI checkout no longer hides
+  the staging denial. Its `git apply` pass case quotes the patch path. An
+  unquoted Windows path lost its backslashes in the shell parse.
+- `tests/test_complete_gate_adoption_main.py` expects the transaction to
+  refuse every candidate on a platform without `O_NOFOLLOW`, such as
+  Windows. POSIX keeps the install and refusal assertions.
+  `TransactionSnapshotTest` in `tests/test_gate_transaction_hardening.py`
+  expects the same refusal from the snapshot on those platforms.
+- `tests/test_security_review_fixes.py` backs these fixes. Its shadow
+  reader program carries an `.exe` suffix on Windows, where PATH lookup
+  finds only names with a PATHEXT suffix.
+- `tests/test_gate_environment_paths.py` builds the state for a link inside
+  staging, a hardlink on another device, and inherited Git config pairs.
+  Hook coverage then reaches those branches on every host.
+  `hook-coverage-baseline.json` and `docs/gate-threat-model.md` drop the
+  unreached `git_checker_environment` statements.
+- `hooks/_gate_core.py` reads the gate inventory and the route text from
+  `hooks/enforce_staged_gate_edits.py` as literal data. An unreadable copy
+  denies every gate file check. The inventory lists
+  `hooks/protected-paths.local.txt` on its own.
+- A reader program that PATH cannot find counts as a writer. Shell, cmd,
+  and PowerShell builtins keep the reader exemption.
+- `git apply` denies a patch that names more than `MAX_PATCH_TARGETS`
+  targets.
+- A gate file change reports its own reason before a plain conflict
+  preview. A form the preview refuses keeps the preview reason.
+- The route text and the transaction refusal on a platform without a
+  no-follow open state that no route exists there.
+- `scripts/complete_gate_adoption.py` closes each snapshot descriptor from
+  one owner. Its manifest messages name the live manifest.
+- `scripts/verify_gate_modules.py` resolves sibling names across the hooks
+  and transaction-script groups and reports a rebound sibling alias. Its
+  docstring states the name-resolution scope.
+- `tests/test_review_round_two.py`, `tests/test_gate_transaction_route.py`,
+  and `tests/test_gate_core_git_forms.py` back these changes and cover the
+  transaction route and the Git gate forms end to end. Revision, pathspec,
+  apply, reader, verifier, and denial-text tests assert the exact reason.
+- `docs/gate-threat-model.md` records the limits of the reader exemption,
+  inline code matching, and the static verifier.
+- `tests/test_gate_inventory_source.py` reaches each fail-closed branch of
+  the inventory reader in the checked-in core.
+- A non-builtin reader program counts as a reader only when PATH resolves
+  it to a real file in a system directory. A program in any other
+  directory counts as a writer when it names a gate file.
+- `scripts/complete_gate_adoption.py` refuses a candidate that drops a gate
+  inventory entry or a route step.
+- `tests/test_security_verdict_fixes.py` covers both changes, the
+  staged-edit gate order before the consent gate in every client, and the
+  conflict marker. `tests/test_security_review_fixes.py` expects a reader
+  outside system directories to count as a writer.
+- The tests review found truthiness and substring checks. The reader,
+  verifier, and route text cases in `tests/test_review_round_two.py` now
+  assert exact values. The reader pass case pairs each reader with a
+  denied program. The rollback case asserts the restored bytes and no new
+  target. The crafted message case also keeps a plain cause intact.
+- `tests/test_review_test_gaps.py` covers the pull routes, plumbing
+  writes through the shell gate, index writes, the notebook path alias,
+  the verifier scope, a relative PATH reader, and an empty Gemini marker.
+- The reader check judges the directory that holds the PATH entry. A
+  system link such as a Rust coreutils link in `/usr/bin` counts. A link
+  outside the system directories does not, even when it points into one.
+  `/sbin` and `/usr/sbin` join the system directories.
+  `tests/test_system_reader_links.py` covers both link cases.
+  `test_bare_reader_passes` uses `head` in place of `sha256sum`. On macOS
+  `sha256sum` sits outside the system directories.
 
 ## [2.78.3] (2026-12-07)
 

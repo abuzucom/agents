@@ -124,8 +124,9 @@ class FileEnforcementTest(NativeGateCase):
                                   ("antigravity", "replace_file_content", "TargetFile")):
             with self.subTest(client=client):
                 result = self.run_call(client, tool, {key: str(ROOT / "hooks" / "require_consent.py")})
-                expected = "force_ask" if client == "antigravity" else "deny"
-                self.assertEqual(native_decision(client, result), expected)
+                # A live gate file changes only through the staging transaction,
+                # so every client denies a direct edit.
+                self.assertEqual(native_decision(client, result), "deny")
 
     def test_patch_checks_every_destination(self):
         patch = ("*** Begin Patch\n*** Add File: safe.txt\n+x\n*** Update File: README.md\n"

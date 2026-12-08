@@ -45,8 +45,10 @@ TAG_FREE_COMMANDS = (
     "git fetch --no-tags --no-prune-tags --prune origin",
     "git fetch --no-tags --no-prune-tags ./template "
     "refs/tags/v2.46.0:refs/remotes/template/v2.46.0",
-    "git pull --ff-only --no-tags --no-prune origin main",
 )
+# A tag-free pull still writes fetched commits the gate file check cannot
+# read first, so it denies for that reason.
+UNVERIFIABLE_PULL = "git pull --ff-only --no-tags --no-prune origin main"
 
 
 class FetchTagGateTest(unittest.TestCase):
@@ -65,6 +67,11 @@ class FetchTagGateTest(unittest.TestCase):
                 self.assertEqual(bash(command), "")
                 self.assertEqual(powershell(command), "")
                 self.assertEqual(cmd(command), "")
+
+    def test_tag_free_pull_denies(self) -> None:
+        self.assertEqual(bash(UNVERIFIABLE_PULL), "deny")
+        self.assertEqual(powershell(UNVERIFIABLE_PULL), "deny")
+        self.assertEqual(cmd(UNVERIFIABLE_PULL), "deny")
 
     def test_global_tag_opt_forms(self) -> None:
         for global_args in TAG_OPT_GLOBALS:

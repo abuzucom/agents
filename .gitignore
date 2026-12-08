@@ -224,3 +224,7 @@ __marimo__/
 # scripts/check_forbidden_paths.py blocks any commit that stages a path below them.
 .scratch/
 .worktrees/
+
+# Gate candidates for scripts/complete_gate_adoption.py. Only the transaction
+# installs their files.
+.gate-staging/

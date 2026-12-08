@@ -90,12 +90,16 @@ class FileToolGateTest(unittest.TestCase):
 
 
 class ShellGateTest(unittest.TestCase):
-    """Shell writes below the pi chain paths route to consent."""
+    """Shell writes below the pi chain paths deny.
 
-    def test_pi_path_writes_ask(self) -> None:
+    The pi chain belongs to the protected gate inventory. The staging
+    transaction is the only route to change it.
+    """
+
+    def test_pi_path_writes_deny(self) -> None:
         for relative in PI_PATHS:
             with self.subTest(path=relative):
-                self.assertEqual(bash_verdict(f"echo x > {relative}"), "ask")
+                self.assertEqual(bash_verdict(f"echo x > {relative}"), "deny")
 
 
 if __name__ == "__main__":

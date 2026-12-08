@@ -9,6 +9,9 @@ Validate changes by type.
 - Policy, documentation, or comments. Run static checks before and after
   editing. Do not create an artificial behavioral test.
 
+Executable changes require a behavioral test. Required CI checks the changed
+range and fails when an executable change lacks a changed test.
+
 Run the focused test and related modules after implementation. Run the full
 suite once before pushing. After CI failure, read the logs and rerun only
 failing modules. Run lint and static policy checks. Verify hook and CI wiring.

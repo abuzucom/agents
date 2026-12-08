@@ -52,6 +52,8 @@ BRANCH_GATE = "enforce_branch_name.py"
 IDENTITY_GATE = "enforce_git_identity.py"
 MCP_GATE = "deny_mcp_github_writes.py"
 PR_BASE_GATE = "enforce_pr_base.py"
+# Denies every file-tool write to a live gate file before the consent gate runs.
+STAGED_EDIT_GATE = "enforce_staged_gate_edits.py"
 MAX_PAYLOAD_BYTES = 65536
 MAX_OUTPUT_BYTES = 1048576
 MAX_REASON_CHARACTERS = 512
@@ -83,8 +85,8 @@ TOOL_GATES = {
     "find": ("Glob", ("block_infrastructure_access.py",)),
     "grep": ("Grep", ("block_infrastructure_access.py",)),
     "ls": ("Glob", ("block_infrastructure_access.py",)),
-    "write": ("Write", ("block_infrastructure_access.py", "require_consent.py")),
-    "edit": ("Edit", ("block_infrastructure_access.py", "require_consent.py")),
+    "write": ("Write", ("block_infrastructure_access.py", STAGED_EDIT_GATE, "require_consent.py")),
+    "edit": ("Edit", ("block_infrastructure_access.py", STAGED_EDIT_GATE, "require_consent.py")),
 }
 # pi edit field -> canonical edit field.
 EDIT_FIELDS = (("oldText", "old_string"), ("newText", "new_string"))

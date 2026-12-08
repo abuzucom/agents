@@ -831,6 +831,20 @@ Antigravity expose no event that carries agent output. Those registrations stay
 inert until a client adds output to the payload. The hook denies nothing
 without agent output to read.
 
+### Staged Gate Edits
+
+`hooks/enforce_staged_gate_edits.py` denies every file tool write to a live
+gate file, in every client and permission mode. `hooks/_gate_core.py` denies
+shell and Git writes to the same files. Each denial names the only route.
+Prepare a staging worktree with
+`python scripts/complete_gate_adoption.py --prepare .gate-staging/<name>`.
+Change files there only. Install with
+`python scripts/complete_gate_adoption.py --candidate .gate-staging/<name>`.
+The transaction runs `scripts/verify_gate_modules.py` before it installs.
+That verifier rejects a gate module that would fail to load. The section
+"Single route for gate files" in `docs/agent-policy/enforcement.md` lists the
+limits.
+
 ### Destructive Shell Gates
 
 `hooks/block_destructive_bash.py` handles `PreToolUse` calls matched as `Bash`.

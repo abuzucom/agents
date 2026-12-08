@@ -533,11 +533,17 @@ class GitHubCliSafetyParityTest(unittest.TestCase):
 
     def test_local_git_transport_available(self):
         for command in ("git fetch --no-tags --no-prune-tags origin main",
-                        "git pull --ff-only --no-tags --no-prune", "git push origin HEAD"):
+                        "git push origin HEAD"):
             with self.subTest(command=command):
                 self.assertEqual(bash(command), "")
                 self.assertEqual(powershell(command), "")
                 self.assertEqual(cmd(command), "")
+
+    def test_fast_forward_pull_denies_everywhere(self):
+        command = "git pull --ff-only --no-tags --no-prune"
+        self.assertEqual(bash(command), "deny")
+        self.assertEqual(powershell(command), "deny")
+        self.assertEqual(cmd(command), "deny")
 
 
 class CoreOwnershipTest(unittest.TestCase):

@@ -427,6 +427,61 @@ The repository ignore rules never prune the sweep.
 A repository author controls those rules, and the rules must not decide
 which files the sweep reads.
 
+### Single route for gate files
+
+The shell gate catch-all treats a program as a reader of the gate files it
+names only under these conditions:
+
+- The program name is on the reader list.
+- The name carries no path.
+- The shell resolves it as a builtin, or PATH finds it in a system
+  directory: `/bin`, `/usr/bin`, `/sbin`, `/usr/sbin`, the Windows
+  `System32` folder, or the Git for Windows binary folders. The directory
+  that holds the PATH entry decides. A link there counts. A link elsewhere
+  does not, wherever it points.
+
+A reader found anywhere else, or not found, counts as a writer. The shell
+can see another PATH than the hook. A system directory holds the same
+program under both. A shell alias or function named like a system reader
+escapes the check, as does one that the same command defines earlier.
+
+A leading `PATH` or `PATHEXT` assignment voids the reader exemption for its
+command. An export of either variable asks in Bash and CMD. PowerShell
+`Set-Item` on either asks. A `$env:` assignment already denies as a
+dynamic command name. A change that a sourced script or a profile makes
+escapes these checks.
+
+A candidate may add gate inventory entries. The transaction refuses a
+candidate that drops one. The candidate route text must equal the live
+route text exactly. Only a direct edit by a person changes it.
+
+A candidate may remove workflow declarations and add `consent-read` or
+`consent-write` lines in either workflow list. The transaction refuses an
+added or changed line with any other verdict. Only a direct edit by a
+person adds a workflow that runs without a prompt.
+
+An interpreter that runs a gate file denies unless the whole command is a
+declared workflow in `hooks/workflow-scripts.txt`. An inspect-only workflow
+treats every operand as a read. That list is a gate file. Only the
+staging transaction changes it. Inline code after `-c`, `-e`, or `--eval`
+denies on a plain substring match of an inventory entry. A path that the
+code builds at run time escapes the match.
+
+`scripts/verify_gate_modules.py` checks syntax and name resolution only. It
+also reports a simple module statement that reads its own unbound target
+and an import of a module that neither the tree nor the standard library
+holds. A module that raises at import for another reason passes the
+verifier. The
+transaction's post-install checks run the installed hooks.
+
+`hooks/enforce_staged_gate_edits.py` holds the one copy of the gate
+inventory and the route text. `hooks/_gate_core.py` reads both as literal
+data. An unreadable copy denies every gate file check.
+
+A platform without a no-follow file open, such as Windows, has no route to
+change gate files. The transaction refuses there and names escalation to the
+active human.
+
 ## Coverage baseline
 
 The suites run each gate as a subprocess. Tracing uses a `sitecustomize` module
@@ -448,7 +503,7 @@ reason.
   helpers also retain invalid-key and filesystem-error arms. The suite exercises
   representative fail-closed classes and executable settings. Equivalent arms
   remain outside coverage.
-- The commit and push context helpers, `git_checker_environment`,
+- The commit and push context helpers,
   `_alias_write_label`, and both enforcement handlers retain malformed global
   options. The same functions retain alias-cycle and alias-depth variants.
   Absent config sources and error-reporting arms also remain.

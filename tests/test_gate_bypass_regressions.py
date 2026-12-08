@@ -72,11 +72,19 @@ class ProcessSubstitutionTest(ExpectationTable):
 
 
 class GitMetadataWriteTest(ExpectationTable):
-    """H2: shell writes to .git and policy copies route to consent."""
+    """H2: shell writes to .git and policy copies route to consent.
+
+    `.git/hooks/` belongs to the protected gate inventory. A shell write
+    there denies. The staging transaction is the only route to change it.
+    """
+
+    def test_git_hook_write_denies(self):
+        self.assert_verdicts((
+            ("echo x > .git/hooks/pre-commit", "deny"),
+        ))
 
     def test_git_and_policy_writes_ask(self):
         self.assert_verdicts((
-            ("echo x > .git/hooks/pre-commit", "ask"),
             ("tee -a .git/config", "ask"),
             ("echo x > AGENTS.md", "ask"),
         ))

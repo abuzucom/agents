@@ -214,9 +214,7 @@ class EvasionTest(unittest.TestCase):
         "rm -fR /tmp/x",
         "rm -r /tmp/x",
         "rm --recursive /tmp/x",
-        "git -C . rebase main",
         "git -c core.quotepath=false commit --amend",
-        "git --no-pager rebase main",
         "git --git-dir=/tmp/g --work-tree=/tmp/w rebase main",
         "true; rm -rf /tmp/x",
         "ls | xargs rm -rf",
@@ -236,6 +234,29 @@ class EvasionTest(unittest.TestCase):
                 code, decision = run_hook(command)
                 self.assertEqual(code, 0)
                 self.assertEqual(decision, "ask")
+
+    # A rebase onto a base with other gate files denies, so these forms run
+    # in a scratch repository whose gate files match the base.
+    REBASE_ASKED = (
+        "git -C . rebase main",
+        "git --no-pager rebase main",
+    )
+
+    def test_rebase_forms_reach_the_human(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            repository = str(Path(scratch).resolve())
+            for arguments in (["init", "-q", "-b", "main"],
+                              ["commit", "-q", "--allow-empty", "-m", "base"],
+                              ["switch", "-q", "-c", "feat/x"],
+                              ["commit", "-q", "--allow-empty", "-m", "work"]):
+                subprocess.run(["git", "-c", "user.name=Test User",
+                                "-c", "user.email=test@example.com", *arguments],
+                               cwd=repository, check=True, capture_output=True)
+            for command in self.REBASE_ASKED:
+                with self.subTest(command=command):
+                    code, decision = run_hook_in(command, repository)
+                    self.assertEqual(code, 0)
+                    self.assertEqual(decision, "ask")
 
     def test_unparseable_destructive_command_fails_closed(self):
         """An unbalanced quote must not be read as 'nothing to see here'."""
@@ -522,19 +543,27 @@ class BashWriteToTestTest(unittest.TestCase):
 
     def test_gate_path_writes_ask(self):
         commands = (
-            "echo x > hooks/new.py",
-            "echo x >> .claude/settings.json",
             "echo x > scripts/check_branch_name.py",
-            "tee hooks/new.py",
-            "sed -i 's/a/b/' .claude/settings.json",
             "sed -i 's/a/b/' scripts/check_git_identity.py",
-            "cp source.py hooks/new.py",
             "mv source.py .claude/new.json",
         )
         for command in commands:
             with self.subTest(command=command):
                 _, decision = run_hook(command)
                 self.assertEqual(decision, "ask")
+
+    def test_live_gate_writes_deny(self):
+        commands = (
+            "echo x > hooks/new.py",
+            "echo x >> .claude/settings.json",
+            "tee hooks/new.py",
+            "sed -i 's/a/b/' .claude/settings.json",
+            "cp source.py hooks/new.py",
+        )
+        for command in commands:
+            with self.subTest(command=command):
+                _, decision = run_hook(command)
+                self.assertEqual(decision, "deny")
 
 
 def _repo_with_config(directory: str, body: str) -> None:
