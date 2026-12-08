@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.78.6] (2026-12-08)
+## [2.78.7] (2026-12-08)
 
 ### Fixed
 - `README.md` states that a `grep` folder operand outside the repository
@@ -25,6 +25,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   hook test asserts the branch denial text.
 - The planted `date` consent test derives the launcher name from PATH
   resolution. Windows resolves the launcher through PATHEXT.
+- `tests/test_read_program_edges.py` covers the format and exclude value
+  length bounds, forbidden characters in those values, and an empty
+  exclude value. It also covers each file program without an operand,
+  generic shell tool lists on POSIX and Windows, the PowerShell list
+  limit, and generic shell tools through the branch hook.
 
 ## [2.78.3] (2026-12-07)
 
