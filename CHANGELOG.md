@@ -83,13 +83,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 - A plain `git push` applies the forced `remote.<name>.push` refspecs from
-  Git config. The shared push gate in `hooks/_gate_core.py` now reads them
-  through the native config reader, `-c` settings and `GIT_CONFIG_COUNT`
-  vectors included. A stable or wildcard destination denies. A feature
+  Git config. The shared push gate in `hooks/_gate_core.py` now reads those
+  refspecs through the native config reader, `-c` settings and
+  `GIT_CONFIG_COUNT` vectors included. A stable or wildcard destination denies. A feature
   destination asks. An unreadable config or `GIT_CONFIG_PARAMETERS` denies.
   `tests/test_configured_push_refspec.py` backs the change.
   `docs/agent-policy/enforcement.md` states the deny and merges two
   sentences on the `&` split without a change in meaning.
+  `hook-coverage-baseline.json` records one unreached statement in
+  `_parse_git_config_path`. The malformed config test reaches the other.
 - A leading `PATH` or `PATHEXT` assignment voids the gate file reader
   exemption in `hooks/_gate_core.py`. An export of either asks in the Bash,
   CMD, and PowerShell gates.
