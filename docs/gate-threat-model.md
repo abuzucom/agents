@@ -445,8 +445,20 @@ can see another PATH than the hook. A system directory holds the same
 program under both. A shell alias or function named like a system reader
 escapes the check, as does one that the same command defines earlier.
 
-A candidate may add gate inventory entries and route steps. The
-transaction refuses a candidate that drops one.
+A leading `PATH` or `PATHEXT` assignment voids the reader exemption for its
+command. An export of either variable asks in Bash and CMD. PowerShell
+`Set-Item` on either asks. A `$env:` assignment already denies as a
+dynamic command name. A change that a sourced script or a profile makes
+escapes these checks.
+
+A candidate may add gate inventory entries. The transaction refuses a
+candidate that drops one. The candidate route text must equal the live
+route text exactly. Only a direct edit by a person changes it.
+
+A candidate may remove workflow declarations and add `consent-read` or
+`consent-write` lines in either workflow list. The transaction refuses an
+added or changed line with any other verdict. Only a direct edit by a
+person adds a workflow that runs without a prompt.
 
 An interpreter that runs a gate file denies unless the whole command is a
 declared workflow in `hooks/workflow-scripts.txt`. An inspect-only workflow
@@ -455,8 +467,11 @@ staging transaction changes it. Inline code after `-c`, `-e`, or `--eval`
 denies on a plain substring match of an inventory entry. A path that the
 code builds at run time escapes the match.
 
-`scripts/verify_gate_modules.py` checks syntax and name resolution only. A
-module that raises at import for another reason passes the verifier. The
+`scripts/verify_gate_modules.py` checks syntax and name resolution only. It
+also reports a simple module statement that reads its own unbound target
+and an import of a module that neither the tree nor the standard library
+holds. A module that raises at import for another reason passes the
+verifier. The
 transaction's post-install checks run the installed hooks.
 
 `hooks/enforce_staged_gate_edits.py` holds the one copy of the gate

@@ -3693,6 +3693,9 @@ SCRIPT_RUN = "run"
 # Only root writes these directories on a standard install. A reader found
 # anywhere else can be a program that repository or user code placed there.
 POSIX_READER_DIRECTORIES = ("/bin", "/usr/bin", "/sbin", "/usr/sbin")
+# Assigning one of these changes which file a bare program name runs.
+PROGRAM_LOOKUP_VARIABLES = frozenset({"PATH", "PATHEXT"})
+LOOKUP_EXPORT_REASON = "changes which program a later command runs"
 WINDOWS_DEFAULT_ROOT = "C:\\Windows"
 WINDOWS_GIT_READER_DIRECTORIES = ("C:\\Program Files\\Git\\usr\\bin",
                                   "C:\\Program Files\\Git\\bin")
@@ -3815,10 +3818,22 @@ def _git_gate_operand_entry(args: list, cwd: str, inventory: tuple) -> str:
     return _first_gate_entry(_gate_operand_values(rest), cwd, inventory)
 
 
-def _unknown_program_gate_entry(program: str, args: list, cwd: str, inventory: tuple) -> str:
-    """Return the inventory entry a non-reader program names, or ""."""
+def alters_program_lookup(name: str) -> bool:
+    """Return whether assigning `name` changes which program a command runs."""
+    return name.upper() in PROGRAM_LOOKUP_VARIABLES
+
+
+def _unknown_program_gate_entry(program: str, args: list, cwd: str, inventory: tuple,
+                                lookup_changed: bool = False) -> str:
+    """Return the inventory entry a non-reader program names, or "".
+
+    A segment that assigns PATH or PATHEXT runs a program this hook cannot
+    locate, so no name counts as a reader there.
+    """
     name = normalize_windows_command_name(program)
-    if not name or trusted_reader_program(program, policy_root()):
+    if not name:
+        return ""
+    if not lookup_changed and trusted_reader_program(program, policy_root()):
         return ""
     if name == "git":
         return _git_gate_operand_entry(args, cwd, inventory)
@@ -3835,12 +3850,14 @@ def _unknown_program_gate_entry(program: str, args: list, cwd: str, inventory: t
 
 
 def protected_write_verdict(program: str, args: list,
-                            redirects: list, cwd: str) -> tuple:
+                            redirects: list, cwd: str, assignments=()) -> tuple:
     """Gate known shell writes to hook files that repository writers control.
 
     A write to a live gate file denies. The staging transaction is the only
     route that changes one. Other protected paths keep the consent prompt.
+    `assignments` holds the segment's leading (name, value) pairs.
     """
+    lookup_changed = any(alters_program_lookup(name) for name, _value in assignments)
     targets = _known_write_targets(program, args, redirects)
     try:
         inventory = gate_inventory()
@@ -3850,7 +3867,7 @@ def protected_write_verdict(program: str, args: list,
         entry = _gate_entry_for_path(target, cwd, inventory)
         if entry:
             return "deny", staging_route_reason(entry)
-    entry = _unknown_program_gate_entry(program, args, cwd, inventory)
+    entry = _unknown_program_gate_entry(program, args, cwd, inventory, lookup_changed)
     if entry:
         return "deny", staging_route_reason(entry)
     for target in targets:
@@ -4497,6 +4514,8 @@ def environment_assignment_verdict(program: str, args: list) -> tuple:
         if token.startswith("-"):
             continue
         name = token.split("=", 1)[0]
+        if alters_program_lookup(name):
+            return "ask", f"exporting {sanitize(name)} {LOOKUP_EXPORT_REASON}"
         if is_relevant_git_environment(name):
             return "ask", (f"exporting {sanitize(name)} changes how a later "
                            "git read resolves or executes programs")
@@ -4511,6 +4530,8 @@ def cmd_set_assignment_verdict(program: str, args: list) -> tuple:
         if token.startswith("/"):
             continue
         name = token.strip('"').split("=", 1)[0].strip().upper()
+        if alters_program_lookup(name):
+            return "ask", f"setting {sanitize(name)} {LOOKUP_EXPORT_REASON}"
         if is_relevant_git_environment(name):
             return "ask", (f"setting {sanitize(name)} changes how a later git "
                            "read resolves or executes programs")

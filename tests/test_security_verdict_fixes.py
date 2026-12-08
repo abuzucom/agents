@@ -114,8 +114,7 @@ class InventoryShrinkTest(unittest.TestCase):
 
     def test_additions_pass(self) -> None:
         inventory = self.LIVE_INVENTORY + ("broker/",)
-        route = self.LIVE_ROUTE + ("Stop and report to the active human.",)
-        self.assertEqual(self.outcome(inventory, route), "")
+        self.assertEqual(self.outcome(inventory, self.LIVE_ROUTE), "")
 
     def test_validation_refuses_before_checks(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

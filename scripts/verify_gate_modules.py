@@ -8,7 +8,9 @@ would run unreviewed code before the consent-gated install.
 A module fails when Python cannot parse it or when a name it reads has no
 binding. That covers a renamed definition with stale readers, a stale global
 inside a function body, an attribute read from a sibling gate module that
-the sibling no longer defines, and a rebound sibling alias. Sibling names
+the sibling no longer defines, a rebound sibling alias, a module-scope
+assignment that reads its own unbound target, and an import of a module
+that neither the tree nor the standard library holds. Sibling names
 resolve across the hooks and transaction-script groups.
 
 The check covers syntax and name resolution only. A module that raises at
@@ -44,6 +46,10 @@ MODULE_DUNDERS = frozenset({
 KNOWN_NAMES = frozenset(dir(builtins)) | MODULE_DUNDERS
 FUNCTION_NODES = (ast.FunctionDef, ast.AsyncFunctionDef)
 NAMESPACE_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+SIMPLE_STATEMENTS = (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Expr)
+SCRIPTS_DIRECTORY = "scripts"
+PACKAGE_DIRECTORIES = (HOOKS_DIRECTORY, SCRIPTS_DIRECTORY)
+STANDARD_MODULES = frozenset(sys.stdlib_module_names) | frozenset(sys.builtin_module_names)
 
 
 class Module:
@@ -129,16 +135,49 @@ def node_bindings(node: ast.AST) -> list:
     return []
 
 
+def statement_targets(statement: ast.stmt) -> list:
+    """Return the Name nodes a simple assignment statement stores into."""
+    if isinstance(statement, ast.Assign):
+        roots = statement.targets
+    elif isinstance(statement, (ast.AugAssign, ast.AnnAssign)):
+        roots = [statement.target]
+    else:
+        return []
+    return [node for root in roots for node in ast.walk(root)
+            if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load)]
+
+
+def statement_reads(statement: ast.stmt, nodes: list) -> list:
+    """Return the Name nodes one module statement reads.
+
+    An augmented assignment reads its target before it stores the result.
+    """
+    reads = [node for node in nodes
+             if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)]
+    if isinstance(statement, ast.AugAssign) and isinstance(statement.target, ast.Name):
+        reads.append(statement.target)
+    return reads
+
+
 def module_scope_findings(module: Module) -> list:
-    """Return reads at module scope of names no earlier statement bound."""
+    """Return reads at module scope of names no earlier statement bound.
+
+    A compound statement such as `for` or `with` binds names its body reads.
+    A simple statement binds its own targets only after it evaluates the
+    value, so a read there needs an earlier binding or an inner one such as
+    an assignment expression.
+    """
     findings = []
     bound = set(KNOWN_NAMES)
     for statement in module.tree.body:
         nodes = eager_nodes(statement)
+        targets = {id(node) for node in statement_targets(statement)}
         own = {name for node in nodes for name in node_bindings(node)}
-        for node in nodes:
-            is_read = isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
-            if is_read and node.id not in bound and node.id not in own:
+        inner = {name for node in nodes if id(node) not in targets
+                 for name in node_bindings(node)}
+        visible = inner if isinstance(statement, SIMPLE_STATEMENTS) else own
+        for node in statement_reads(statement, nodes):
+            if node.id not in bound and node.id not in visible:
                 findings.append(f"{module.label}: line {node.lineno}: module scope reads "
                                 f"unbound name {node.id}")
         bound.update(own)
@@ -258,6 +297,58 @@ def sibling_findings(module: Module, siblings: dict) -> list:
     return findings
 
 
+def package_modules(root: Path) -> dict:
+    """Return the module names each package directory holds as regular files."""
+    packages = {}
+    for package in PACKAGE_DIRECTORIES:
+        directory = root / package
+        names = set()
+        if directory.is_dir() and not directory.is_symlink():
+            names = {path.stem for path in directory.iterdir()
+                     if path.suffix == ".py" and MODULE_FILE_NAME.fullmatch(path.name)
+                     and path.is_file() and not path.is_symlink()}
+        packages[package] = frozenset(names)
+    return packages
+
+
+def module_exists(dotted: str, local_names: frozenset, packages: dict) -> bool:
+    """Return whether an absolute import name resolves for one gate module.
+
+    A gate module runs with its own directory on the import path. The
+    repository root also serves the hooks and scripts packages.
+    """
+    top, _separator, rest = dotted.partition(".")
+    if top in STANDARD_MODULES or top in local_names:
+        return True
+    if top in packages:
+        return not rest or rest.partition(".")[0] in packages[top]
+    return False
+
+
+def import_names(node: ast.AST) -> list:
+    """Return the absolute module names one import statement loads."""
+    if isinstance(node, ast.Import):
+        return [alias.name for alias in node.names]
+    if not (isinstance(node, ast.ImportFrom) and node.level == 0 and node.module):
+        return []
+    if node.module in PACKAGE_DIRECTORIES:
+        return [f"{node.module}.{alias.name}" for alias in node.names if alias.name != "*"]
+    return [node.module]
+
+
+def missing_import_findings(module: Module, packages: dict, siblings: dict) -> list:
+    """Return imports of modules that neither the tree nor the standard library holds.
+
+    Sibling gate modules resolve across both groups, as for attribute reads.
+    """
+    local_names = packages.get(Path(module.label).parent.as_posix(), frozenset())
+    local_names = local_names | frozenset(siblings)
+    return [f"{module.label}: line {node.lineno}: imports missing module {name}"
+            for node in ast.walk(module.tree)
+            for name in import_names(node)
+            if not module_exists(name, local_names, packages)]
+
+
 def parse_module(path: Path, label: str) -> tuple:
     """Return one parsed module and an empty list, or None and its findings."""
     if path.is_symlink() or not path.is_file():
@@ -322,6 +413,7 @@ def verify_tree(root: Path) -> list:
     every_module = {}
     for modules in reversed(parsed_groups):
         every_module.update(modules)
+    packages = package_modules(Path(root))
     for modules in parsed_groups:
         # A module's own group wins a name clash with the other group.
         siblings = {**every_module, **modules}
@@ -330,6 +422,7 @@ def verify_tree(root: Path) -> list:
             findings.extend(module_scope_findings(module))
             findings.extend(function_scope_findings(module))
             findings.extend(sibling_findings(module, siblings))
+            findings.extend(missing_import_findings(module, packages, siblings))
     return [bounded_finding(item) for item in findings]
 
 

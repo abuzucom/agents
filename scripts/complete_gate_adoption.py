@@ -62,7 +62,12 @@ MAX_MESSAGE_CHARACTERS = 300
 # route text. A candidate may add to both and never remove from either.
 STAGED_GATE_SOURCE = "hooks/enforce_staged_gate_edits.py"
 SHARED_GATE_TUPLES = ("GATE_INVENTORY", "ROUTE_STEPS")
+ROUTE_TUPLE = "ROUTE_STEPS"
 MAX_STAGED_GATE_BYTES = 256 * 1024
+WORKFLOW_LISTS = ("hooks/workflow-scripts.txt", "hooks/workflow-scripts.local.txt")
+# These verdicts route every run to a person. Any other verdict runs unprompted.
+PROMPTED_WORKFLOW_VERDICTS = frozenset({"consent-read", "consent-write"})
+MAX_WORKFLOW_LIST_BYTES = 256 * 1024
 PRINTABLE_LOW = 32
 PRINTABLE_HIGH = 127
 DIRECTORY_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
@@ -223,13 +228,59 @@ def _inventory_shrink_problem(root: Path, candidate: Path) -> str:
     for name in SHARED_GATE_TUPLES:
         if set(live.get(name, ())) - set(staged.get(name, ())):
             return (f"the candidate drops an entry from {name}. A transaction may add "
-                    "inventory entries and route steps but never remove them")
+                    "inventory entries but never remove them")
+    if live.get(ROUTE_TUPLE, ()) != staged.get(ROUTE_TUPLE, ()):
+        return (f"the candidate changes {ROUTE_TUPLE}. Route text changes only through "
+                "a direct edit by a person")
+    return ""
+
+
+def _workflow_lines(path: Path):
+    """Return the set of declaration lines in one workflow list, or None.
+
+    A missing list holds no lines. A link, an oversized file, or text that is
+    not UTF-8 returns None.
+    """
+    if not path.exists() and not path.is_symlink():
+        return set()
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_WORKFLOW_LIST_BYTES:
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    lines = (" ".join(line.split()) for line in text.splitlines())
+    return {line for line in lines if line and not line.startswith("#")}
+
+
+def _workflow_list_problem(root: Path, candidate: Path) -> str:
+    """Return why a candidate adds a workflow that runs without a prompt, or "".
+
+    A candidate may remove declarations and add consent declarations. An
+    added or changed declaration with any other verdict runs with no person
+    in the loop, so only a direct edit by a person adds one. A first
+    adoption has no live main list to compare. Once the main list exists, a
+    missing local list counts as empty.
+    """
+    main_list = root / WORKFLOW_LISTS[0]
+    if not main_list.exists() and not main_list.is_symlink():
+        return ""
+    for relative in WORKFLOW_LISTS:
+        live = _workflow_lines(root / relative)
+        staged = _workflow_lines(candidate / relative)
+        if live is None or staged is None:
+            return f"the workflow list {relative} cannot be read. Stop and report to the active human"
+        for line in sorted(staged - live):
+            if line.split(" ", 1)[0] not in PROMPTED_WORKFLOW_VERDICTS:
+                return (f"the candidate adds a workflow without a prompt to {relative}. Only "
+                        "a person editing the file directly adds one. A candidate may add "
+                        "consent-read and consent-write lines only")
     return ""
 
 
 def _validate_candidate(root: Path, candidate: Path, tools: Path = None) -> None:
     """Reject an incomplete or unloadable candidate before any target file changes."""
-    problem = _inventory_shrink_problem(root, candidate)
+    problem = _inventory_shrink_problem(root, candidate) or _workflow_list_problem(root, candidate)
     if problem:
         raise ValueError(problem)
     returncode = _adoption_check_code(root, candidate, tools)

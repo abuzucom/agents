@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.5] (2026-12-08)
+## [2.79.6] (2026-12-08)
 
 ### Added
 - `hooks/enforce_staged_gate_edits.py` denies every file tool write to a live
@@ -77,6 +77,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   policy stays below the size limit.
 
 ### Fixed
+- A leading `PATH` or `PATHEXT` assignment voids the gate file reader
+  exemption in `hooks/_gate_core.py`. An export of either asks in the Bash,
+  CMD, and PowerShell gates.
+- `scripts/complete_gate_adoption.py` refuses a candidate that adds or
+  changes a workflow line without a prompt in either workflow list. The
+  candidate route text must equal the live route text exactly.
+- `scripts/verify_gate_modules.py` reports a module statement that reads
+  its own unbound target and an import of a missing module.
+- `tests/test_program_lookup_gate.py`,
+  `tests/test_candidate_workflow_rules.py`, and
+  `tests/test_verifier_name_resolution.py` back these checks.
+  `test_additions_pass` no longer appends a route step.
 - `README.md` states that a `grep` folder operand outside the repository
   requests consent. A folder inside the repository keeps the opaque
   denial.
