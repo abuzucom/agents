@@ -23,6 +23,8 @@ DENIED_COMMANDS = (
     "grep -r stat .",
 )
 READ_ONLY_HEAD = "ref: refs/heads/main\n"
+READ_ONLY_REASON = ("`main` permits read-only inspection; run "
+                    "git switch -c <type>/<description> before writing")
 
 
 class ReadProgramHookTest(unittest.TestCase):
@@ -65,6 +67,7 @@ class ReadProgramHookTest(unittest.TestCase):
             with self.subTest(client=client):
                 result = self.run_candidate("date -s 2020-01-01", client)
                 self.assertEqual(result.returncode, BLOCKING_EXIT_CODE, result.stdout)
+                self.assertIn(READ_ONLY_REASON, result.stderr)
 
 
 if __name__ == "__main__":

@@ -118,6 +118,8 @@ SHELL_SPECIFIC_COMMANDS = (
     "diff -rq hooks scripts",
     "sha256sum README.md; md5sum README.md",
 )
+PLANTED_DATE_NOTE = ("PATH resolves date to `bin/date` inside the repository "
+                     "(untrusted repository code).")
 
 
 class ReadProgramModuleTest(unittest.TestCase):
@@ -183,8 +185,8 @@ class ReadProgramModuleTest(unittest.TestCase):
             _write_programs(planted, ("date",))
             path_value = os.pathsep.join((str(planted), os.environ.get("PATH", "")))
             with patch.dict(os.environ, {"PATH": path_value}):
-                decision, _reason = self.decide("date -u", str(root))
-        self.assertEqual(decision, "ask")
+                decision = self.decide("date -u", str(root))
+        self.assertEqual(decision, ("ask", f"{self.gate.WORKFLOW_CONSENT}. {PLANTED_DATE_NOTE}"))
 
     @unittest.skipUnless(_can_symlink(), "symlinks unavailable")
     def test_outside_symlink_operand_asks(self) -> None:
@@ -194,8 +196,8 @@ class ReadProgramModuleTest(unittest.TestCase):
             (Path(project) / "link").symlink_to(target)
             for command in ("stat link", "grep -e x link", "nl link"):
                 with self.subTest(command=command):
-                    decision, _reason = self.decide(command, str(Path(project).resolve()))
-                    self.assertEqual(decision, "ask")
+                    decision = self.decide(command, str(Path(project).resolve()))
+                    self.assertEqual(decision, ("ask", self.gate.WORKFLOW_CONSENT))
 
 
 if __name__ == "__main__":
