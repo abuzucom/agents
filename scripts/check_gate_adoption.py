@@ -151,6 +151,7 @@ REQUIRED_REGISTRATIONS = {
     "deny_mcp_github_writes.py": {"PreToolUse": {MCP_TOOL_MATCHER}},
     "enforce_single_question.py": {"PreToolUse": {"AskUserQuestion"}},
     "detect_prose_options.py": {"Stop": {""}},
+    "check_review_reads.py": {"Stop": {""}},
 }
 
 

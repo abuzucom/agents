@@ -75,14 +75,6 @@ comments. Reject tags and moving branch references.
 Verify the current branch, remote URLs, and relevant file contents before
 inferring workflow scope.
 
-A `model-v4` ban excludes `model-v4.1` and `model-v4-lite`.
-
-Name variables for role, such as `active_user_records` in place of `d`. Name
-functions verb-noun, such as `normalize_user_emails` in place of `process`.
-
-Literal escape sequences in prose include `\n`, `\r`, and `\t`. Multiline
-tool input files include `--body-file`.
-
 Do not leave `TODO`, `FIXME`, `XXX`, `HACK`, `later`, stubbed bodies, bare
 `pass`, `...`, or unexplained `NotImplementedError`.
 
