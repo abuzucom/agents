@@ -30,6 +30,7 @@ calling a tier 1 checker.
 | Prose choices without a question call block one stop (advisory) | `hooks/detect_prose_options.py` |
 | Codex `request_user_input` calls follow the same question shape | `hooks/native_client_gate.py`, `hooks/enforce_single_question.py` |
 | Codex prose choices block one stop (advisory) | `hooks/detect_prose_options.py --client codex` |
+| A reply that reports on reviews blocks one stop without full fetches, every current head section, counts, read citations, and quoted decisions (advisory). Gemini checks fetches and read citations only. Antigravity and Pi lack the check | `hooks/check_review_reads.py` on Claude Code and Codex `Stop`, Gemini `BeforeTool` and `AfterAgent` |
 | A conflicting or unpreviewable merge, pull, rebase, cherry-pick, revert, am, stash apply, or merge checkout denies. Codex, Gemini, and Antigravity reach it through `hooks/native_client_gate.py`. Pi reaches it through `hooks/pi_client_gate.py` | `hooks/_gate_core.py` through the Bash, PowerShell, and CMD gates |
 | A `PreToolUse` gate that crashes, cannot launch, or times out blocks the tool call | `"onFailure": "block"` on every `PreToolUse` handler, checked by `tests/test_hook_failure_policy.py` |
 | Skill-injected shell commands pass the branch, gate adoption, destructive, and identity gates. Claude Code v2.1.332 or later only | `PreSkillShellCommand` registrations, checked by `tests/test_hook_failure_policy.py` and `tests/test_skill_shell_gate.py` |

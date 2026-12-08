@@ -14,7 +14,23 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.78.9] (2026-12-08)
+## [2.79.0] (2026-12-08)
+
+### Added
+- `AGENTS.md` Review comments requires every review and review comment read
+  in full before a summary or an act. A report lists every finding of every
+  current head review by reviewer with counts. A true or false mark needs a
+  read of the cited code. A declined, handled, or minor label needs a quoted
+  active human decision.
+- `hooks/check_review_reads.py` checks that rule on the Claude Code and Codex
+  `Stop` events. Gemini records fetches and reads on `BeforeTool`. The
+  Gemini `AfterAgent` event checks the record. Antigravity and Pi expose no reply to repository
+  hooks and lack the check.
+
+### Removed
+- Three example lines in `docs/agent-policy/adoption.md` make room for the
+  rule under the assembled policy size limit. The illustrated rules stay in
+  `AGENTS.md`.
 
 ### Fixed
 - `README.md` states that a `grep` folder operand outside the repository

@@ -105,6 +105,16 @@
               "${CLAUDE_PROJECT_DIR}/hooks/detect_prose_options.py"
             ],
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/hooks/check_review_reads.py",
+              "--client",
+              "claude"
+            ],
+            "timeout": 30
           }
         ]
       }

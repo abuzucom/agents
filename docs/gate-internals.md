@@ -96,6 +96,26 @@ prose choices as advice. Codex rejects `request_user_input` outside Plan mode
 unless `.codex/config.toml` enables `default_mode_request_user_input`. Gemini
 and Antigravity expose neither to hooks.
 
+## Review read check
+`hooks/check_review_reads.py` runs when a reply links a review anchor, or marks
+a finding verified or names a BLOCK verdict next to the word review or
+finding. Claude Code and Codex pass a transcript to the `Stop` hook. The hook
+reads the records after the last compaction. It requires fetches of the issue
+comments, reviews, and review comments of the pull request. Each fetch output
+must parse as complete JSON. A full page requires the next page. The current
+head is the commit of the newest review. An issue comment counts toward it
+when its body names a prefix of that commit. The reply must name every
+Markdown heading of each current head review and give a finding count per
+review. A verified true or false line must cite `path:line` that a read
+covers. A declined, handled, or minor label must quote an active human
+prompt.
+
+Gemini hooks see no transcript. The `BeforeTool` registration records fetch
+commands and file reads in `.scratch/<session id>/review-reads.jsonl`. The
+`AfterAgent` registration checks fetches and read citations only. Antigravity
+and Pi expose no reply to repository hooks and lack the check. The check is
+advisory. An unreadable transcript passes with a note.
+
 ## Cloud sessions
 A setup script running `pre-commit install --hook-type pre-push` restores the
 pre-push check. Start each cloud session inside one repository. Its hooks
