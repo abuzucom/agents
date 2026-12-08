@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The command gate allows strict read-only program forms in a POSIX shell."""
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -118,7 +119,8 @@ SHELL_SPECIFIC_COMMANDS = (
     "diff -rq hooks scripts",
     "sha256sum README.md; md5sum README.md",
 )
-PLANTED_DATE_NOTE = ("PATH resolves date to `bin/date` inside the repository "
+# Windows resolves the planted launcher through PATHEXT, so the launcher name varies.
+PLANTED_DATE_NOTE = ("PATH resolves date to `{launcher}` inside the repository "
                      "(untrusted repository code).")
 
 
@@ -185,8 +187,11 @@ class ReadProgramModuleTest(unittest.TestCase):
             _write_programs(planted, ("date",))
             path_value = os.pathsep.join((str(planted), os.environ.get("PATH", "")))
             with patch.dict(os.environ, {"PATH": path_value}):
+                launcher = os.path.relpath(shutil.which("date"), root)
                 decision = self.decide("date -u", str(root))
-        self.assertEqual(decision, ("ask", f"{self.gate.WORKFLOW_CONSENT}. {PLANTED_DATE_NOTE}"))
+        self.assertEqual(Path(launcher).parent, Path("bin"))
+        note = PLANTED_DATE_NOTE.format(launcher=launcher)
+        self.assertEqual(decision, ("ask", f"{self.gate.WORKFLOW_CONSENT}. {note}"))
 
     @unittest.skipUnless(_can_symlink(), "symlinks unavailable")
     def test_outside_symlink_operand_asks(self) -> None:
