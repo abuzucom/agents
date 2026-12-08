@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.0] (2026-12-08)
+## [2.79.1] (2026-12-08)
 
 ### Added
 - `AGENTS.md` Review comments requires every review and review comment read
@@ -26,11 +26,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `Stop` events. Gemini records fetches and reads on `BeforeTool`. The
   Gemini `AfterAgent` event checks the record. Antigravity and Pi expose no reply to repository
   hooks and lack the check.
+- The review read check requires full fetches for each pull request the
+  reply names. A filtered or piped fetch does not count. A REST fetch must
+  name the linked repository. The newest submitted review sets the current
+  head. Evidence needs a read of at most 300 lines or a grep hit. A decision
+  quote needs at least three words. Verdict words and severity tags start
+  the check. Paginated and field page size fetches parse in full.
+- `scripts/check_gate_adoption.py` requires the review read check under the
+  Codex `Stop` event and the Gemini `BeforeTool` and `AfterAgent` events with
+  the matching `--client` value.
 
 ### Removed
-- Three example lines in `docs/agent-policy/adoption.md` make room for the
-  rule under the assembled policy size limit. The illustrated rules stay in
-  `AGENTS.md`.
+- `docs/agent-policy/adoption.md` and its regenerated policy copies drop
+  three examples to fit the rule under the assembled policy size limit. The
+  examples are the `model-v4` disclosure example, the variable and function
+  naming examples, and the literal escape sequence examples. The illustrated
+  rules stay in `AGENTS.md`.
 
 ### Fixed
 - `README.md` states that a `grep` folder operand outside the repository

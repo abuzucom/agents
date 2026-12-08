@@ -4,20 +4,24 @@
 AGENTS.md requires every review and review comment read in full before a
 summary or an act. This hook runs when a reply discusses reviews. A reply
 discusses reviews when it links a review or comment anchor, or when it marks
-a finding verified true, verified false, or unverified, or names a BLOCK
-verdict, next to the word review or finding.
+a finding verified true, verified false, or unverified, or names a review
+verdict or severity tag, next to the word review or finding.
 
 Claude Code and Codex pass a transcript. The hook checks, in order:
 
 1. The transcript since the last compaction fetches the issue comments,
-   the reviews, and the review comments of the pull request.
+   the reviews, and the review comments of each pull request the reply
+   names. A reply that names none discusses the pull request of the newest
+   fetch. A filtered or piped fetch does not count. A REST fetch counts only
+   for a repository that the reply links, when the reply links one.
 2. Each fetch output parses in full. A full page needs the next page.
 3. The reply names every Markdown heading of every review on the current
-   head and gives a finding count for each such review.
-4. Each verified true or verified false line cites `path:line`, and a read
-   in the transcript covers that line.
-5. Each declined, handled, or minor label quotes text from a prompt the
-   active human typed.
+   head of the discussed pull requests and gives a finding count for each.
+4. Each verified true or verified false line cites `path:line`. A read of
+   at most 300 lines covers that line, or grep output lists it.
+5. Each declined, handled, or minor label quotes at least three words from
+   a prompt the active human typed. A transcript without such a prompt
+   skips this check with a note.
 
 Gemini passes no transcript. Its BeforeTool event records fetch commands and
 file reads in the session scratch folder. Its AfterAgent event runs checks 1
@@ -44,7 +48,12 @@ import shlex
 import stat
 from pathlib import Path
 
-import _gate_core as core
+try:
+    import _gate_core as core
+except ImportError:
+    # main() reports the missing module and passes. An import failure here
+    # would end the advisory check with a traceback instead of a note.
+    core = None
 
 GATE = "check_review_reads.py"
 CLAUDE = "claude"
@@ -73,22 +82,42 @@ SURFACES = (ISSUE_COMMENTS, REVIEWS, REVIEW_COMMENTS)
 REST_SURFACES = {("issues", "comments"): ISSUE_COMMENTS, ("pulls", "reviews"): REVIEWS,
                  ("pulls", "comments"): REVIEW_COMMENTS}
 MIN_SHA_PREFIX = 7
+# gh api --paginate fetches every page, so no later page is due.
+PAGINATED = 0
+# A wider read window shows a file, not the one cited line.
+MAX_EVIDENCE_LINES = 300
+# A shorter quote matches common words in almost any prompt.
+MIN_QUOTE_WORDS = 3
 
 WRAPPER_FETCH_PATTERN = re.compile(r"trusted_gh\.py\s+comments\s+pr\s+(\d+)")
-REST_FETCH_PATTERN = re.compile(r"repos/[\w.-]+/[\w.-]+/(pulls|issues)/(\d+)/(reviews|comments)\b")
+REST_FETCH_PATTERN = re.compile(
+    r"repos/([\w.-]+/[\w.-]+)/(pulls|issues)/(\d+)/(reviews|comments)\b")
 WRAPPER_PAGE_PATTERN = re.compile(r"--page\s+(\d+)")
 REST_PAGE_PATTERN = re.compile(r"[?&]page=(\d+)")
 PER_PAGE_PATTERN = re.compile(r"[?&]per_page=(\d+)")
+FIELD_PAGE_PATTERN = re.compile(r"(?:-[fF]|--(?:raw-)?field)[ =]page=(\d+)")
+FIELD_PER_PAGE_PATTERN = re.compile(r"(?:-[fF]|--(?:raw-)?field)[ =]per_page=(\d+)")
+PAGINATE_PATTERN = re.compile(r"(?:^|\s)--paginate(?:\s|$)")
+# gh api prints only the filtered result for these options.
+FILTER_OPTIONS = frozenset({"--jq", "-q", "--template", "-t"})
+PIPE_WORDS = frozenset({"|", "|&"})
 NEXT_PAGE_NOTE_PATTERN = re.compile(r"^note: page \d+ holds .*$", re.MULTILINE)
 SAVED_OUTPUT_PATTERN = re.compile(r"[Ff]ull output saved to:?\s*(\S+)")
+JSON_START_PATTERN = re.compile(r"[\[{]")
+WHITESPACE_PATTERN = re.compile(r"\s*")
 # Claude Read prints each line after its number and a tab or a right arrow.
 READ_LINE_PREFIX_PATTERN = re.compile("^ *[0-9]+(?:\t|→)", re.MULTILINE)
 SED_RANGE_PATTERN = re.compile(r"^(\d+)(?:,(\d+))?p$")
 REVIEW_ANCHOR_PATTERN = re.compile(r"#(?:pullrequestreview-|discussion_r|issuecomment-)\d+")
 VERDICT_PATTERN = re.compile(r"\b(?:verified\s+(?:true|false)|unverified)\b", re.IGNORECASE)
-BLOCK_VERDICT_PATTERN = re.compile(r"\bBLOCK\b")
+REVIEW_VERDICT_PATTERN = re.compile(
+    r"\b(?:BLOCK|APPROVE|CHANGES_REQUESTED|REQUEST_CHANGES|NEEDS-HUMAN)\b"
+    r"|\[(?:CRITICAL|HIGH|MEDIUM|LOW)\]")
 REVIEW_WORD_PATTERN = re.compile(r"\b(?:reviews?|findings?)\b", re.IGNORECASE)
-PULL_LINK_PATTERN = re.compile(r"/pull/(\d+)")
+PULL_REFERENCE_PATTERN = re.compile(
+    r"(?:/pull/|\bPR\s*#?|\bpull request\s+#?|(?<![\w/&#])#)(\d+)", re.IGNORECASE)
+LINKED_REPOSITORY_PATTERN = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/pull/\d+")
+HEAD_LINE_PATTERN = re.compile(r"\b(?:head|commit|sha)\b", re.IGNORECASE)
 HEADING_PATTERN = re.compile(r"^ {0,3}#{1,6}[ \t](.*)$", re.MULTILINE)
 HEADING_TRAILER = " \t#"
 COUNT_PATTERN = re.compile(r"\b\d+\s+findings?\b", re.IGNORECASE)
@@ -102,6 +131,8 @@ SHA_TOKEN_PATTERN = re.compile(r"\b[0-9a-f]{7,40}\b")
 EMPHASIS_CHARACTERS = str.maketrans("", "", "*_`")
 SHELL_TOOLS = frozenset({"Bash", "shell", "exec_command", "run_shell_command", "local_shell"})
 READ_TOOLS = frozenset({"Read", "read_file"})
+GREP_TOOLS = frozenset({"Grep"})
+GREP_COMMANDS = frozenset({"grep", "egrep", "fgrep", "rg"})
 PATH_KEYS = ("file_path", "absolute_path", "path")
 WHOLE_FILE_COMMANDS = frozenset({"cat", "nl", "less", "more"})
 SHELL_SEPARATORS = frozenset({"&&", "||", "|", ";"})
@@ -118,8 +149,16 @@ def reports_on_reviews(reply: str) -> bool:
     """Return whether one reply discusses reviews or review findings."""
     if REVIEW_ANCHOR_PATTERN.search(reply):
         return True
-    verdict = VERDICT_PATTERN.search(reply) or BLOCK_VERDICT_PATTERN.search(reply)
+    verdict = VERDICT_PATTERN.search(reply) or REVIEW_VERDICT_PATTERN.search(reply)
     return bool(verdict) and bool(REVIEW_WORD_PATTERN.search(reply))
+
+
+def _rest_page_size(command: str) -> int:
+    """Return the page size of one REST fetch, or PAGINATED for a --paginate fetch."""
+    if PAGINATE_PATTERN.search(command):
+        return PAGINATED
+    size = PER_PAGE_PATTERN.search(command) or FIELD_PER_PAGE_PATTERN.search(command)
+    return int(size.group(1)) if size else GITHUB_DEFAULT_PAGE_SIZE
 
 
 def fetch_target(command: str):
@@ -132,13 +171,49 @@ def fetch_target(command: str):
     rest = REST_FETCH_PATTERN.search(command)
     if not rest:
         return None
-    surface = REST_SURFACES.get((rest.group(1), rest.group(3)))
+    surface = REST_SURFACES.get((rest.group(2), rest.group(4)))
     if surface is None:
         return None
-    page = REST_PAGE_PATTERN.search(command)
-    size = PER_PAGE_PATTERN.search(command)
-    return (surface, int(rest.group(2)), int(page.group(1)) if page else FIRST_PAGE,
-            int(size.group(1)) if size else GITHUB_DEFAULT_PAGE_SIZE)
+    page = REST_PAGE_PATTERN.search(command) or FIELD_PAGE_PATTERN.search(command)
+    return (surface, int(rest.group(3)), int(page.group(1)) if page else FIRST_PAGE,
+            _rest_page_size(command))
+
+
+def fetch_repository(command: str):
+    """Return the lowercase owner/repo of one REST fetch, or None for the wrapper form."""
+    rest = REST_FETCH_PATTERN.search(command)
+    return rest.group(1).lower() if rest else None
+
+
+def fetch_filtered(command: str) -> bool:
+    """Return whether one fetch command filters, templates, or pipes its output."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        words = list(lexer)
+    except ValueError:
+        return True
+    return any(word in PIPE_WORDS or word.split("=", 1)[0] in FILTER_OPTIONS for word in words)
+
+
+def fetch_record(command: str, target: tuple, output) -> dict:
+    """Return the session record of one review fetch."""
+    return {"target": target, "output": output, "repository": fetch_repository(command),
+            "filtered": fetch_filtered(command)}
+
+
+def runs_grep(command) -> bool:
+    """Return whether one shell command runs grep, rg, or git grep."""
+    if not isinstance(command, str):
+        return False
+    words = _command_words(command)
+    for index, word in enumerate(words):
+        name = os.path.basename(word)
+        if name in GREP_COMMANDS:
+            return True
+        if name == "git" and words[index + 1:index + 2] == ["grep"]:
+            return True
+    return False
 
 
 def _command_words(command: str) -> list:
@@ -204,13 +279,13 @@ def tool_read(tool_input: dict, zero_based: bool):
 
 
 class Session:
-    """Hold the fetches, reads, tool outputs, and human prompts of one session window."""
+    """Hold the fetches, reads, grep outputs, and human prompts of one session window."""
 
     def __init__(self):
         self.fetches = []
         self.reads = []
         self.read_outputs = []
-        self.outputs = []
+        self.grep_outputs = []
         self.humans = []
         self.has_outputs = True
 
@@ -220,14 +295,17 @@ class Session:
             found = tool_read(tool_input, zero_based)
             self.reads.extend([found] if found else [])
         command = tool_input.get("command", tool_input.get("cmd"))
-        if name in SHELL_TOOLS and isinstance(command, str):
+        is_shell = name in SHELL_TOOLS and isinstance(command, str)
+        if is_shell:
             target = fetch_target(command)
             if target is not None:
-                self.fetches.append({"target": target, "output": output})
+                self.fetches.append(fetch_record(command, target, output))
                 return
             self.reads.extend(shell_reads(command))
-        if isinstance(output, str):
-            self.outputs.append(output)
+        # Only grep output lists a file line. Other output can echo review text.
+        is_grep = name in GREP_TOOLS or (is_shell and runs_grep(command))
+        if is_grep and isinstance(output, str):
+            self.grep_outputs.append(output)
 
 
 def _strip_read_prefixes(text: str) -> str:
@@ -238,17 +316,33 @@ def _strip_read_prefixes(text: str) -> str:
 def parsed_fetch(fetch: dict, session: Session):
     """Return the parsed item list of one fetch, or None when it is not complete."""
     output = fetch["output"]
-    if not isinstance(output, str):
+    if fetch.get("filtered") or not isinstance(output, str):
         return None
     text = NEXT_PAGE_NOTE_PATTERN.sub("", output).strip()
     saved = SAVED_OUTPUT_PATTERN.search(text)
-    if saved:
+    json_start = JSON_START_PATTERN.search(text)
+    # A marker inside the JSON comes from a review body, not from the client.
+    if saved and (json_start is None or saved.start() < json_start.start()):
         text = _saved_output(saved.group(1), session)
-    try:
-        items = json.loads(text)
-    except (TypeError, ValueError):
+    return json_arrays(text)
+
+
+def json_arrays(text):
+    """Return the items of one JSON array or of concatenated pages, or None."""
+    if not isinstance(text, str) or not text:
         return None
-    return items if isinstance(items, list) else None
+    decoder = json.JSONDecoder()
+    items, position = [], 0
+    while position < len(text):
+        try:
+            value, position = decoder.raw_decode(text, position)
+        except ValueError:
+            return None
+        if not isinstance(value, list):
+            return None
+        items.extend(value)
+        position = WHITESPACE_PATTERN.match(text, position).end()
+    return items
 
 
 def _saved_output(path: str, session: Session):
@@ -259,16 +353,32 @@ def _saved_output(path: str, session: Session):
     return None
 
 
+def discussed_pulls(session: Session, reply: str) -> set:
+    """Return the pull requests the reply names, or the newest fetched one."""
+    named = {int(number) for number in PULL_REFERENCE_PATTERN.findall(reply)}
+    if named or not session.fetches:
+        return named
+    return {session.fetches[-1]["target"][1]}
+
+
+def _counts_as_read(fetch: dict, repositories: set) -> bool:
+    """Return whether one fetch counts toward a full read of its pull request."""
+    if fetch.get("filtered") or fetch["target"][2] != FIRST_PAGE:
+        return False
+    repository = fetch.get("repository")
+    return not isinstance(repository, str) or not repositories or repository in repositories
+
+
 def fetch_defect(session: Session, reply: str):
-    """Return a defect when a pull request lacks a fetch of every review surface."""
+    """Return a defect when a discussed pull request lacks a fetch of every review surface."""
+    repositories = {name.lower() for name in LINKED_REPOSITORY_PATTERN.findall(reply)}
     fetched = {}
     for fetch in session.fetches:
-        surface, number, page, _size = fetch["target"]
-        if page == FIRST_PAGE:
+        if _counts_as_read(fetch, repositories):
+            surface, number = fetch["target"][:2]
             fetched.setdefault(number, set()).add(surface)
-    cited = {int(number) for number in PULL_LINK_PATTERN.findall(reply)}
     complete = {number for number, surfaces in fetched.items() if surfaces >= set(SURFACES)}
-    missing = sorted(cited - complete)
+    missing = sorted(discussed_pulls(session, reply) - complete)
     if missing:
         return (f"The session never fetched every review surface ({', '.join(SURFACES)}) "
                 f"for pull request {missing[0]}.")
@@ -287,16 +397,18 @@ def completeness_defect(session: Session, _reply: str):
         if items is None:
             return (f"The {surface} fetch for pull request {number} page {page} did not "
                     "return complete JSON. Read the full output, not a preview.")
-        if len(items) >= size and (surface, number, page + 1) not in pages:
+        if size != PAGINATED and len(items) >= size and (surface, number, page + 1) not in pages:
             return (f"The {surface} fetch for pull request {number} page {page} fills its "
                     f"page. Fetch page {page + 1}.")
     return None
 
 
-def _items_by_surface(session: Session) -> dict:
-    """Return the parsed dict items of every complete fetch, keyed by surface."""
+def _items_by_surface(session: Session, pulls=None) -> dict:
+    """Return the parsed dict items of every complete fetch of `pulls`, keyed by surface."""
     found = {surface: [] for surface in SURFACES}
     for fetch in session.fetches:
+        if pulls is not None and fetch["target"][1] not in pulls:
+            continue
         items = parsed_fetch(fetch, session) or []
         found[fetch["target"][0]].extend(item for item in items if isinstance(item, dict))
     return found
@@ -304,9 +416,20 @@ def _items_by_surface(session: Session) -> dict:
 
 def current_head(items: dict):
     """Return the commit of the newest review, or None when no review names one."""
-    commits = [item.get("commit_id") for item in items[REVIEWS]
-               if isinstance(item.get("commit_id"), str)]
-    return commits[-1] if commits else None
+    reviews = [item for item in items[REVIEWS] if isinstance(item.get("commit_id"), str)]
+    if not reviews:
+        return None
+    timed = [item for item in reviews if isinstance(item.get("submitted_at"), str)]
+    if timed:
+        # GitHub writes submitted_at as UTC ISO 8601, so text order is time order.
+        return max(timed, key=lambda item: item["submitted_at"])["commit_id"]
+    return reviews[-1]["commit_id"]
+
+
+def _line_names_head(line: str, head: str) -> bool:
+    """Return whether one body line holds a prefix of `head`."""
+    return any(head.startswith(token) for token in SHA_TOKEN_PATTERN.findall(line)
+               if len(token) >= MIN_SHA_PREFIX)
 
 
 def _on_head(item: dict, surface: str, head) -> bool:
@@ -316,13 +439,14 @@ def _on_head(item: dict, surface: str, head) -> bool:
     if surface != ISSUE_COMMENTS:
         return item.get("commit_id") == head
     body = item.get("body") if isinstance(item.get("body"), str) else ""
-    return any(head.startswith(token) for token in SHA_TOKEN_PATTERN.findall(body)
-               if len(token) >= MIN_SHA_PREFIX)
+    # A SHA counts only on a line that calls it a head, commit, or sha.
+    return any(_line_names_head(line, head) for line in body.splitlines()
+               if HEAD_LINE_PATTERN.search(line))
 
 
-def head_headings(session: Session) -> list:
-    """Return the heading list of each current head review that holds headings."""
-    items = _items_by_surface(session)
+def head_headings(session: Session, pulls=None) -> list:
+    """Return the heading list of each current head review of `pulls` that holds headings."""
+    items = _items_by_surface(session, pulls)
     head = current_head(items)
     found = []
     for surface in SURFACES:
@@ -336,7 +460,7 @@ def head_headings(session: Session) -> list:
 
 def section_defect(session: Session, reply: str):
     """Return a defect when the reply drops a heading or a count of a current head review."""
-    reviews = head_headings(session)
+    reviews = head_headings(session, discussed_pulls(session, reply))
     text = normalize(reply)
     for position, headings in enumerate(reviews, start=1):
         omitted = [heading for heading in headings if heading not in text]
@@ -352,15 +476,17 @@ def section_defect(session: Session, reply: str):
 def covers(read: tuple, path: str, line: int) -> bool:
     """Return whether one (path, start, end) read covers `line` of `path`."""
     read_path, start, end = read
+    if end - start + 1 > MAX_EVIDENCE_LINES:
+        return False
     normalized = read_path.replace("\\", "/")
     matches = normalized == path or normalized.endswith("/" + path)
     return matches and start <= line <= end
 
 
 def _line_in_output(session: Session, path: str, line: int) -> bool:
-    """Return whether a tool output lists `path:line` the way grep -n prints it."""
+    """Return whether grep output lists `path:line` the way grep -n prints it."""
     pattern = re.compile(rf"(?:^|[\s/]){re.escape(path)}:{line}[:-]", re.MULTILINE)
-    return any(pattern.search(output) for output in session.outputs)
+    return any(pattern.search(output) for output in session.grep_outputs)
 
 
 def citation_defect(session: Session, reply: str):
@@ -383,12 +509,19 @@ def citation_defect(session: Session, reply: str):
 
 def decision_defect(session: Session, reply: str):
     """Return a defect for a declined, handled, or minor label without a human quote."""
+    if not session.humans:
+        # A rollout shape this hook cannot parse would otherwise block every label.
+        if DECISION_PATTERN.search(reply):
+            print(f"{GATE}: the transcript holds no human prompt. The decision label "
+                  "check did not run.", file=sys.stderr)
+        return None
     prompts = [" ".join(text.split()) for text in session.humans]
     for number, line in enumerate(reply.splitlines(), start=1):
         if not DECISION_PATTERN.search(line):
             continue
         quotes = [" ".join(match.split()) for pattern in QUOTE_PATTERNS
                   for match in pattern.findall(line)]
+        quotes = [quote for quote in quotes if len(quote.split()) >= MIN_QUOTE_WORDS]
         if not any(quote in prompt for quote in quotes for prompt in prompts):
             return (f"Reply line {number} labels a finding declined, handled, or minor "
                     "without a quote from the active human. Quote the decision.")
@@ -596,6 +729,17 @@ def block(client: str, defect: str) -> None:
     print(json.dumps({"decision": decision, "reason": defect + BLOCK_SUFFIX}))
 
 
+def checked_reply(payload: dict, last_text: str) -> str:
+    """Return the payload reply, or the last transcript reply when the payload has none."""
+    reply = payload.get("last_assistant_message")
+    if not isinstance(reply, str) or not reply:
+        return last_text
+    if last_text and reply.strip() != last_text.strip():
+        print(f"{GATE}: the Stop payload reply and the last transcript reply differ. "
+              "The check reads the payload reply.", file=sys.stderr)
+    return reply
+
+
 def check_transcript(client: str, payload: dict) -> int:
     """Check one Claude or Codex Stop event against its transcript."""
     path = payload.get("transcript_path")
@@ -613,8 +757,7 @@ def check_transcript(client: str, payload: dict) -> int:
         session, last_text = codex_session(records), ""
     else:
         session, last_text = claude_session(records)
-    reply = payload.get("last_assistant_message")
-    reply = reply if isinstance(reply, str) and reply else last_text
+    reply = checked_reply(payload, last_text)
     if reports_on_reviews(reply):
         defect = review_defect(session, reply)
         if defect:
@@ -667,7 +810,8 @@ def gemini_events(tool: str, tool_input: dict) -> list:
         return []
     target = fetch_target(command)
     if target is not None:
-        return [{"fetch": list(target)}]
+        return [{"fetch": list(target), "repository": fetch_repository(command),
+                 "filtered": fetch_filtered(command)}]
     return [{"read": [path, start, end if end != WHOLE_FILE_END else None]}
             for path, start, end in shell_reads(command)]
 
@@ -702,7 +846,11 @@ def gemini_session(root: Path, session_id) -> Session:
         text = handle.read()[-RECORD_TAIL_BYTES:].decode("utf-8", errors="replace")
     for line in json_lines(text):
         if isinstance(line.get("fetch"), list):
-            session.fetches.append({"target": tuple(line["fetch"]), "output": None})
+            repository = line.get("repository")
+            session.fetches.append({
+                "target": tuple(line["fetch"]), "output": None,
+                "repository": repository if isinstance(repository, str) else None,
+                "filtered": line.get("filtered") is True})
         elif isinstance(line.get("read"), list):
             path, start, end = line["read"]
             session.reads.append((path, start, WHOLE_FILE_END if end is None else end))
@@ -728,7 +876,7 @@ def check_gemini(payload: dict) -> int:
             defect = review_defect(gemini_session(root, payload.get("session_id")), response)
             if defect:
                 block(GEMINI, defect)
-    except (OSError, ValueError, TypeError) as error:
+    except (ImportError, OSError, ValueError, TypeError) as error:
         print(f"{GATE}: session record unusable ({type(error).__name__}). The check "
               "passed without a scan.", file=sys.stderr)
     return 0
@@ -744,6 +892,10 @@ def read_client() -> str:
 
 def main() -> int:
     """Read one event payload and check a reply that reports on reviews."""
+    if core is None:
+        print(f"{GATE}: the shared module _gate_core is missing. Restore the complete "
+              "gate set. The check passed without a scan.", file=sys.stderr)
+        return 0
     client = read_client()
     if not client:
         # A hook that exits 2 blocks every stop on Codex. The advisory check

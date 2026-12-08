@@ -97,24 +97,40 @@ unless `.codex/config.toml` enables `default_mode_request_user_input`. Gemini
 and Antigravity expose neither to hooks.
 
 ## Review read check
-`hooks/check_review_reads.py` runs when a reply links a review anchor, or marks
-a finding verified or names a BLOCK verdict next to the word review or
-finding. Claude Code and Codex pass a transcript to the `Stop` hook. The hook
-reads the records after the last compaction. It requires fetches of the issue
-comments, reviews, and review comments of the pull request. Each fetch output
-must parse as complete JSON. A full page requires the next page. The current
-head is the commit of the newest review. An issue comment counts toward it
-when its body names a prefix of that commit. The reply must name every
-Markdown heading of each current head review and give a finding count per
-review. A verified true or false line must cite `path:line` that a read
-covers. A declined, handled, or minor label must quote an active human
-prompt.
+`hooks/check_review_reads.py` runs when a reply links a review anchor. It also
+runs when a reply marks a finding verified or names a review verdict or
+severity tag next to the word review or finding. Claude Code and Codex pass a
+transcript to the `Stop` hook. The hook reads the records after the last
+compaction. It requires fetches of the issue comments, reviews, and review
+comments of each pull request the reply names. A reply that names none
+discusses the pull request of the newest fetch. A fetch with `--jq`, `-q`,
+`--template`, or a pipe does not count. A REST fetch counts only for the
+repository a reply link names. Each fetch output must parse as complete JSON.
+A full page requires the next page. A `--paginate` fetch needs no next page.
 
-Gemini hooks see no transcript. The `BeforeTool` registration records fetch
-commands and file reads in `.scratch/<session id>/review-reads.jsonl`. The
-`AfterAgent` registration checks fetches and read citations only. Antigravity
-and Pi expose no reply to repository hooks and lack the check. The check is
-advisory. An unreadable transcript passes with a note.
+The current head is the commit of the review with the newest `submitted_at`.
+Reviews without that field fall back to fetch order. An issue comment counts
+toward the head when a line naming a head, commit, or sha holds a prefix of
+that commit. The reply must name every Markdown heading of each current head
+review and give a finding count per review. A verified true or false line
+must cite `path:line`. A read of at most 300 lines must cover it, or grep
+output must list it. A declined, handled, or minor label must quote at least
+three words of an active human prompt. A transcript without a human prompt
+skips that check with a note. A payload reply that differs from the last
+transcript reply prints a note. The payload reply stays the checked text.
+
+Gemini hooks see no transcript. The `BeforeTool` registration only records
+fetch commands and file reads in `.scratch/<session id>/review-reads.jsonl`.
+It never denies a tool call. A failed record write prints a note. A later
+`AfterAgent` check then reports the missing fetch. The `AfterAgent`
+registration checks fetches and read citations only. Antigravity and Pi
+expose no reply to repository hooks and lack the check.
+
+The check is advisory. The registrations declare no failure policy. An
+unreadable transcript, an unusable record, or a missing shared module passes
+with a note.
+`scripts/check_gate_adoption.py` requires the Codex and Gemini registrations
+with the matching `--client` value.
 
 ## Cloud sessions
 A setup script running `pre-commit install --hook-type pre-push` restores the

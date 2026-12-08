@@ -172,6 +172,8 @@ SHARED_FILES = [
     "tests/test_check_review_reads_gemini.py",
     "tests/test_check_review_reads_wiring.py",
     "tests/test_check_review_reads_edges.py",
+    "tests/test_check_review_reads_review_fixes.py",
+    "tests/test_check_review_reads_adoption.py",
     "tests/test_git_probe.py",
     "tests/test_prepare_session_workspace.py",
     "tests/test_worktree_zone_paths.py",

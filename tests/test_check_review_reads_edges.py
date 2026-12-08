@@ -134,7 +134,7 @@ class FileEdgeTest(unittest.TestCase):
 
     def test_read_tail_drops_partial(self):
         path = self.root / "t.jsonl"
-        path.write_text("aaa\nbbb\n", encoding="utf-8")
+        path.write_bytes(b"aaa\nbbb\n")
         self.assertEqual(hook.read_tail(str(path), 5), "bbb\n")
         with self.assertRaises(OSError):
             hook.read_tail(str(self.root), 5)

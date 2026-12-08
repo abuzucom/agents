@@ -111,6 +111,17 @@ NATIVE_GATE_CONFIGS = {
     "antigravity": (".agents/hooks.json", "PreToolUse", "*"),
     "gemini": (".gemini/settings.json", "BeforeTool", ".*"),
 }
+# The review read check runs on each client's reply event with its own flag.
+# Gemini also records tool calls on BeforeTool, because its reply event
+# carries no transcript. Claude registers it through REQUIRED_REGISTRATIONS.
+REVIEW_READ_HOOK = "check_review_reads.py"
+REVIEW_READ_CONFIGS = (
+    {
+        "codex": (".codex/hooks.json", "Stop", ""),
+        "gemini": (".gemini/settings.json", "AfterAgent", ""),
+    },
+    {"gemini": (".gemini/settings.json", "BeforeTool", ".*")},
+)
 SESSION_START_MATCHER = "startup|resume|clear|compact|fork"
 SUBAGENT_MATCHER = "Explore|Plan"
 EDIT_MATCHER = "Edit|Write|MultiEdit|NotebookEdit"
@@ -406,6 +417,14 @@ def check_mcp_gate_registrations(root: Path) -> list[str]:
     return _client_registration_findings(root, MCP_GATE_CONFIGS, MCP_GATE_HOOK)
 
 
+def check_review_read_registrations(root: Path) -> list[str]:
+    """Require the review read check under the Codex and Gemini reply and record events."""
+    findings = []
+    for configs in REVIEW_READ_CONFIGS:
+        findings += _client_registration_findings(root, configs, REVIEW_READ_HOOK)
+    return findings
+
+
 def _check_document(name: str, document: dict) -> list[str]:
     """Report absent and narrowed registrations in one configuration."""
     findings = []
@@ -456,6 +475,7 @@ def main(argv: list) -> int:
     findings += check_transaction_registrations(root)
     findings += check_mcp_gate_registrations(root)
     findings += check_native_gate_registrations(root)
+    findings += check_review_read_registrations(root)
     findings += check_skill_files(root)
     if not options.fast:
         findings += check_skill_content(root)
