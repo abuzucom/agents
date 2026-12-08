@@ -1753,33 +1753,49 @@ def _load_gate_verifier():
 
 
 def _tree_gate_entries(context: dict, commit: str, scripts: tuple) -> list:
-    """Return (mode, object id, path) for the gate modules at one commit."""
+    """Return (mode, object id, path) for the modules the verifier reads at one commit.
+
+    The list holds every hook module and every top-level script. A
+    transaction script imports other scripts, so the verifier needs to see
+    which of them exist at that commit.
+    """
     _code, output = _run_preview_git(
-        context, ["ls-tree", "-z", "--full-tree", commit, "--", "hooks/", *scripts])
+        context, ["ls-tree", "-z", "--full-tree", commit, "--", "hooks/", "scripts/"])
     entries = []
     for record in output.decode("utf-8", errors="replace").split("\0"):
         header, _tab, path = record.partition("\t")
         fields = header.split(" ")
-        if len(fields) != 3 or fields[1] != "blob":
+        if len(fields) != 3 or fields[1] != "blob" or not path.endswith(".py"):
             continue
-        is_hook = path.startswith("hooks/") and path.endswith(".py")
-        if is_hook or path in scripts:
+        if path.startswith("hooks/") or path in scripts or path.startswith("scripts/"):
             entries.append((fields[0], fields[2], path))
     return entries
 
 
 def _materialize_gate_modules(context: dict, commit: str, scripts: tuple, root: str) -> list:
-    """Write the gate modules at `commit` below `root` and return findings."""
+    """Write the gate modules at `commit` below `root` and return findings.
+
+    Hooks and transaction scripts get their full source. Every other script
+    gets an empty file of the same name, because the verifier only checks
+    that an imported script exists. A link or an unsupported name among
+    those scripts is skipped, so an import of it still fails.
+    """
     os.makedirs(os.path.join(root, "hooks", ""), exist_ok=True)
     os.makedirs(os.path.join(root, "scripts", ""), exist_ok=True)
     findings = []
     for mode, object_id, path in _tree_gate_entries(context, commit, scripts):
         name = path.rsplit("/", 1)[-1]
-        if mode == GIT_LINK_MODE or not GATE_MODULE_NAME.fullmatch(name):
+        is_gate_module = path.startswith("hooks/") or path in scripts
+        unsupported = mode == GIT_LINK_MODE or not GATE_MODULE_NAME.fullmatch(name)
+        if unsupported and is_gate_module:
             findings.append("a gate module is a link or has an unsupported name")
             continue
-        _code, source = _run_preview_git(context, ["cat-file", "blob", object_id],
-                                         limit=MAX_GATE_SOURCE_BYTES)
+        if unsupported:
+            continue
+        source = b""
+        if is_gate_module:
+            _code, source = _run_preview_git(context, ["cat-file", "blob", object_id],
+                                             limit=MAX_GATE_SOURCE_BYTES)
         with open(os.path.join(root, *path.split("/")), "wb") as handle:
             handle.write(source)
     return findings

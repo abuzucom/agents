@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.6] (2026-12-08)
+## [2.79.7] (2026-12-08)
 
 ### Added
 - `hooks/enforce_staged_gate_edits.py` denies every file tool write to a live
@@ -89,6 +89,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_candidate_workflow_rules.py`, and
   `tests/test_verifier_name_resolution.py` back these checks.
   `test_additions_pass` no longer appends a route step.
+- Revision verification in `hooks/_gate_core.py` lists every top-level
+  script at the target revision. A transaction script import of a script
+  that exists there resolves. `git switch`, `git checkout`, and
+  `git reset --hard` to such a revision ask again.
+  `tests/test_revision_script_imports.py` backs the fix.
 - `README.md` states that a `grep` folder operand outside the repository
   requests consent. A folder inside the repository keeps the opaque
   denial.
