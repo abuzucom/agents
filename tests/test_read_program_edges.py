@@ -21,6 +21,7 @@ READ_LIST = "date -u; stat README.md"
 LIST_PART = "sha256sum README.md"
 FILE_PROGRAMS = ("file", "od", "hexdump", "strings", "readlink", "realpath")
 BLOCKING_EXIT_CODE = checksum_tests.BLOCKING_EXIT_CODE
+OPAQUE_REASON = checksum_tests.OPAQUE_REASON
 
 ALLOWED_COMMANDS = (
     "date +" + "a" * FORMAT_LIMIT,
@@ -111,6 +112,7 @@ class ReadProgramGenericHookTest(unittest.TestCase):
             with self.subTest(tool_name=tool_name):
                 result = self.run_tool("date -s 2020-01-01", tool_name)
                 self.assertEqual(result.returncode, BLOCKING_EXIT_CODE, result.stdout)
+                self.assertIn(OPAQUE_REASON, result.stderr)
 
 
 if __name__ == "__main__":
