@@ -959,8 +959,9 @@ Each listed flag matches exactly. A GNU abbreviation such as `--se` keeps the
 opaque denial. A format holds letters, digits, `%`, `:`, `.`, `_`, `/`, space,
 and `-`. An exclude pattern holds letters, digits, `.`, `_`, and `-`. File
 operands pass the checksum operand check described below. A folder operand of
-a listed read program opens no tree. A `grep` folder operand keeps the opaque
-denial. A glob or brace character in any token requests consent. These forms
+a listed read program opens no tree. A `grep` folder operand inside the
+repository keeps the opaque denial. An operand outside the repository requests
+consent first. A glob or brace character in any token requests consent. These forms
 keep the opaque denial:
 
 - `date -s`, `date -f`, and any `date` operand except one `+FORMAT`
