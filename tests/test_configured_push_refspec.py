@@ -101,7 +101,9 @@ class ConfiguredPushRefspecTest(unittest.TestCase):
         self.configure_push(STABLE_REFSPECS[0])
         for args in PLAIN_PUSHES:
             with self.subTest(args=args, refspec=STABLE_REFSPECS[0]):
-                self.assertEqual(self.verdict(args)[0], "deny")
+                decision, reason = self.verdict(args)
+                self.assertEqual(decision, "deny")
+                self.assertIn(CONFIG_KEY, reason)
         self.configure_push(UNFORCED_STABLE_REFSPEC)
         for args in PLAIN_PUSHES:
             with self.subTest(args=args, refspec=UNFORCED_STABLE_REFSPEC):
