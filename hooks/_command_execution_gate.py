@@ -1407,12 +1407,9 @@ def _search_path_operands(arguments: list) -> list:
 
 def _search_path_verdict(project_dir: str, name: str) -> str:
     """Return ALLOW for an rg path operand that exists inside the repository, else ASK."""
-    # A missing name or a dangling link asks. A link created after the check could otherwise
-    # point outside the repository. The raw token resolves without backslash normalization.
-    path = core.resolved_under(project_dir, name)
-    if path is None or not os.path.exists(path):
-        return ASK
-    return _resolved_path_verdict(project_dir, name)[0]
+    # One resolution decides. A missing name asks, and a dangling link resolves to a missing
+    # target. The raw token resolves without backslash normalization.
+    return _resolved_path_verdict(project_dir, name, missing=ASK)[0]
 
 
 def _search_glob_in(arguments: list) -> bool:
@@ -1513,8 +1510,11 @@ def _resolved_operand(project_dir: str, name: str) -> tuple:
     return _resolved_path_verdict(project_dir, name.replace("\\", "/"))
 
 
-def _resolved_path_verdict(project_dir: str, relative: str) -> tuple:
-    """Return (verdict, folder) for one repository-relative name after link resolution."""
+def _resolved_path_verdict(project_dir: str, relative: str, missing: str = ALLOW) -> tuple:
+    """Return (verdict, folder) for one repository-relative name after link resolution.
+
+    `missing` is the verdict for a name that resolves to no file.
+    """
     # Canonical resolution follows symlinks, so a repository link to an outside file asks.
     path = core.resolved_under(project_dir, relative)
     if path is None:
@@ -1522,8 +1522,8 @@ def _resolved_path_verdict(project_dir: str, relative: str) -> tuple:
     try:
         mode = os.stat(path).st_mode
     except FileNotFoundError:
-        # The program reports a missing name and reads nothing.
-        return ALLOW, None
+        # A checksum program reports a missing name and reads nothing.
+        return missing, None
     except OSError:
         return ASK, None
     if stat.S_ISREG(mode):

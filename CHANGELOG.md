@@ -14,9 +14,13 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.11] (2026-12-09)
+## [2.79.12] (2026-12-09)
 
 ### Fixed
+- One link resolution decides each `rg` path operand.
+  `_resolved_path_verdict` takes an optional `missing` verdict. The search
+  passes ASK. The checksum reads keep the ALLOW default.
+  `tests/test_search_single_resolution.py` backs the change.
 - The command gate no longer resolves the `rg` pattern operand as a path. On
   Windows a regex escape such as `\bword` resolved to the drive root and asked.
 - Every `rg` path operand must exist inside the repository. A missing name or
