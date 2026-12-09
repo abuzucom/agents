@@ -447,9 +447,6 @@ CONFIGURED_PUSH_ASK_REASON = ("`{}` in Git config holds a forced refspec. The pu
 CONFIGURED_PUSH_UNREADABLE_REASON = ("a git push with no refspec reads `remote.<name>.push` "
                                      "from Git config, and the gate could not read it ({}). "
                                      "Fix the config, then name the refspec on the command line")
-CONFIGURED_PUSH_PARAMETERS_REASON = ("GIT_CONFIG_PARAMETERS can set a forced "
-                                     "`remote.<name>.push` refspec the gate cannot inspect. "
-                                     "Unset it, then name the refspec on the command line")
 
 
 def _push_flag_tokens(args: list) -> list:
@@ -594,8 +591,6 @@ def _configured_push_pairs(cwd: str, global_args: list, environment: list) -> tu
     """Return (pairs, state, reason) for the config a plain git push reads."""
     config_environment = dict(os.environ)
     config_environment.update(_assignment_map(environment or []))
-    if "GIT_CONFIG_PARAMETERS" in config_environment:
-        return None, None, CONFIGURED_PUSH_PARAMETERS_REASON
     state, reason = _git_global_state(global_args or [], cwd,
                                       _git_environment(environment or []))
     if state is None:
@@ -604,7 +599,9 @@ def _configured_push_pairs(cwd: str, global_args: list, environment: list) -> tu
     if settings is None:
         return None, None, CONFIGURED_PUSH_UNREADABLE_REASON.format(reason)
     try:
-        pairs = _native_config_pairs(state, config_environment)
+        # Git parses GIT_CONFIG_PARAMETERS itself. A value it cannot parse
+        # fails the read, and the push denies as unreadable config.
+        pairs = _native_config_pairs(state, config_environment, keep_parameters=True)
     except (OSError, UnicodeError, ValueError, subprocess.TimeoutExpired) as error:
         return None, None, CONFIGURED_PUSH_UNREADABLE_REASON.format(sanitize(str(error)))
     return pairs, state, ""
@@ -4812,12 +4809,17 @@ def _run_config_reader(command: list, environment: dict) -> bytes:
         return output[0]
 
 
-def _config_read_environment(environment: dict) -> dict:
-    """Preserve config selection without inheriting tracing, redirection, or loader controls."""
+def _config_read_environment(environment: dict, keep_parameters: bool = False) -> dict:
+    """Preserve config selection without inheriting tracing, redirection, or loader controls.
+
+    `keep_parameters` also passes GIT_CONFIG_PARAMETERS, so Git lists those
+    `-c` settings in the read.
+    """
     selected = {
         name: value for name, value in environment.items()
         if name.upper() in CONFIG_READ_ENVIRONMENT
         or name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
+        or (keep_parameters and name == "GIT_CONFIG_PARAMETERS")
     }
     selected.update({"GIT_PAGER": "", "PAGER": "", "GIT_TERMINAL_PROMPT": "0",
                      "GIT_OPTIONAL_LOCKS": "0", "GIT_TRACE": "0", "GIT_TRACE2": "0",
@@ -4831,12 +4833,13 @@ def _branch_config_entries(state: dict, environment: dict) -> dict:
     return dict(_native_config_pairs(state, environment))
 
 
-def _native_config_pairs(state: dict, environment: dict) -> list:
+def _native_config_pairs(state: dict, environment: dict, keep_parameters: bool = False) -> list:
     """Return every effective config (key, value) pair in Git's order.
 
     Multi-valued keys such as `remote.<name>.push` keep every value.
+    `keep_parameters` includes the settings in GIT_CONFIG_PARAMETERS.
     """
-    environment = _config_read_environment(environment)
+    environment = _config_read_environment(environment, keep_parameters)
     for variable, key in (("GIT_DIR", "git_dir"), ("GIT_WORK_TREE", "work_tree"),
                           ("GIT_COMMON_DIR", "common_dir")):
         if state[key]:

@@ -113,9 +113,12 @@ class ConfiguredPushRefspecTest(unittest.TestCase):
             with self.subTest(args=args):
                 self.assertEqual(self.verdict(args)[0], "deny")
 
-    def test_config_parameters_variable_denies(self):
+    def test_config_parameters_feature_refspec_asks(self):
+        """Git parses GIT_CONFIG_PARAMETERS, and its push refspec gets the check."""
         parameters = [("GIT_CONFIG_PARAMETERS", f"'{CONFIG_KEY}={FEATURE_REFSPEC}'")]
-        self.assertEqual(self.verdict(["push"], parameters)[0], "deny")
+        decision, reason = self.verdict(["push"], parameters)
+        self.assertEqual(decision, "ask")
+        self.assertIn(CONFIG_KEY, reason)
 
     def test_command_line_refspec_ignores_config(self):
         """Git ignores push config when the command line names a refspec."""
