@@ -505,7 +505,12 @@ def _head_git_dir(state: dict) -> str:
 
 
 def _current_branch_name(state: dict) -> str:
-    """Return the branch the target repository HEAD names, or '' for none."""
+    """Return the casefolded branch the target HEAD names, or '' for none."""
+    return _current_branch_ref(state).casefold()
+
+
+def _current_branch_ref(state: dict) -> str:
+    """Return the branch the target repository HEAD names with its case, or ''."""
     git_dir = _head_git_dir(state)
     if not git_dir:
         return ""
@@ -518,7 +523,7 @@ def _current_branch_name(state: dict) -> str:
     text = raw.decode("utf-8", errors="replace").strip()
     if len(raw) > MAX_HEAD_FILE_BYTES or not text.startswith(HEAD_BRANCH_PREFIX):
         return ""
-    return text[len(HEAD_BRANCH_PREFIX):].casefold()
+    return text[len(HEAD_BRANCH_PREFIX):]
 
 
 def _forced_destination_reason(destinations: list, cwd: str, global_args: list,
@@ -547,18 +552,39 @@ def _forced_destination_reason(destinations: list, cwd: str, global_args: list,
     return ""
 
 
+def _config_values(pairs: list, section: str, subsection: str, variable: str) -> list:
+    """Return every config value for one key, in Git's read order.
+
+    Git matches section and variable names without case. A subsection, such
+    as a branch or remote name, matches only with its exact case.
+    """
+    matches = []
+    for key, value in pairs:
+        head, _dot, tail = key.partition(".")
+        middle, _dot, name = tail.rpartition(".")
+        if (head.casefold() == section and name.casefold() == variable
+                and middle == subsection):
+            matches.append(value)
+    return matches
+
+
+def _config_value(pairs: list, section: str, subsection: str, variable: str) -> str:
+    """Return the last config value for one key, or '' for none."""
+    values = _config_values(pairs, section, subsection, variable)
+    return values[-1] if values else ""
+
+
 def _push_remote_name(args: list, pairs: list, state: dict) -> str:
     """Return the remote a git push writes, resolved the way Git resolves it."""
     explicit = _push_remote_operand(args)
     if explicit:
         return explicit
-    # _current_branch_name casefolds, so the lookup casefolds the keys too.
-    values = {key.casefold(): value for key, value in pairs}
-    branch = _current_branch_name(state)
-    keys = ((f"branch.{branch}.pushremote", "remote.pushdefault", f"branch.{branch}.remote")
-            if branch else ("remote.pushdefault",))
-    for key in keys:
-        value = values.get(key)
+    branch = _current_branch_ref(state)
+    lookups = ((("branch", branch, "pushremote"), ("remote", "", "pushdefault"),
+                ("branch", branch, "remote"))
+               if branch else (("remote", "", "pushdefault"),))
+    for section, subsection, variable in lookups:
+        value = _config_value(pairs, section, subsection, variable)
         if value:
             return value
     return DEFAULT_PUSH_REMOTE
@@ -595,9 +621,10 @@ def _configured_push_verdict(args: list, cwd: str, global_args: list,
     pairs, state, reason = _configured_push_pairs(cwd, global_args, environment)
     if pairs is None:
         return "deny", reason
-    key = CONFIGURED_PUSH_KEY.format(_push_remote_name(args, pairs, state))
-    forced = [value.strip() for name, value in pairs
-              if name.casefold() == key.casefold() and value.strip().startswith("+")]
+    remote = _push_remote_name(args, pairs, state)
+    key = CONFIGURED_PUSH_KEY.format(remote)
+    forced = [value.strip() for value in _config_values(pairs, "remote", remote, "push")
+              if value.strip().startswith("+")]
     if not forced:
         return "", ""
     reason = _forced_destination_reason(
