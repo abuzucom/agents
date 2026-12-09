@@ -63,10 +63,18 @@ BRACE_OPEN = "{"
 BRACE_CLOSE = "}"
 # Bash expands a brace body that holds a comma list or a sequence range.
 BRACE_EXPANSION_MARKERS = (",", "..")
+# Bash expands an unquoted token that holds one of these characters into matching names.
+SEARCH_GLOB_CHARACTERS = frozenset("*?[")
 SEARCH_FLAGS = frozenset({
     "-n", "--line-number", "-l", "--files-with-matches", "-i", "--ignore-case",
     "-F", "--fixed-strings", "--files", "--hidden", "-g", "--glob", "-e", "--regexp", "--",
 })
+# These rg flags consume the next token as their value.
+SEARCH_VALUE_FLAGS = frozenset({"-g", "--glob", "-e", "--regexp"})
+# A pattern flag value replaces the first positional pattern, so every positional names a path.
+SEARCH_PATTERN_FLAGS = frozenset({"-e", "--regexp"})
+# --files lists file names and takes no pattern, so every positional names a path.
+SEARCH_PATTERNLESS_FLAGS = frozenset({"--files"})
 # The cap bounds token matching for one command part. Listed script shapes hold at most six
 # tokens. The room above that serves path lists.
 MAX_WORKFLOW_ARGUMENTS = 64
@@ -182,6 +190,16 @@ SCRIPT_HINT = (f"hooks/{WORKFLOW_SCRIPT_LIST} lists the accepted repository scri
                "Run each repository script as its own command.")
 # Prefix wrappers that only adjust the environment or skip shell lookup.
 TRANSPARENT_WRAPPERS = ("env", "command", "exec")
+# The gate judges the program name only. A lookup assignment picks which file runs under that
+# name. A dynamic loader assignment runs a chosen shared object inside the named program. The glibc
+# loader reads every listed name with the LD_ prefix, and some, such as LD_DEBUG_OUTPUT, write files.
+LOADER_VARIABLES = frozenset({"PATH", "GIT_EXEC_PATH"})
+LOADER_VARIABLE_PREFIXES = ("LD_", "DYLD_")
+LOADER_ASSIGNMENT_REASON = "Command assignment changes program loading or lookup"
+# CMD `type` and the PowerShell `type` alias read a file. The POSIX `type` builtin reports PATH
+# lookups and prints function bodies, so every other tool name keeps the opaque denial.
+TYPE_PROGRAM = "type"
+TYPE_READER_TOOLS = frozenset({"CMD", "Cmd", "CommandPrompt", "PowerShell"})
 WORKFLOW_CONSENT = "Repository workflow requires execution consent"
 NPM_MANIFEST = "package.json"
 NPM_CONFIG = ".npmrc"
@@ -345,11 +363,30 @@ DIFF_EXCLUDE_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,128}")
 SHORT_GROUP_PATTERN = re.compile(r"-[A-Za-z]{2,}")
 
 
-def segment_program_reason(segment: list) -> str:
-    """Return why one command segment runs an uninspectable program, or ""."""
-    executable, _assignments, complete = bash_parser.strip_prefixes(segment)
+def _loader_assignment(assignments: list) -> bool:
+    """Return whether any prefix assignment changes program loading or lookup."""
+    return any(name in LOADER_VARIABLES or name.startswith(LOADER_VARIABLE_PREFIXES)
+               for name, _value in assignments)
+
+
+def _program_inspectable(program: str, tool_name: str) -> bool:
+    """Return whether the gate accepts one program name for one shell tool."""
+    if program == TYPE_PROGRAM:
+        return tool_name in TYPE_READER_TOOLS
+    return program == "git" or program in INSPECTABLE_PROGRAMS
+
+
+def segment_program_reason(segment: list, tool_name: str = "") -> str:
+    """Return why one command segment runs an uninspectable program, or "".
+
+    `tool_name` names the shell tool. Only a CMD or PowerShell tool accepts
+    `type`. An empty name denies it.
+    """
+    executable, assignments, complete = bash_parser.strip_prefixes(segment)
     if not complete:
         return "Command wrapper could not be inspected"
+    if _loader_assignment(assignments):
+        return LOADER_ASSIGNMENT_REASON
     if not executable:
         return ""
     program = core.normalize_windows_command_name(executable[0])
@@ -362,7 +399,7 @@ def segment_program_reason(segment: list) -> str:
         return "Command wrapper has opaque input or execution context"
     if any(token.startswith("-") for token in segment[:prefix_count]):
         return "Command wrapper changes unresolved execution settings"
-    if program != "git" and program not in INSPECTABLE_PROGRAMS:
+    if not _program_inspectable(program, tool_name):
         correction = _standalone_script_correction(program, executable)
         if correction:
             return correction
@@ -1329,14 +1366,55 @@ def _has_brace_expansion(token: str) -> bool:
     return any(marker in body for marker in BRACE_EXPANSION_MARKERS)
 
 
-def _search_verdict(tokens: list) -> tuple:
+def _search_verdict(tokens: list, project_dir: str) -> tuple:
     """Return (decision, reason, read-only) for one rg search."""
-    if not all(not token.startswith("-") or token in SEARCH_FLAGS for token in tokens[1:]):
+    arguments = tokens[1:]
+    if not all(not token.startswith("-") or token in SEARCH_FLAGS for token in arguments):
         return "", "", False
     # A pattern and a path look alike, so any operand that can leave the repository asks.
-    # The parsed token has lost its quotes, so a quoted regex such as `a{1,2}` also asks.
-    contained = _search_stays_in_repository(tokens[1:]) and not any(map(_has_brace_expansion, tokens[1:]))
+    # The parsed token has lost its quotes, so a quoted regex such as `a{1,2}` or `a*` also asks.
+    if (not _search_stays_in_repository(arguments) or any(map(_has_brace_expansion, arguments))
+            or _search_glob_in(arguments)):
+        return ASK, "", True
+    # The pattern names no file, so only path operands resolve. On Windows a regex escape such
+    # as `\bword` would otherwise resolve to the drive root. rg skips links below a folder
+    # operand unless -L is given, and -L is not a listed flag.
+    operands = _search_path_operands(arguments)
+    contained = all(_search_path_verdict(project_dir, token) == ALLOW for token in operands)
     return (ALLOW if contained else ASK), "", True
+
+
+def _search_path_operands(arguments: list) -> list:
+    """Return the rg operands that name paths, without the pattern and flag values."""
+    positionals = []
+    pattern_supplied = False
+    options_ended = False
+    index = 0
+    while index < len(arguments):
+        token = arguments[index]
+        index += 1
+        if options_ended or not token.startswith("-"):
+            positionals.append(token)
+        elif token == END_OF_OPTIONS:
+            options_ended = True
+        elif token in SEARCH_VALUE_FLAGS:
+            pattern_supplied = pattern_supplied or token in SEARCH_PATTERN_FLAGS
+            index += 1
+        elif token in SEARCH_PATTERNLESS_FLAGS:
+            pattern_supplied = True
+    return positionals if pattern_supplied else positionals[1:]
+
+
+def _search_path_verdict(project_dir: str, name: str) -> str:
+    """Return ALLOW for an rg path operand that exists inside the repository, else ASK."""
+    # One resolution decides. A missing name asks, and a dangling link resolves to a missing
+    # target. The raw token resolves without backslash normalization.
+    return _resolved_path_verdict(project_dir, name, missing=ASK)[0]
+
+
+def _search_glob_in(arguments: list) -> bool:
+    """Return whether any rg token holds a character Bash can expand as a glob."""
+    return any(SEARCH_GLOB_CHARACTERS.intersection(token) for token in arguments)
 
 
 def _checksum_operands_inside(operands: list) -> bool:
@@ -1429,7 +1507,14 @@ def _resolved_operand(project_dir: str, name: str) -> tuple:
     """Return (verdict, folder) for one operand, with the resolved folder for a folder operand."""
     if not _checksum_operands_inside([name]):
         return ASK, None
-    relative = name.replace("\\", "/")
+    return _resolved_path_verdict(project_dir, name.replace("\\", "/"))
+
+
+def _resolved_path_verdict(project_dir: str, relative: str, missing: str = ALLOW) -> tuple:
+    """Return (verdict, folder) for one repository-relative name after link resolution.
+
+    `missing` is the verdict for a name that resolves to no file.
+    """
     # Canonical resolution follows symlinks, so a repository link to an outside file asks.
     path = core.resolved_under(project_dir, relative)
     if path is None:
@@ -1437,8 +1522,8 @@ def _resolved_operand(project_dir: str, name: str) -> tuple:
     try:
         mode = os.stat(path).st_mode
     except FileNotFoundError:
-        # The program reports a missing name and reads nothing.
-        return ALLOW, None
+        # A checksum program reports a missing name and reads nothing.
+        return missing, None
     except OSError:
         return ASK, None
     if stat.S_ISREG(mode):
@@ -1891,7 +1976,7 @@ def _program_verdict(tokens: list, project_dir: str, session_id: str = "",
             return ALLOW, "", False
         return (ASK if matched else ""), "", False
     if program == "rg":
-        return _search_verdict(tokens)
+        return _search_verdict(tokens, project_dir)
     return _checksum_verdict(tokens, project_dir)
 
 

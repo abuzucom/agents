@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.14] (2026-12-09)
+## [2.79.15] (2026-12-09)
 
 ### Fixed
 - The push gate in `hooks/_gate_core.py` no longer denies every plain
@@ -36,6 +36,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   with different verdicts. The unforced refspec case starts from a denied
   forced refspec and checks that the deny clears. Each ask in the remote
   selection test also checks that the reason names `remote.origin.push`.
+- `tests/test_prefix_assignment_gate.py` checks the gate names by exact
+  match instead of a suffix match.
+- One link resolution decides each `rg` path operand.
+  `_resolved_path_verdict` takes an optional `missing` verdict. The search
+  passes ASK. The checksum reads keep the ALLOW default.
+  `tests/test_search_single_resolution.py` backs the change.
+- The command gate no longer resolves the `rg` pattern operand as a path. On
+  Windows a regex escape such as `\bword` resolved to the drive root and asked.
+- Every `rg` path operand must exist inside the repository. A missing name or
+  a dangling link asks. A pattern from `-e` or a `--files` call leaves every
+  positional operand a path.
+- `tests/test_search_pattern_operand.py` backs the pattern and path split.
 
 ## [2.79.10] (2026-12-08)
 
@@ -115,6 +127,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   sentences on the `&` split without a change in meaning.
   `hook-coverage-baseline.json` records one unreached statement in
   `_parse_git_config_path`. The malformed config test reaches the other.
+- The command gate denies a command segment with a `PATH`,
+  `GIT_EXEC_PATH`, `LD_*`, or `DYLD_*` prefix assignment. The denial
+  covers every program and the `env` wrapper. `LD_PRELOAD` before `cat`
+  no longer passes as an inspection.
+- The command gate accepts `type` only from CMD and PowerShell tools. The
+  Bash `type` builtin and an unnamed tool keep the opaque denial.
+- An `rg` operand resolves through links before the command gate allows
+  it. A link to a path outside the repository asks. A token with `*`, `?`,
+  or `[` asks.
+- `tests/test_prefix_assignment_gate.py`, `tests/test_type_shell_scope.py`,
+  and `tests/test_search_operand_links.py` back these checks.
 - A leading `PATH` or `PATHEXT` assignment voids the gate file reader
   exemption in `hooks/_gate_core.py`. An export of either asks in the Bash,
   CMD, and PowerShell gates.
