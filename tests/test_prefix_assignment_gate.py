@@ -67,7 +67,8 @@ class HookAssignmentTest(unittest.TestCase):
                 self.assertEqual(hook.command_execution_violation(command, PROJECT_DIR, "Bash")[1], "")
 
     def test_gate_name_matches_module(self) -> None:
-        self.assertTrue(GATE_NAME.endswith(hook.command_gate.GATE))
+        self.assertEqual(GATE_NAME, "hooks/_command_execution_gate.py")
+        self.assertEqual(hook.command_gate.GATE, "_command_execution_gate.py")
 
 
 if __name__ == "__main__":

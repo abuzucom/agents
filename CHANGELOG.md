@@ -14,9 +14,11 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.12] (2026-12-09)
+## [2.79.13] (2026-12-09)
 
 ### Fixed
+- `tests/test_prefix_assignment_gate.py` checks the gate names by exact
+  match instead of a suffix match.
 - One link resolution decides each `rg` path operand.
   `_resolved_path_verdict` takes an optional `missing` verdict. The search
   passes ASK. The checksum reads keep the ALLOW default.
