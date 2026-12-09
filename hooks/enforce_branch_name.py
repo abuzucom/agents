@@ -547,9 +547,9 @@ def _git_context_reason(context: dict, project_dir: str) -> str:
     return ""
 
 
-def _segment_violation(segment: list, project_dir: str, roots: tuple) -> tuple:
+def _segment_violation(segment: list, project_dir: str, roots: tuple, tool_name: str = "") -> tuple:
     """Return (gate, reason) for the first violation in one command segment."""
-    reason = command_gate.segment_program_reason(segment)
+    reason = command_gate.segment_program_reason(segment, tool_name=tool_name)
     if reason:
         return command_gate.GATE, reason
     executable, assignments, _complete = bash_parser.strip_prefixes(segment)
@@ -569,9 +569,10 @@ def _segment_violation(segment: list, project_dir: str, roots: tuple) -> tuple:
     return command_gate.GATE, command_gate.arguments_reason(executable)
 
 
-def _segment_execution_reason(segment: list, project_dir: str, roots: tuple = ()) -> str:
+def _segment_execution_reason(segment: list, project_dir: str, roots: tuple = (),
+                              tool_name: str = "") -> str:
     """Reject opaque execution without attributing an unsupported Git target."""
-    return _segment_violation(segment, project_dir, roots)[1]
+    return _segment_violation(segment, project_dir, roots, tool_name)[1]
 
 
 def command_execution_violation(command: str, project_dir: str, tool_name: str) -> tuple:
@@ -591,10 +592,10 @@ def command_execution_violation(command: str, project_dir: str, tool_name: str) 
         if reason:
             return GATE, reason
     for index, segment in enumerate(segments):
-        gate, reason = _segment_violation(segment, project_dir, roots)
+        gate, reason = _segment_violation(segment, project_dir, roots, tool_name)
         if reason:
             correction = _sole_form_correction(segment, (gate, reason), segments[index + 1:],
-                                               project_dir, roots)
+                                               project_dir, roots, tool_name)
             if correction:
                 return gate, correction
             return gate, _url_input_error(command, (gate, reason), project_dir, tool_name)
@@ -612,7 +613,7 @@ def _url_input_error(command: str, verdict: tuple, project_dir: str, tool_name: 
 
 
 def _sole_form_correction(segment: list, verdict: tuple, rest: list, project_dir: str,
-                          roots: tuple) -> str:
+                          roots: tuple, tool_name: str = "") -> str:
     """Return the bare-command correction when one accepted form is the only violation, or ""."""
     gate, reason = verdict
     # The correction replaces only a denial from the command gate itself, so the gate that
@@ -620,7 +621,7 @@ def _sole_form_correction(segment: list, verdict: tuple, rest: list, project_dir
     if gate != command_gate.GATE or not reason.startswith(command_gate.OPAQUE_REASON):
         return ""
     # Naming one bare form while another segment also fails would hide the other failure.
-    if any(_segment_violation(later, project_dir, roots)[1] for later in rest):
+    if any(_segment_violation(later, project_dir, roots, tool_name)[1] for later in rest):
         return ""
     # The helper names the bare text only when command_gate.workflow_decision allows that exact
     # text. _handle_pre_tool_use applies the same call when the agent submits the text alone.
@@ -1057,7 +1058,7 @@ def _read_only_segment_reason(segment: list, tool_name: str, project_dir: str,
         reason = ""
     if reason or (program != "git" and program not in INSPECTABLE_PROGRAMS):
         return reason
-    return _segment_execution_reason(segment, project_dir, roots)
+    return _segment_execution_reason(segment, project_dir, roots, tool_name)
 
 
 def read_only_command_reason(command: str, project_dir: str, tool_name: str) -> str:
