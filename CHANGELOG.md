@@ -19,9 +19,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Fixed
 - The push gate in `hooks/_gate_core.py` no longer denies every plain
   `git push` while `GIT_CONFIG_PARAMETERS` is set. The native config reader
-  now passes the variable to Git. Git parses the `-c` settings there, and a
-  forced `remote.<name>.push` refspec among them gets the destination
-  check. A value Git cannot parse still denies as unreadable config.
+  now passes the variable to Git. Git parses each `-c` setting there. A
+  forced `remote.<name>.push` refspec in the variable gets the destination
+  check. A malformed value still denies as unreadable config.
   `tests/test_push_config_parameters.py` backs the change. The parameters
   test in `tests/test_configured_push_refspec.py` now expects an ask for a
   forced feature refspec.
