@@ -97,9 +97,15 @@ class ConfiguredPushRefspecTest(unittest.TestCase):
                 self.assertIn(CONFIG_KEY, reason)
 
     def test_unforced_configured_refspec_unchanged(self):
-        expected = [self.verdict(args) for args in PLAIN_PUSHES]
+        """Dropping the `+` from a denied refspec clears the deny."""
+        self.configure_push(STABLE_REFSPECS[0])
+        for args in PLAIN_PUSHES:
+            with self.subTest(args=args, refspec=STABLE_REFSPECS[0]):
+                self.assertEqual(self.verdict(args)[0], "deny")
         self.configure_push(UNFORCED_STABLE_REFSPEC)
-        self.assertEqual([self.verdict(args) for args in PLAIN_PUSHES], expected)
+        for args in PLAIN_PUSHES:
+            with self.subTest(args=args, refspec=UNFORCED_STABLE_REFSPEC):
+                self.assertEqual(self.verdict(args), ("", ""))
 
     def test_unreadable_push_config_denies(self):
         (self.root / ".git" / "config").write_text(MALFORMED_CONFIG, encoding="utf-8")
@@ -119,12 +125,17 @@ class ConfiguredPushRefspecTest(unittest.TestCase):
     def test_push_remote_config_selects_remote(self):
         """pushRemote and pushDefault pick the remote whose refspecs apply."""
         run_git(self.root, "remote", "add", "fork", "https://github.com/example/fork")
+        self.configure_push(FEATURE_REFSPEC)
         run_git(self.root, "config", "remote.fork.push", STABLE_REFSPECS[0])
-        self.assertEqual(self.verdict(["push"]), ("", ""))
+        self.assertEqual(self.verdict(["push"])[0], "ask")
         for key in ("remote.pushDefault", f"branch.{FEATURE_BRANCH}.pushRemote"):
             with self.subTest(key=key):
                 run_git(self.root, "config", key, "fork")
-                self.assertEqual(self.verdict(["push"])[0], "deny")
+                decision, reason = self.verdict(["push"])
+                self.assertEqual(decision, "deny")
+                self.assertIn("remote.fork.push", reason)
+                run_git(self.root, "config", key, "origin")
+                self.assertEqual(self.verdict(["push"])[0], "ask")
                 run_git(self.root, "config", "--unset", key)
 
     def test_repo_option_selects_remote(self):
