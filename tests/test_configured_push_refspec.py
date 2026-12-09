@@ -127,7 +127,7 @@ class ConfiguredPushRefspecTest(unittest.TestCase):
         run_git(self.root, "remote", "add", "fork", "https://github.com/example/fork")
         self.configure_push(FEATURE_REFSPEC)
         run_git(self.root, "config", "remote.fork.push", STABLE_REFSPECS[0])
-        self.assertEqual(self.verdict(["push"])[0], "ask")
+        self.assert_origin_asks()
         for key in ("remote.pushDefault", f"branch.{FEATURE_BRANCH}.pushRemote"):
             with self.subTest(key=key):
                 run_git(self.root, "config", key, "fork")
@@ -135,8 +135,14 @@ class ConfiguredPushRefspecTest(unittest.TestCase):
                 self.assertEqual(decision, "deny")
                 self.assertIn("remote.fork.push", reason)
                 run_git(self.root, "config", key, "origin")
-                self.assertEqual(self.verdict(["push"])[0], "ask")
+                self.assert_origin_asks()
                 run_git(self.root, "config", "--unset", key)
+
+    def assert_origin_asks(self) -> None:
+        """Assert a plain push asks and the reason names the origin refspecs."""
+        decision, reason = self.verdict(["push"])
+        self.assertEqual(decision, "ask")
+        self.assertIn(CONFIG_KEY, reason)
 
     def test_repo_option_selects_remote(self):
         self.configure_push(STABLE_REFSPECS[0])

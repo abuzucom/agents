@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.12] (2026-12-09)
+## [2.79.13] (2026-12-09)
 
 ### Fixed
 - The push gate in `hooks/_gate_core.py` matches config subsections by
@@ -26,7 +26,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `tests/test_configured_push_refspec.py` now tells a correct push remote
   lookup from a broken one. The `origin` and `fork` remotes carry refspecs
   with different verdicts. The unforced refspec case starts from a denied
-  forced refspec and checks that the deny clears.
+  forced refspec and checks that the deny clears. Each ask in the remote
+  selection test also checks that the reason names `remote.origin.push`.
 
 ## [2.79.10] (2026-12-08)
 
