@@ -14,6 +14,16 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.79.11] (2026-12-09)
+
+### Fixed
+- The command gate no longer resolves the `rg` pattern operand as a path. On
+  Windows a regex escape such as `\bword` resolved to the drive root and asked.
+- Every `rg` path operand must exist inside the repository. A missing name or
+  a dangling link asks. A pattern from `-e` or a `--files` call leaves every
+  positional operand a path.
+- `tests/test_search_pattern_operand.py` backs the pattern and path split.
+
 ## [2.79.10] (2026-12-08)
 
 ### Added

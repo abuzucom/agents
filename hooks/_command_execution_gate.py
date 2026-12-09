@@ -69,6 +69,12 @@ SEARCH_FLAGS = frozenset({
     "-n", "--line-number", "-l", "--files-with-matches", "-i", "--ignore-case",
     "-F", "--fixed-strings", "--files", "--hidden", "-g", "--glob", "-e", "--regexp", "--",
 })
+# These rg flags consume the next token as their value.
+SEARCH_VALUE_FLAGS = frozenset({"-g", "--glob", "-e", "--regexp"})
+# A pattern flag value replaces the first positional pattern, so every positional names a path.
+SEARCH_PATTERN_FLAGS = frozenset({"-e", "--regexp"})
+# --files lists file names and takes no pattern, so every positional names a path.
+SEARCH_PATTERNLESS_FLAGS = frozenset({"--files"})
 # The cap bounds token matching for one command part. Listed script shapes hold at most six
 # tokens. The room above that serves path lists.
 MAX_WORKFLOW_ARGUMENTS = 64
@@ -1370,13 +1376,43 @@ def _search_verdict(tokens: list, project_dir: str) -> tuple:
     if (not _search_stays_in_repository(arguments) or any(map(_has_brace_expansion, arguments))
             or _search_glob_in(arguments)):
         return ASK, "", True
-    # Resolution follows links, so a repository link to an outside file asks. A name that matches
-    # no file, such as a pattern, reads nothing. rg skips links below a folder operand unless -L
-    # is given, and -L is not a listed flag. The raw token resolves without backslash
-    # normalization, so a regex escape such as `\bword` stays a missing name.
-    operands = (token for token in arguments if not token.startswith("-"))
-    contained = all(_resolved_path_verdict(project_dir, token)[0] == ALLOW for token in operands)
+    # The pattern names no file, so only path operands resolve. On Windows a regex escape such
+    # as `\bword` would otherwise resolve to the drive root. rg skips links below a folder
+    # operand unless -L is given, and -L is not a listed flag.
+    operands = _search_path_operands(arguments)
+    contained = all(_search_path_verdict(project_dir, token) == ALLOW for token in operands)
     return (ALLOW if contained else ASK), "", True
+
+
+def _search_path_operands(arguments: list) -> list:
+    """Return the rg operands that name paths, without the pattern and flag values."""
+    positionals = []
+    pattern_supplied = False
+    options_ended = False
+    index = 0
+    while index < len(arguments):
+        token = arguments[index]
+        index += 1
+        if options_ended or not token.startswith("-"):
+            positionals.append(token)
+        elif token == END_OF_OPTIONS:
+            options_ended = True
+        elif token in SEARCH_VALUE_FLAGS:
+            pattern_supplied = pattern_supplied or token in SEARCH_PATTERN_FLAGS
+            index += 1
+        elif token in SEARCH_PATTERNLESS_FLAGS:
+            pattern_supplied = True
+    return positionals if pattern_supplied else positionals[1:]
+
+
+def _search_path_verdict(project_dir: str, name: str) -> str:
+    """Return ALLOW for an rg path operand that exists inside the repository, else ASK."""
+    # A missing name or a dangling link asks. A link created after the check could otherwise
+    # point outside the repository. The raw token resolves without backslash normalization.
+    path = core.resolved_under(project_dir, name)
+    if path is None or not os.path.exists(path):
+        return ASK
+    return _resolved_path_verdict(project_dir, name)[0]
 
 
 def _search_glob_in(arguments: list) -> bool:

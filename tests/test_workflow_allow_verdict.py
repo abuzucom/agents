@@ -380,6 +380,7 @@ class AllowVerdictHookTest(unittest.TestCase):
         (self.root / "scripts").mkdir()
         for name in ("check_changelog.py", "sync.py"):
             (self.root / "scripts" / name).write_text("", encoding="utf-8")
+        (self.root / "README.md").write_text("branch\n", encoding="utf-8")
 
     def set_branch(self, name: str) -> None:
         """Point the fixture HEAD at one branch."""
