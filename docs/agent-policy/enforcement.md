@@ -48,6 +48,7 @@ GitHub CLI lookup, unsafe GitHub HTTP substitutes, credential manager access,
 browser token recovery, and incomplete policy loading.
 A forced push with no named destination denies.
 A forced `remote.<name>.push` refspec to a stable branch denies.
+A true `remote.<name>.mirror` denies a plain push.
 
 The command gate denies serial full-suite unittest discovery when
 `scripts/run_tests.py` exists as a regular file or a link to one. A start

@@ -14,9 +14,19 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.18] (2026-12-11)
+## [2.79.20] (2026-12-11)
 
 ### Fixed
+- The push gate in `hooks/_gate_core.py` denies a plain `git push` when
+  `remote.<name>.mirror` is true for the resolved remote. Git treats that
+  push as `git push --mirror`. The gate reads the key from config files,
+  `-c` settings, `GIT_CONFIG_COUNT` vectors, and `GIT_CONFIG_PARAMETERS`.
+  A value Git rejects as a boolean denies as unreadable config. A bare key
+  and an empty value both deny. `tests/test_push_mirror_config.py` backs
+  the change. `tests/test_push_mirror_integer_values.py` covers integer
+  values with a `k`, `m`, or `g` unit suffix. `docs/agent-policy/enforcement.md` states the deny.
+  `docs/agent-policy/adoption.md` drops a sentence that
+  `docs/agent-policy/security.md` already states.
 - `tests/test_push_config_edge_cases.py` covers four push config shapes.
   A forced stable value denies among several `remote.<name>.push` values.
   A remote operand beats `remote.pushDefault`. A detached HEAD skips the
