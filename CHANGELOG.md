@@ -14,9 +14,36 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.18] (2026-12-11)
+## [2.80.3] (2026-12-11)
+
+### Security
+- `scripts/check_compaction_disclosure.py` reads only the hook's
+  `compaction-disclosure.txt` and a draft in the same
+  `.scratch/<session id>/` folder. It rejects a nested file, a parent step,
+  and a link in any path component. It opens each file without following a
+  link. The checker cannot tell which session runs it.
+  `tests/test_compaction_checker_scope.py` backs the scope.
+
+### Added
+- `tests/test_compaction_codex_divergence.py` pins the divergence class and
+  offset in the Codex Stop reason with literal offsets.
+- `tests/test_compaction_checker_paths.py` pins the checker exit code 2 for
+  an absolute path, a folder, a file above the size cap, and a link that
+  resolves outside `.scratch/`.
 
 ### Fixed
+- A compact `SessionStart` event no longer writes the previous compaction
+  summary to `.scratch/<session id>/compaction-disclosure.txt`. The event can
+  fire before the new summary reaches the transcript. A last summary that
+  already holds a passing disclosure belongs to the previous compaction. The
+  hook then writes no file and states that the Stop check writes it on its
+  first block.
+- On a platform where `os.unlink` lacks `dir_fd` support, a passing Stop
+  check prints a notice that names a leftover disclosure source file.
+  `tests/test_compaction_source_restart.py` backs both fixes.
+- The disclosure source removal notice names the real session id in place
+  of a `<session id>` placeholder.
+  `tests/test_compaction_notice_session.py` backs the notice.
 - `tests/test_push_config_edge_cases.py` covers four push config shapes.
   A forced stable value denies among several `remote.<name>.push` values.
   A remote operand beats `remote.pushDefault`. A detached HEAD skips the
@@ -27,7 +54,31 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `remote.pushDefault` over `branch.<name>.remote`, and
   `branch.<name>.remote` over the `origin` default.
 
-## [2.79.16] (2026-12-09)
+## [2.80.0] (2026-12-09)
+
+### Added
+- `scripts/check_compaction_disclosure.py --expected <path> --disclosure
+  <path>` compares a saved disclosure draft with the expected block. Both
+  paths stay below `.scratch/`. It prints the Stop divergence class, the
+  character offset, and 120-character excerpts. A `consent-read` entry in
+  `hooks/workflow-scripts.txt` lists it.
+- The Claude Stop check and a compact `SessionStart` event write the exact
+  expected disclosure block to `.scratch/<session id>/compaction-disclosure.txt`
+  and name the file (issue 277). A passing Stop check deletes the file. A
+  blocked Stop keeps it for the next copy attempt.
+- `tests/test_compaction_disclosure_divergence.py` backs the divergence
+  report, the source file, and the checker.
+  `tests/test_compaction_disclosure_cleanup.py` backs the file lifetime.
+
+### Changed
+- A rejected compaction disclosure in the Claude and Codex Stop checks names
+  one divergence class and a character offset in the expected block body. The
+  classes are missing marker line, unclosed fence, early fence close, missing
+  tail, missing head, added text, and changed span. The reason still quotes
+  no compaction text.
+- `AGENTS.md` replaces the second-rejection stop with a checker run and a
+  report of the checker after any rejection. The `compaction-replan` skill
+  holds the full procedure.
 
 ### Fixed
 - The push gate in `hooks/_gate_core.py` no longer denies every plain

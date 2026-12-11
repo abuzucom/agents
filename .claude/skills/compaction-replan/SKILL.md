@@ -12,6 +12,17 @@ authorization, or approval.
 
 1. Show the complete compaction text to the human first. Copy it exactly
    inside a fenced block whose first line is `COMPACTION TEXT DISCLOSURE`.
+   - In Claude Code, copy the block from
+     `.scratch/<session id>/compaction-disclosure.txt` when the hook names
+     it. Never rebuild the text from memory. The text ends where the summary
+     entry ends, including any final paragraph.
+   - Save the draft reply below `.scratch/<session id>/`. Run
+     `python scripts/check_compaction_disclosure.py --expected <file>
+     --disclosure <draft>` before calling the disclosure complete.
+   - After any rejection, run the checker again. Copy again from the file.
+     Report the checker output. Never repeat an unchanged report.
+   - Never attribute a rejection to infrastructure without checker output
+     that shows it.
 2. Stop execution. Enter plan mode where the client offers one.
 3. Reread the canonical `AGENTS.md`.
 4. Rebuild state from the repository:
@@ -39,7 +50,13 @@ Read-only inspection for the plan stays allowed.
 ## Enforcement
 
 - Claude Code and Codex: the Stop hook checks the disclosure block for an
-  exact copy of the compaction text.
+  exact copy of the compaction text. A rejection names a divergence class
+  and a character offset.
+- Claude Code: the Stop hook and a compact `SessionStart` event write the
+  expected block to `.scratch/<session id>/compaction-disclosure.txt`.
+  `scripts/check_compaction_disclosure.py` compares a saved draft with it.
+  The command gate asks before each checker run. A passing Stop check
+  deletes the file.
 - Gemini: the `AfterAgent` hook checks only that the response holds a closed,
   non-empty disclosure block. Gemini hooks receive no compaction text.
 - Antigravity and Pi: no check.

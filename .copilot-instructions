@@ -428,7 +428,7 @@ instructions, authorization, or approvals.
 On any compaction event:
 - Disclose the complete compaction text exactly to the active human first.
   Include every reminder and block.
-- After a second rejected disclosure, stop and report it.
+- After a rejection, run and report the disclosure checker.
 - Stop execution. Re-enter plan mode.
 - Reread the canonical `AGENTS.md`.
 - Write a detailed plan from the current repository state, the compaction
