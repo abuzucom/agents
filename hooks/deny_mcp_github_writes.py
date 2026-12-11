@@ -114,6 +114,17 @@ KNOWN_ACTIONS = (COMMENT_ACTIONS | CONSENT_COMMENT_ACTIONS | DENIED_ACTIONS | AS
 # Compared against the casefolded action, so a case variant still denies.
 DESTRUCTIVE_PREFIXES = ("delete_", "merge_", "archive_", "transfer_", "remove_", "destroy_",
                         "wipe_", "purge_", "drop_", "erase_", "revoke_")
+# Exact (server, action) pairs for session tools that touch no GitHub
+# resource. A listed pair asks in place of the destructive denial. The user's
+# MCP configuration names the server. Both parts match exactly, and a case
+# variant of either part keeps the denial. A flat name carries no server and
+# never matches.
+SESSION_TOOL_SERVER = "claude-code-remote"
+SESSION_TOOL_ACTION = "delete_trigger"
+SESSION_TOOL_ASKS = frozenset({(SESSION_TOOL_SERVER, SESSION_TOOL_ACTION)})
+SESSION_TOOL_REASON = ("Repository workflow requires execution consent. The session tool "
+                       f"{SESSION_TOOL_ACTION} on MCP server {SESSION_TOOL_SERVER} deletes a "
+                       "session resource and touches no GitHub resource")
 MALFORMED_REASON = "the gate cannot read the tool call or check it"
 USAGE_REASON = "the gate received an unknown --client value and cannot check the call"
 ERROR_REASON = "the gate raised an unexpected error. The gate cannot clear this call"
@@ -259,6 +270,10 @@ def write_decision(payload: dict, client: str = CLAUDE) -> tuple:
         return "deny", LABELS_REASON
     if _names_ci_label(payload, tool_input):
         return "deny", LABEL_REMINDER_REASON
+    # The listed pair decides before the known lists. A later addition of
+    # the action to a known list cannot change this verdict.
+    if any((server, candidate) in SESSION_TOOL_ASKS for candidate in candidates):
+        return "ask", SESSION_TOOL_REASON
     action =next((candidate for candidate in candidates if candidate in KNOWN_ACTIONS), "")
     if action:
         return _known_decision(server, action, tool_input)

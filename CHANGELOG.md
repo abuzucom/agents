@@ -14,9 +14,30 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.18] (2026-12-11)
+## [2.79.19] (2026-12-11)
+
+### Added
+- `tests/test_git_builtin_subcommands.py` covers `git merge-base` and
+  `git merge-tree` verdicts in the shell gates and in plan mode. It also
+  covers a merge driver set in repository config and the set membership of
+  both subcommands.
+- `tests/test_mcp_session_tool_ask.py` covers the consent prompt for the
+  session reminder delete tool, its reason text, the denial on every other
+  server, and the denial in clients without a consent prompt.
 
 ### Fixed
+- The shell gates resolve `git merge-base` and `git merge-tree` as built-in
+  subcommands. Git never lets an alias shadow a built-in. `merge-base`
+  joins `READ_SUBCOMMANDS`. `merge-tree` sits in
+  `DRIVER_CHECKED_INSPECTIONS` and receives the read config check because it
+  runs configured merge drivers. It writes unreachable objects only. Plan
+  mode permits no object write and still refuses `merge-tree`.
+- `hooks/deny_mcp_github_writes.py` asks for consent on `delete_trigger`
+  from the `claude-code-remote` server. The tool cancels a session reminder
+  and touches no GitHub resource. The gate checks the exact pair before the
+  known action lists. The consent reason names the server and the tool. A
+  case variant of either name keeps the denial. Clients without a consent
+  prompt still deny.
 - `tests/test_push_config_edge_cases.py` covers four push config shapes.
   A forced stable value denies among several `remote.<name>.push` values.
   A remote operand beats `remote.pushDefault`. A detached HEAD skips the

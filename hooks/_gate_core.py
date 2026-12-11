@@ -697,7 +697,13 @@ def push_verdict(args: list, cwd: str = "", global_args: list = None,
 
 
 READ_SUBCOMMANDS = frozenset({"status", "diff", "log", "show", "blame",
-                              "grep", "shortlog", "whatchanged"})
+                              "grep", "shortlog", "whatchanged", "merge-base"})
+# merge-tree writes unreachable objects only and moves no ref, index entry,
+# or working tree file. It runs any configured merge driver, so it gets the
+# same config check as a read. Plan mode permits no object write. The set
+# stays out of READ_SUBCOMMANDS, so plan mode still refuses merge-tree.
+DRIVER_CHECKED_INSPECTIONS = frozenset({"merge-tree"})
+READ_VERDICT_SUBCOMMANDS = READ_SUBCOMMANDS | DRIVER_CHECKED_INSPECTIONS
 PLAN_MODE = "plan"
 # Plan mode keeps these inspection-only subcommands open. Each one reads
 # objects, refs, or the index without writing any of them.
@@ -726,7 +732,7 @@ KNOWN_SUBCOMMANDS = frozenset({
     "clean", "filter-repo",
     "cat-file", "hash-object", "check-attr", "replace", "update-index",
     "apply", "am", "format-patch", "archive", "gc", "reflog", "notes",
-}) | READ_SUBCOMMANDS
+}) | READ_VERDICT_SUBCOMMANDS
 
 
 ALIAS_CYCLE = "cycle"
@@ -788,7 +794,7 @@ def _git_resolution_verdict(subcommand: str, rest: list, args: list,
     if not subcommand or is_ambiguous(subcommand):
         return "ask", ("git with an unresolved subcommand: the gate cannot "
                        "tell what this runs")
-    if subcommand in READ_SUBCOMMANDS:
+    if subcommand in READ_VERDICT_SUBCOMMANDS:
         return git_read_verdict(args, cwd, environment)
     if subcommand in KNOWN_SUBCOMMANDS:
         return None
