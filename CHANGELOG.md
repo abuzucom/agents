@@ -14,9 +14,13 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.17] (2026-12-11)
+## [2.79.18] (2026-12-11)
 
 ### Fixed
+- `tests/test_push_config_edge_cases.py` covers four push config shapes.
+  A forced stable value denies among several `remote.<name>.push` values.
+  A remote operand beats `remote.pushDefault`. A detached HEAD skips the
+  `branch.<name>.*` keys. The last repeated `remote.pushDefault` wins.
 - `tests/test_push_remote_precedence.py` pins the order in which the push
   gate picks a remote. Each case sets two competing keys at once:
   `branch.<name>.pushRemote` over `remote.pushDefault`,
