@@ -14,9 +14,42 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.13] (2026-12-09)
+## [2.79.18] (2026-12-11)
 
 ### Fixed
+- `tests/test_push_config_edge_cases.py` covers four push config shapes.
+  A forced stable value denies among several `remote.<name>.push` values.
+  A remote operand beats `remote.pushDefault`. A detached HEAD skips the
+  `branch.<name>.*` keys. The last repeated `remote.pushDefault` wins.
+- `tests/test_push_remote_precedence.py` pins the order in which the push
+  gate picks a remote. Each case sets two competing keys at once:
+  `branch.<name>.pushRemote` over `remote.pushDefault`,
+  `remote.pushDefault` over `branch.<name>.remote`, and
+  `branch.<name>.remote` over the `origin` default.
+
+## [2.79.16] (2026-12-09)
+
+### Fixed
+- The push gate in `hooks/_gate_core.py` no longer denies every plain
+  `git push` while `GIT_CONFIG_PARAMETERS` is set. The native config reader
+  now passes the variable to Git. Git parses each `-c` setting there. A
+  forced `remote.<name>.push` refspec in the variable gets the destination
+  check. A malformed value still denies as unreadable config.
+  `tests/test_push_config_parameters.py` backs the change. The parameters
+  test in `tests/test_configured_push_refspec.py` now expects an ask for a
+  forced feature refspec.
+- The push gate in `hooks/_gate_core.py` matches config subsections by
+  exact case. Git treats a branch or remote name in a config key as
+  case-sensitive. A `branch.<name>.pushRemote` entry for another branch
+  case no longer selects the push remote. A `remote.<name>.push` entry for
+  another remote case no longer applies its refspecs.
+  `tests/test_push_config_subsection_case.py` backs the change.
+- `tests/test_configured_push_refspec.py` now tells a correct push remote
+  lookup from a broken one. The `origin` and `fork` remotes carry refspecs
+  with different verdicts. The unforced refspec case starts from a denied
+  forced refspec and checks that the deny clears. Each ask in the remote
+  selection test also checks that the reason names `remote.origin.push`.
+  The forced half of the unforced refspec case checks the same reason key.
 - `tests/test_prefix_assignment_gate.py` checks the gate names by exact
   match instead of a suffix match.
 - One link resolution decides each `rg` path operand.
@@ -98,6 +131,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   policy stays below the size limit.
 
 ### Fixed
+- A plain `git push` applies the forced `remote.<name>.push` refspecs from
+  Git config. The shared push gate in `hooks/_gate_core.py` now reads those
+  refspecs through the native config reader, `-c` settings and
+  `GIT_CONFIG_COUNT` vectors included. A stable or wildcard destination denies. A feature
+  destination asks. An unreadable config or `GIT_CONFIG_PARAMETERS` denies.
+  `tests/test_configured_push_refspec.py` backs the change.
+  `docs/agent-policy/enforcement.md` states the deny and merges two
+  sentences on the `&` split without a change in meaning.
+  `hook-coverage-baseline.json` records one unreached statement in
+  `_parse_git_config_path`. The malformed config test reaches the other.
 - The command gate denies a command segment with a `PATH`,
   `GIT_EXEC_PATH`, `LD_*`, or `DYLD_*` prefix assignment. The denial
   covers every program and the `env` wrapper. `LD_PRELOAD` before `cat`

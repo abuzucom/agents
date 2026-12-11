@@ -915,6 +915,7 @@ The gates refuse destructive commands, unsafe infrastructure access, direct
 GitHub CLI lookup, unsafe GitHub HTTP substitutes, credential manager access,
 browser token recovery, and incomplete policy loading.
 A forced push with no named destination denies.
+A forced `remote.<name>.push` refspec to a stable branch denies.
 
 The command gate denies serial full-suite unittest discovery when
 `scripts/run_tests.py` exists as a regular file or a link to one. A start
@@ -952,9 +953,9 @@ missing shared modules are policy outcomes. They are not defects.
 
 An unquoted `&` inside a URL query string splits the command in Bash. The
 Bash gate reports that split as malformed input instead of a policy block
-when the gate allows the quoted command. The report names that command. The
-report permits one corrected submission. A split that the gate still denies
-once quoted keeps the standard denial. Every other `&` keeps it as well.
+when the gate allows the quoted command. The report names that command and
+permits one corrected submission. Every other `&` split keeps the standard
+denial.
 
 Run:
 

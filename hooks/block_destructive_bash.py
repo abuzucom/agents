@@ -18,14 +18,15 @@ Two outcomes, because two different rules are in play:
 
 `deny` covers commands with no legitimate form in this workflow: a recursive
 `rm` aimed at `/`, `~`, or `$HOME`, `git push --mirror`, and a forced push
-to a stable branch or `master` or with no named destination. It prints the
+to a stable branch or `master` or with no named destination. A forced
+`remote.<name>.push` refspec in Git config counts as well. It prints the
 reason on stderr and exits 2, so the block holds wherever stdout JSON is
 ignored.
 
 `ask` covers acts that are legitimate with the user's consent and forbidden
 without it: a recursive `rm` against any other target, a forced push to a
 named feature branch through `--force`, `-f`, the `--force-with-lease`
-family, or a `+` refspec, `git reset --hard`, `git push --delete`,
+family, or a `+` refspec from the command line or config, `git reset --hard`, `git push --delete`,
 `git commit --amend`, `git rebase`, and
 `git filter-branch`. Routing these through the permission prompt puts the
 decision where AGENTS.md puts it, with the human, at the act. Rule 2 carries

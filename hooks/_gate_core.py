@@ -301,20 +301,39 @@ def _names_tag_namespace(side: str) -> bool:
     return folded.startswith(TAG_REF_PREFIX) or folded.startswith(TAG_SHORTHAND_PREFIX)
 
 
-def _push_refspecs(args: list) -> list:
-    """Return the refspec operands of a git push, without the remote."""
-    operands, index, remote_named = [], 0, False
+def _push_operands(args: list) -> tuple:
+    """Return the non-option operands of a git push and the `--repo` value.
+
+    The `--repo` value is None when the option is absent.
+    """
+    operands, index, repository = [], 0, None
     while index < len(args):
         token = args[index]
-        name = token.split("=", 1)[0]
+        name, separator, attached = token.partition("=")
         named_option = any(long_option_matches(name, option) for option in PUSH_VALUE_OPTIONS)
-        remote_named = remote_named or long_option_matches(name, "--repo")
-        if token == "-o" or (named_option and "=" not in token):
+        if long_option_matches(name, "--repo"):
+            following = args[index + 1] if index + 1 < len(args) else ""
+            repository = attached if separator else following
+        if token == "-o" or (named_option and not separator):
             index += 1
         elif not token.startswith("-"):
             operands.append(token)
         index += 1
-    return operands if remote_named else operands[1:]
+    return operands, repository
+
+
+def _push_refspecs(args: list) -> list:
+    """Return the refspec operands of a git push, without the remote."""
+    operands, repository = _push_operands(args)
+    return operands if repository is not None else operands[1:]
+
+
+def _push_remote_operand(args: list) -> str:
+    """Return the remote a git push names, or '' when it names none."""
+    operands, repository = _push_operands(args)
+    if repository is not None:
+        return repository
+    return operands[0] if operands else ""
 
 
 def _is_unsafe_ref_name(name: str) -> bool:
@@ -419,6 +438,15 @@ REPOSITORY_LOCATION_RECOVERY_STEP = ("Fix the repository location, then name a "
                                      "feature branch destination")
 FORCED_EVERY_BRANCH_REASON = ("a forced git push of every branch includes the stable "
                               "branches. Push one named feature branch instead")
+# Git pushes to origin when no operand or config names another remote.
+DEFAULT_PUSH_REMOTE = "origin"
+CONFIGURED_PUSH_KEY = "remote.{}.push"
+CONFIGURED_PUSH_DENY_REASON = "`{}` in Git config holds a forced refspec, and {}"
+CONFIGURED_PUSH_ASK_REASON = ("`{}` in Git config holds a forced refspec. The push "
+                              "rewrites published history on the configured feature branch")
+CONFIGURED_PUSH_UNREADABLE_REASON = ("a git push with no refspec reads `remote.<name>.push` "
+                                     "from Git config, and the gate could not read it ({}). "
+                                     "Fix the config, then name the refspec on the command line")
 
 
 def _push_flag_tokens(args: list) -> list:
@@ -474,7 +502,12 @@ def _head_git_dir(state: dict) -> str:
 
 
 def _current_branch_name(state: dict) -> str:
-    """Return the branch the target repository HEAD names, or '' for none."""
+    """Return the casefolded branch the target HEAD names, or '' for none."""
+    return _current_branch_ref(state).casefold()
+
+
+def _current_branch_ref(state: dict) -> str:
+    """Return the branch the target repository HEAD names with its case, or ''."""
     git_dir = _head_git_dir(state)
     if not git_dir:
         return ""
@@ -487,7 +520,7 @@ def _current_branch_name(state: dict) -> str:
     text = raw.decode("utf-8", errors="replace").strip()
     if len(raw) > MAX_HEAD_FILE_BYTES or not text.startswith(HEAD_BRANCH_PREFIX):
         return ""
-    return text[len(HEAD_BRANCH_PREFIX):].casefold()
+    return text[len(HEAD_BRANCH_PREFIX):]
 
 
 def _forced_destination_reason(destinations: list, cwd: str, global_args: list,
@@ -516,6 +549,88 @@ def _forced_destination_reason(destinations: list, cwd: str, global_args: list,
     return ""
 
 
+def _config_values(pairs: list, section: str, subsection: str, variable: str) -> list:
+    """Return every config value for one key, in Git's read order.
+
+    Git matches section and variable names without case. A subsection, such
+    as a branch or remote name, matches only with its exact case.
+    """
+    matches = []
+    for key, value in pairs:
+        head, _dot, tail = key.partition(".")
+        middle, _dot, name = tail.rpartition(".")
+        if (head.casefold() == section and name.casefold() == variable
+                and middle == subsection):
+            matches.append(value)
+    return matches
+
+
+def _config_value(pairs: list, section: str, subsection: str, variable: str) -> str:
+    """Return the last config value for one key, or '' for none."""
+    values = _config_values(pairs, section, subsection, variable)
+    return values[-1] if values else ""
+
+
+def _push_remote_name(args: list, pairs: list, state: dict) -> str:
+    """Return the remote a git push writes, resolved the way Git resolves it."""
+    explicit = _push_remote_operand(args)
+    if explicit:
+        return explicit
+    branch = _current_branch_ref(state)
+    lookups = ((("branch", branch, "pushremote"), ("remote", "", "pushdefault"),
+                ("branch", branch, "remote"))
+               if branch else (("remote", "", "pushdefault"),))
+    for section, subsection, variable in lookups:
+        value = _config_value(pairs, section, subsection, variable)
+        if value:
+            return value
+    return DEFAULT_PUSH_REMOTE
+
+
+def _configured_push_pairs(cwd: str, global_args: list, environment: list) -> tuple:
+    """Return (pairs, state, reason) for the config a plain git push reads."""
+    config_environment = dict(os.environ)
+    config_environment.update(_assignment_map(environment or []))
+    state, reason = _git_global_state(global_args or [], cwd,
+                                      _git_environment(environment or []))
+    if state is None:
+        return None, None, f"{reason}. {REPOSITORY_LOCATION_RECOVERY_STEP}"
+    settings, reason = _environment_config(config_environment)
+    if settings is None:
+        return None, None, CONFIGURED_PUSH_UNREADABLE_REASON.format(reason)
+    try:
+        # Git parses GIT_CONFIG_PARAMETERS itself. A value it cannot parse
+        # fails the read, and the push denies as unreadable config.
+        pairs = _native_config_pairs(state, config_environment, keep_parameters=True)
+    except (OSError, UnicodeError, ValueError, subprocess.TimeoutExpired) as error:
+        return None, None, CONFIGURED_PUSH_UNREADABLE_REASON.format(sanitize(str(error)))
+    return pairs, state, ""
+
+
+def _configured_push_verdict(args: list, cwd: str, global_args: list,
+                             environment: list) -> tuple:
+    """Check the forced `remote.<name>.push` refspecs a plain git push applies.
+
+    Git reads that config only when the command names no refspec. A `+`
+    refspec there forces the update with no force flag on the command line.
+    A config the gate cannot read denies, because the push stays unclassified.
+    """
+    pairs, state, reason = _configured_push_pairs(cwd, global_args, environment)
+    if pairs is None:
+        return "deny", reason
+    remote = _push_remote_name(args, pairs, state)
+    key = CONFIGURED_PUSH_KEY.format(remote)
+    forced = [value.strip() for value in _config_values(pairs, "remote", remote, "push")
+              if value.strip().startswith("+")]
+    if not forced:
+        return "", ""
+    reason = _forced_destination_reason(
+        [_push_destination_name(spec) for spec in forced], cwd, global_args, environment)
+    if reason:
+        return "deny", CONFIGURED_PUSH_DENY_REASON.format(sanitize(key), reason)
+    return "ask", CONFIGURED_PUSH_ASK_REASON.format(sanitize(key))
+
+
 def forced_push_destination_verdict(args: list, cwd: str = "", global_args: list = None,
                                     environment: list = None) -> tuple:
     """Deny a forced git push to a stable or unnamed destination.
@@ -523,7 +638,9 @@ def forced_push_destination_verdict(args: list, cwd: str = "", global_args: list
     The branch gate reads only the local branch. A forced refspec can still
     write a remote stable branch, so this check reads the destination. A
     forced push without a destination follows the configured upstream, which
-    the gate does not resolve, so it denies.
+    the gate does not resolve, so it denies. A push with no refspec and no
+    force flag applies the forced `remote.<name>.push` refspecs from config.
+    A feature destination there returns ask instead of an empty verdict.
     """
     flags = _push_flag_tokens(args)
     flag_forced = _push_flags_force(flags)
@@ -531,10 +648,13 @@ def forced_push_destination_verdict(args: list, cwd: str = "", global_args: list
     if any(long_option_matches(token.split("=", 1)[0], "--mirror") for token in flags):
         return "deny", FORCED_EVERY_BRANCH_REASON
     forced = [spec for spec in refspecs if flag_forced or spec.startswith("+")]
+    every_branch = any(long_option_matches(token.split("=", 1)[0], option)
+                       for token in flags for option in PUSH_EVERY_BRANCH_OPTIONS)
     if not flag_forced and not forced:
-        return "", ""
-    if any(long_option_matches(token.split("=", 1)[0], option)
-           for token in flags for option in PUSH_EVERY_BRANCH_OPTIONS):
+        if refspecs or every_branch:
+            return "", ""
+        return _configured_push_verdict(args, cwd, global_args, environment)
+    if every_branch:
         return "deny", FORCED_EVERY_BRANCH_REASON
     if not refspecs:
         return "deny", FORCED_UNNAMED_PUSH_REASON
@@ -562,7 +682,7 @@ def push_verdict(args: list, cwd: str = "", global_args: list = None,
     destination_decision = forced_push_destination_verdict(args, cwd, global_args, environment)
     if destination_decision[0] == "deny":
         return destination_decision
-    ask = tag_decision[1]
+    ask = tag_decision[1] or (destination_decision[1] if destination_decision[0] == "ask" else "")
     for token in args:
         name = token.split("=", 1)[0]
         if long_option_matches(name, "--force") or (is_short_group(token) and "f" in token):
@@ -4689,12 +4809,17 @@ def _run_config_reader(command: list, environment: dict) -> bytes:
         return output[0]
 
 
-def _config_read_environment(environment: dict) -> dict:
-    """Preserve config selection without inheriting tracing, redirection, or loader controls."""
+def _config_read_environment(environment: dict, keep_parameters: bool = False) -> dict:
+    """Preserve config selection without inheriting tracing, redirection, or loader controls.
+
+    `keep_parameters` also passes GIT_CONFIG_PARAMETERS, so Git lists those
+    `-c` settings in the read.
+    """
     selected = {
         name: value for name, value in environment.items()
         if name.upper() in CONFIG_READ_ENVIRONMENT
         or name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
+        or (keep_parameters and name == "GIT_CONFIG_PARAMETERS")
     }
     selected.update({"GIT_PAGER": "", "PAGER": "", "GIT_TERMINAL_PROMPT": "0",
                      "GIT_OPTIONAL_LOCKS": "0", "GIT_TRACE": "0", "GIT_TRACE2": "0",
@@ -4705,7 +4830,16 @@ def _config_read_environment(environment: dict) -> dict:
 
 def _branch_config_entries(state: dict, environment: dict) -> dict:
     """Read effective aliases through the fixed native config operation."""
-    environment = _config_read_environment(environment)
+    return dict(_native_config_pairs(state, environment))
+
+
+def _native_config_pairs(state: dict, environment: dict, keep_parameters: bool = False) -> list:
+    """Return every effective config (key, value) pair in Git's order.
+
+    Multi-valued keys such as `remote.<name>.push` keep every value.
+    `keep_parameters` includes the settings in GIT_CONFIG_PARAMETERS.
+    """
+    environment = _config_read_environment(environment, keep_parameters)
     for variable, key in (("GIT_DIR", "git_dir"), ("GIT_WORK_TREE", "work_tree"),
                           ("GIT_COMMON_DIR", "common_dir")):
         if state[key]:
@@ -4715,13 +4849,13 @@ def _branch_config_entries(state: dict, environment: dict) -> dict:
         command.extend(["-c", key + "=" + value])
     command.extend(["config", "--null", "--list", "--includes"])
     raw = _run_config_reader(command, environment).decode("utf-8")
-    entries = {}
+    pairs = []
     for record in raw.split("\0"):
         if not record:
             continue
         key, _separator, value = record.partition("\n")
-        entries[key] = value
-    return entries
+        pairs.append((key, value))
+    return pairs
 
 
 def git_branch_context(args: list, cwd: str, assignments: list) -> dict:
