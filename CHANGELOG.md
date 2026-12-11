@@ -14,9 +14,14 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.80.3] (2026-12-11)
+## [2.80.4] (2026-12-11)
 
 ### Security
+- The disclosure checker walks each path component for a parent step or a
+  link before it resolves the path. A link that leads outside `.scratch/`
+  fails in that walk. A file that grows past the 16 MiB cap after the size
+  check fails the read. `tests/test_compaction_checker_reads.py` backs both
+  checks.
 - `scripts/check_compaction_disclosure.py` reads only the hook's
   `compaction-disclosure.txt` and a draft in the same
   `.scratch/<session id>/` folder. It rejects a nested file, a parent step,

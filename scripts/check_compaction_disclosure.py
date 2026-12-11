@@ -44,10 +44,12 @@ def resolve_scratch_path(value: str) -> Path:
     """Return one repository-relative path to a file directly inside a session folder."""
     if not value or Path(value).is_absolute():
         raise ValueError(f"{value!r} must be a repository-relative path below .scratch/")
+    # The component walk runs before `resolve()`. The containment check then
+    # sees only a path with no link and no parent step.
+    reject_unsafe_components(value)
     resolved = (REPOSITORY_ROOT / value).resolve()
     if not resolved.is_relative_to(SCRATCH_ROOT.resolve()):
         raise ValueError(f"{value!r} resolves outside .scratch/")
-    reject_unsafe_components(value)
     if not resolved.is_file():
         raise ValueError(f"{value!r} is not a regular file")
     if resolved.parent.parent != SCRATCH_ROOT.resolve():
@@ -65,20 +67,30 @@ def reject_unsafe_components(value: str) -> None:
     for part in parts:
         current = current / part
         if current.is_symlink():
-            raise ValueError(f"{value!r} passes through a link")
+            raise ValueError(describe_link(value, current))
+
+
+def describe_link(value: str, link: Path) -> str:
+    """Return the rejection message for one link component of `value`."""
+    if not link.resolve().is_relative_to(SCRATCH_ROOT.resolve()):
+        return f"{value!r} resolves outside .scratch/ through a link"
+    return f"{value!r} passes through a link"
 
 
 def read_bounded_text(path: Path) -> str:
     """Return the UTF-8 text of one file no larger than MAX_INPUT_BYTES.
 
     The open refuses a link where the platform offers `O_NOFOLLOW`. The size
-    check reads the opened file, so a swap after the path checks fails here.
+    check reads the opened file. A file can grow after that check. The read
+    takes one byte past the cap, and a read past the cap fails the same way.
     """
     descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
     with os.fdopen(descriptor, "rb") as handle:
         if os.fstat(handle.fileno()).st_size > MAX_INPUT_BYTES:
             raise ValueError(f"{path.name} exceeds {MAX_INPUT_BYTES} bytes")
         data = handle.read(MAX_INPUT_BYTES + 1)
+    if len(data) > MAX_INPUT_BYTES:
+        raise ValueError(f"{path.name} exceeds {MAX_INPUT_BYTES} bytes")
     return data.decode("utf-8").replace("\r\n", "\n")
 
 
