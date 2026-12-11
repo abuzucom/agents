@@ -25,6 +25,12 @@ OTHER_SERVERS = ("github", "Claude-Code-Remote", "claude-code-remote-evil", "oct
 ACTION_CASE_VARIANTS = ("DELETE_TRIGGER", "Delete_Trigger")
 OTHER_DESTRUCTIVE_ACTIONS = ("delete_repository", "delete_session", "archive_session")
 ASK_DECISION_MARKER = '"ask"'
+SESSION_ASK_REASON = ("Repository workflow requires execution consent. The session tool "
+                      "delete_trigger on MCP server claude-code-remote deletes a session "
+                      "resource and touches no GitHub resource")
+DESTRUCTIVE_DENY = ("deny", "the MCP tool name marks a destructive action the gate never clears")
+NO_CONSENT_TEXT = "This client offers the hook no consent prompt, so the gate denies."
+HOOK_PREFIX = "blocked by hooks/deny_mcp_github_writes.py: "
 
 
 def claude_payload(action: str, server: str) -> dict:
@@ -61,53 +67,57 @@ class SessionToolAskTest(unittest.TestCase):
                               ("antigravity", antigravity_payload)):
             with self.subTest(client=client):
                 verdict = gate.write_decision(build(SESSION_ACTION, SESSION_SERVER), client)
-                self.assertEqual(verdict, ("ask", gate.SESSION_TOOL_REASON))
+                self.assertEqual(verdict, ("ask", SESSION_ASK_REASON))
 
     def test_ask_reason_names_server(self):
-        self.assertIn(SESSION_SERVER, gate.SESSION_TOOL_REASON)
-        self.assertIn(SESSION_ACTION, gate.SESSION_TOOL_REASON)
+        _decision, reason = gate.write_decision(claude_payload(SESSION_ACTION, SESSION_SERVER))
+        self.assertIn("MCP server claude-code-remote", reason)
+        self.assertIn("session tool delete_trigger", reason)
 
     def test_other_servers_keep_denial(self):
         for server in OTHER_SERVERS:
             with self.subTest(server=server):
                 verdict = gate.write_decision(claude_payload(SESSION_ACTION, server))
-                self.assertEqual(verdict, ("deny", gate.DESTRUCTIVE_REASON))
+                self.assertEqual(verdict, DESTRUCTIVE_DENY)
 
     def test_action_case_variant_denies(self):
         for action in ACTION_CASE_VARIANTS:
             with self.subTest(action=action):
                 verdict = gate.write_decision(claude_payload(action, SESSION_SERVER))
-                self.assertEqual(verdict, ("deny", gate.DESTRUCTIVE_REASON))
+                self.assertEqual(verdict, DESTRUCTIVE_DENY)
 
     def test_other_session_actions_deny(self):
         for action in OTHER_DESTRUCTIVE_ACTIONS:
             with self.subTest(action=action):
-                decision, reason = gate.write_decision(claude_payload(action, SESSION_SERVER))
-                self.assertEqual(decision, "deny")
-                self.assertTrue(reason)
-                self.assertNotEqual(reason, gate.SESSION_TOOL_REASON)
+                verdict = gate.write_decision(claude_payload(action, SESSION_SERVER))
+                self.assertEqual(verdict, DESTRUCTIVE_DENY)
 
     def test_flat_gemini_name_denies(self):
         verdict = gate.write_decision(gemini_payload(SESSION_ACTION, SESSION_SERVER), "gemini")
-        self.assertEqual(verdict, ("deny", gate.DESTRUCTIVE_REASON))
+        self.assertEqual(verdict, DESTRUCTIVE_DENY)
 
     def test_codex_session_delete_denies(self):
-        code, stdout, stderr = run_hook("codex", claude_payload(SESSION_ACTION, SESSION_SERVER))
+        code, stdout, _stderr = run_hook("codex", claude_payload(SESSION_ACTION, SESSION_SERVER))
         self.assertEqual(code, POLICY_DENIAL_EXIT_CODE)
-        self.assertIn(gate.NO_CONSENT_REASON, stdout + stderr)
+        output = json.loads(stdout)["hookSpecificOutput"]
+        self.assertEqual(output["permissionDecision"], "deny")
+        self.assertTrue(output["permissionDecisionReason"].startswith(
+            f"{HOOK_PREFIX}{SESSION_ASK_REASON}. {NO_CONSENT_TEXT}"))
         self.assertNotIn(ASK_DECISION_MARKER, stdout)
 
     def test_gemini_hook_emits_deny(self):
         code, stdout, _stderr = run_hook("gemini", gemini_payload(SESSION_ACTION, SESSION_SERVER))
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(stdout)["decision"], "deny")
+        output = json.loads(stdout)
+        self.assertEqual(output["decision"], "deny")
+        self.assertTrue(output["reason"].startswith(f"{HOOK_PREFIX}{DESTRUCTIVE_DENY[1]}"))
 
     def test_claude_hook_emits_ask(self):
         code, stdout, _stderr = run_hook("claude", claude_payload(SESSION_ACTION, SESSION_SERVER))
         self.assertEqual(code, 0)
         output = json.loads(stdout)["hookSpecificOutput"]
         self.assertEqual(output["permissionDecision"], "ask")
-        self.assertIn(SESSION_SERVER, output["permissionDecisionReason"])
+        self.assertIn(SESSION_ASK_REASON, output["permissionDecisionReason"])
 
 
 if __name__ == "__main__":
