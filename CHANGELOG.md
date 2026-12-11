@@ -14,9 +14,14 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.80.4] (2026-12-11)
+## [2.80.5] (2026-12-11)
 
 ### Security
+- The disclosure checker opens each path component relative to the folder
+  before it and refuses a link. A session folder swapped for a link after
+  the path checks fails the open. A platform without `dir_fd` opens or
+  `O_NOFOLLOW` keeps one open of the whole path.
+  `tests/test_compaction_checker_race.py` backs the open.
 - The disclosure checker walks each path component for a parent step or a
   link before it resolves the path. A link that leads outside `.scratch/`
   fails in that walk. A file that grows past the 16 MiB cap after the size

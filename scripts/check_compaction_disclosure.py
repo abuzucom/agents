@@ -29,6 +29,9 @@ USAGE_EXIT = 2
 EXCERPT_CHARS = 120
 # A disclosure stays far below this size. The cap bounds each read.
 MAX_INPUT_BYTES = 16 * 1024 * 1024
+FILE_OPEN_FLAGS = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+FOLDER_OPEN_FLAGS = FILE_OPEN_FLAGS | getattr(os, "O_DIRECTORY", 0)
+ROOT_OPEN_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
 PASS_MESSAGE = "PASS: the draft holds the exact expected disclosure block."
 
 
@@ -80,17 +83,46 @@ def describe_link(value: str, link: Path) -> str:
 def read_bounded_text(path: Path) -> str:
     """Return the UTF-8 text of one file no larger than MAX_INPUT_BYTES.
 
-    The open refuses a link where the platform offers `O_NOFOLLOW`. The size
-    check reads the opened file. A file can grow after that check. The read
-    takes one byte past the cap, and a read past the cap fails the same way.
+    The open refuses a link where the platform offers `O_NOFOLLOW`.
     """
-    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    return read_descriptor_text(os.open(path, FILE_OPEN_FLAGS), path.name)
+
+
+def open_scratch_file(value: str) -> int:
+    """Open one validated relative path one component at a time.
+
+    A process can swap a folder for a link after the path checks. Each
+    component opens relative to the folder before it and refuses a link, so
+    a swapped folder fails the open. A platform without `dir_fd` opens or
+    without `O_NOFOLLOW` falls back to one open of the whole path.
+    """
+    if os.open not in os.supports_dir_fd or not hasattr(os, "O_NOFOLLOW"):
+        return os.open(REPOSITORY_ROOT / value, FILE_OPEN_FLAGS)
+    *folders, name = Path(value).parts
+    current = os.open(REPOSITORY_ROOT, ROOT_OPEN_FLAGS)
+    try:
+        for folder in folders:
+            following = os.open(folder, FOLDER_OPEN_FLAGS, dir_fd=current)
+            os.close(current)
+            current = following
+        return os.open(name, FILE_OPEN_FLAGS, dir_fd=current)
+    finally:
+        os.close(current)
+
+
+def read_descriptor_text(descriptor: int, name: str) -> str:
+    """Return the UTF-8 text of one open file no larger than MAX_INPUT_BYTES.
+
+    The size check reads the opened file. A file can grow after that check.
+    The read takes one byte past the cap, and a read past the cap fails the
+    same way.
+    """
     with os.fdopen(descriptor, "rb") as handle:
         if os.fstat(handle.fileno()).st_size > MAX_INPUT_BYTES:
-            raise ValueError(f"{path.name} exceeds {MAX_INPUT_BYTES} bytes")
+            raise ValueError(f"{name} exceeds {MAX_INPUT_BYTES} bytes")
         data = handle.read(MAX_INPUT_BYTES + 1)
     if len(data) > MAX_INPUT_BYTES:
-        raise ValueError(f"{path.name} exceeds {MAX_INPUT_BYTES} bytes")
+        raise ValueError(f"{name} exceeds {MAX_INPUT_BYTES} bytes")
     return data.decode("utf-8").replace("\r\n", "\n")
 
 
@@ -123,10 +155,11 @@ def check_disclosure(expected_value: str, draft_value: str) -> int:
     expected_path = resolve_scratch_path(expected_value)
     draft_path = resolve_scratch_path(draft_value)
     check_scope(expected_path, draft_path, hook)
-    expected = hook.block_body(read_bounded_text(expected_path))
+    expected_text = read_descriptor_text(open_scratch_file(expected_value), expected_path.name)
+    expected = hook.block_body(expected_text)
     if expected is None:
         raise ValueError("the expected file holds no closed disclosure block")
-    draft = read_bounded_text(draft_path)
+    draft = read_descriptor_text(open_scratch_file(draft_value), draft_path.name)
     if hook.has_disclosure_block(draft, expected):
         print(PASS_MESSAGE)
         return PASS_EXIT
