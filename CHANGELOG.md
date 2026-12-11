@@ -14,6 +14,15 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.79.17] (2026-12-11)
+
+### Fixed
+- `tests/test_push_remote_precedence.py` pins the order in which the push
+  gate picks a remote. Each case sets two competing keys at once:
+  `branch.<name>.pushRemote` over `remote.pushDefault`,
+  `remote.pushDefault` over `branch.<name>.remote`, and
+  `branch.<name>.remote` over the `origin` default.
+
 ## [2.79.16] (2026-12-09)
 
 ### Fixed
