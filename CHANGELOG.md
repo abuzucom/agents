@@ -14,9 +14,16 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.21] (2026-12-13)
+## [2.79.22] (2026-12-13)
 
 ### Fixed
+- A `remote.<name>.mirror` value Git rejects as a boolean now denies with a
+  reason that names `remote.<name>.mirror`. An unreadable config on an
+  `--all` or `--branches` push names the same key. The old reason named
+  `remote.<name>.push`. A true mirror value denies even when a forced
+  feature refspec in `remote.<name>.push` would ask.
+  `tests/test_push_mirror_value_shapes.py` backs the reasons and pins the
+  value shapes, remote resolution, and precedence.
 - A true `remote.<name>.mirror` in `hooks/_gate_core.py` also denies an
   unforced `--all` or `--branches` push to that remote. Git applies the
   mirror setting to those pushes. A command line refspec still gets no
