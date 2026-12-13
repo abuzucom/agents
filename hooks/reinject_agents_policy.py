@@ -72,6 +72,38 @@ MISMATCH_SUMMARY_LINE = "The copy of the compaction summary first differs at sum
 MISMATCH_TOOL_LIST = "Tool list element {index} of {count} is missing."
 MISMATCH_ADDED_TEXT = "The block holds text beyond the required pieces and wrapper tags."
 MISMATCH_EMPTY = "The disclosure block is empty."
+# Fixed divergence classes. The note names a class and a character offset in
+# the expected block body only, so it never echoes compaction text.
+DIVERGENCE_NOTE = "Divergence: {kind} at character {offset} of the expected block body."
+DIVERGENCE_NO_MARKER = "missing marker line"
+DIVERGENCE_UNCLOSED = "unclosed fence"
+DIVERGENCE_EARLY_FENCE = "early fence close"
+DIVERGENCE_MISSING_TAIL = "missing tail"
+DIVERGENCE_MISSING_HEAD = "missing head"
+DIVERGENCE_ADDED = "added text"
+DIVERGENCE_CHANGED = "changed span"
+# A Markdown fence needs at least three fence characters.
+MINIMUM_FENCE_LENGTH = 3
+# A blocked Stop check writes the exact expected disclosure block to this file
+# below `.scratch/<session id>/`. No hook deletes it. The next blocked
+# Stop overwrites it. A person deletes it by hand.
+DISCLOSURE_SOURCE_NAME = "compaction-disclosure.txt"
+# A session file write goes to this temporary name first. The rename onto the
+# target then replaces the whole file at once, so a failed write leaves the
+# previous content. A failed write leaves the temporary file for the next
+# write to overwrite.
+TEMPORARY_WRITE_SUFFIX = ".partial"
+SOURCE_FILE_NOTE = (
+    " Copy the exact block from {path}. Do not rebuild it from memory. Before "
+    "the next disclosure, save the draft reply below .scratch/ and run python "
+    "scripts/check_compaction_disclosure.py --expected {path} --disclosure "
+    "<draft path>. Report the checker output.")
+# A compact SessionStart fires before the new summary reaches the transcript.
+# The last summary there belongs to an earlier compaction. The hook therefore
+# writes no file at restart and gives this note.
+PENDING_SOURCE_NOTE = (
+    "The transcript does not hold the new compaction summary yet.\n"
+    "The Stop check writes the disclosure source file on its first block.\n\n")
 # Codex writes each compaction as a rollout line of this type. Its
 # `payload.message` holds the text the model sees after the compaction.
 CODEX_COMPACTED_TYPE = "compacted"
@@ -296,7 +328,7 @@ def emit_claude(payload: dict, policy: str, digest: str, index: int) -> int:
             + MODEL_DISCLOSURE_DIRECTIVE
         )
         if is_compaction_event(payload):
-            context = COMPACTION_DIRECTIVE + context
+            context = COMPACTION_DIRECTIVE + compact_source_note(payload) + context
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": event,
             "additionalContext": context,
@@ -689,6 +721,91 @@ def describe_disclosure_mismatch(texts: list, summary: str, extra: tuple = ()) -
     return defect
 
 
+def latest_disclosure_body(texts: list) -> tuple:
+    """Return (found, body) for the latest marker block in `texts`.
+
+    `found` is False when no text holds a marker block. An unclosed block
+    yields a None body.
+    """
+    latest = (False, None)
+    for text in texts:
+        for body in _disclosure_bodies(text):
+            latest = (True, body)
+    return latest
+
+
+def _starts_with_fence(text: str) -> bool:
+    """Return whether the first non-empty line of `text` is a fence line."""
+    first_line = text.lstrip("\n").split("\n", 1)[0]
+    return FENCE_PATTERN.fullmatch(first_line.rstrip()) is not None
+
+
+def classify_body(body, expected: str) -> tuple:
+    """Return (class, offset) for one disclosure body against the expected body.
+
+    The offset counts characters in the expected body. A copy that ends where
+    the expected body continues with a fence line closed its block early.
+    """
+    if body is None:
+        return DIVERGENCE_UNCLOSED, 0
+    copied = body.strip("\n")
+    target = expected.strip("\n")
+    shorter = len(copied) < len(target)
+    if shorter and target.startswith(copied):
+        if _starts_with_fence(target[len(copied):]):
+            return DIVERGENCE_EARLY_FENCE, len(copied)
+        return DIVERGENCE_MISSING_TAIL, len(copied)
+    if shorter and target.endswith(copied):
+        return DIVERGENCE_MISSING_HEAD, len(target) - len(copied)
+    prefix_length = len(os.path.commonprefix([copied, target]))
+    if target in copied:
+        return DIVERGENCE_ADDED, prefix_length
+    return DIVERGENCE_CHANGED, prefix_length
+
+
+def classify_divergence(texts: list, expected: str) -> tuple:
+    """Return (class, offset) for the latest disclosure block in `texts`."""
+    found, body = latest_disclosure_body(texts)
+    if not found:
+        return DIVERGENCE_NO_MARKER, 0
+    return classify_body(body, expected)
+
+
+def divergence_note(texts: list, expected: str) -> str:
+    """Return the fixed divergence sentence for the latest block in `texts`."""
+    kind, offset = classify_divergence(texts, expected)
+    return DIVERGENCE_NOTE.format(kind=kind, offset=offset)
+
+
+def expected_disclosure_body(summary: str, tool_blocks) -> str:
+    """Return the expected block body: the summary, then each tool list element."""
+    return "\n".join(_required_pieces(summary, tuple(tool_blocks)))
+
+
+def disclosure_fence(body: str) -> str:
+    """Return a backtick fence longer than any backtick-only line in `body`."""
+    longest = 0
+    for line in body.split("\n"):
+        stripped = line.strip()
+        if stripped and set(stripped) == {"`"}:
+            longest = max(longest, len(stripped))
+    return "`" * max(MINIMUM_FENCE_LENGTH, longest + 1)
+
+
+def expected_disclosure_block(body: str) -> str:
+    """Return the complete disclosure block that copies `body` exactly."""
+    fence = disclosure_fence(body)
+    return f"{fence}\n{DISCLOSURE_MARKER}\n{body}\n{fence}\n"
+
+
+def block_body(text: str):
+    """Return the body of the first closed marker block in `text`, or None."""
+    for body in _disclosure_bodies(text):
+        if body is not None:
+            return body
+    return None
+
+
 def compaction_verdict(transcript: str, last_message=None):
     """Return None to pass, ("notice", text), or ("block", reason) for a transcript.
 
@@ -723,9 +840,10 @@ def disclosure_verdict(summary: str, tool_blocks: list, candidates: list):
     if any(has_disclosure_block(text, summary, extra) for text in candidates):
         return None
     mismatch = describe_disclosure_mismatch(candidates, summary, extra)
+    note = divergence_note(candidates, expected_disclosure_body(summary, tool_blocks))
     return "block", (
         "No response since the last compaction holds the complete disclosure. "
-        f"{mismatch} "
+        f"{mismatch} {note} "
         "Reproduce the complete compaction text and every "
         f"{TOOLS_USED_OPEN} block inside a closed fenced block "
         f"with the first line {DISCLOSURE_MARKER}. {EXACT_COPY_DEFINITION} "
@@ -859,6 +977,8 @@ def emit_claude_stop(payload: dict) -> int:
         print(json.dumps({"systemMessage": _unreadable_notice(error)}))
         return 0
     verdict = compaction_verdict(transcript, payload.get("last_assistant_message"))
+    if verdict is not None and verdict[0] == "block":
+        verdict = _with_source_file(payload, transcript, verdict)
     if verdict is None or verdict[0] != "block":
         verdict = label_reminder_verdict(transcript, payload) or verdict
     if verdict is None and not complete:
@@ -866,6 +986,51 @@ def emit_claude_stop(payload: dict) -> int:
     if verdict is None:
         return 0
     return _print_stop_verdict(payload, verdict)
+
+
+def _with_source_file(payload: dict, transcript: str, verdict: tuple) -> tuple:
+    """Return the disclosure block verdict with the written source file named."""
+    path = record_disclosure_source(payload, transcript)
+    if not path:
+        return verdict
+    return verdict[0], verdict[1] + SOURCE_FILE_NOTE.format(path=path)
+
+
+def record_disclosure_source(payload: dict, transcript: str) -> str:
+    """Write the expected block for the last compaction and return its relative path.
+
+    The only caller runs after a block verdict. `compaction_verdict` blocks
+    only when a summary follows the last boundary, so the scan finds one.
+    Returns an empty string when the session id or platform rules out a
+    link-safe write, or when the write fails.
+    """
+    session_id = payload.get("session_id")
+    if not _marker_supported(session_id):
+        return ""
+    summary_text, _texts, tool_blocks = _scan_after_last_compaction(transcript)
+    block = expected_disclosure_block(expected_disclosure_body(summary_text, tool_blocks))
+    try:
+        root = project_root("claude", payload)
+        write_session_file(root, session_id, DISCLOSURE_SOURCE_NAME, block)
+    except (OSError, ValueError) as error:
+        print(f"reinject_agents_policy: disclosure source file not written "
+              f"({type(error).__name__}). Restore .scratch/<session id>/ as a folder.",
+              file=sys.stderr)
+        return ""
+    return f".scratch/{session_id}/{DISCLOSURE_SOURCE_NAME}"
+
+
+def compact_source_note(payload: dict) -> str:
+    """Return the compact SessionStart note for the disclosure source file.
+
+    The event fires before the new summary reaches the transcript. The hook
+    writes no file at restart. The Stop check writes it on its first block.
+    A session id the hook rules out gets no note, since the Stop check
+    writes no file for it either.
+    """
+    if not _marker_supported(payload.get("session_id")):
+        return ""
+    return PENDING_SOURCE_NOTE
 
 
 def _unreadable_notice(error: Exception) -> str:
@@ -925,22 +1090,61 @@ def _open_session_scratch(root: Path, session_id: str) -> int:
 
 
 def write_gemini_marker(root: Path, session_id: str, state: str) -> None:
-    """Write one disclosure state into the session marker file.
+    """Write one disclosure state into the session marker file."""
+    write_session_file(root, session_id, GEMINI_MARKER_NAME, state)
+
+
+def write_session_file(root: Path, session_id: str, name: str, text: str) -> None:
+    """Write `text` to one file directly below `.scratch/<session id>/`.
 
     The session zone folders come from the shared workspace helper. The
-    marker opens without following a link.
+    file opens without following a link. Where the platform renames
+    relative to a folder descriptor, the text goes to a temporary name
+    first and a rename replaces the target whole.
     """
     import prepare_session_workspace
     prepare_session_workspace.prepare(str(root), session_id)
     session_descriptor = _open_session_scratch(root, session_id)
     try:
-        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
-        descriptor = os.open(GEMINI_MARKER_NAME, flags, PRIVATE_FILE_MODE,
-                             dir_fd=session_descriptor)
+        if os.rename not in os.supports_dir_fd:
+            _write_named_file(session_descriptor, name, text)
+            return
+        temporary = name + TEMPORARY_WRITE_SUFFIX
+        _write_named_file(session_descriptor, temporary, text)
+        # Every platform with folder-relative renames is POSIX. There a
+        # rename replaces an existing target in one step.
+        os.rename(temporary, name, src_dir_fd=session_descriptor,
+                  dst_dir_fd=session_descriptor)
     finally:
         os.close(session_descriptor)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        handle.write(state)
+
+
+def _write_named_file(folder_descriptor: int, name: str, text: str) -> None:
+    """Write `text` to one name in an open folder without following a link.
+
+    `O_NOFOLLOW` stops a symbolic link but not a hard link. The open
+    therefore leaves the file untouched until the opened file proves to be
+    a regular file with one link and this process's owner. Only then does
+    the write truncate it. `O_NONBLOCK` keeps a planted FIFO from stalling
+    the open.
+    """
+    flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
+    descriptor = os.open(name, flags, PRIVATE_FILE_MODE, dir_fd=folder_descriptor)
+    try:
+        _require_private_file(descriptor, name)
+        os.ftruncate(descriptor, 0)
+    except OSError:
+        os.close(descriptor)
+        raise
+    with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+def _require_private_file(descriptor: int, name: str) -> None:
+    """Raise PermissionError unless the open file is this process's own single-link file."""
+    status = os.fstat(descriptor)
+    if not stat.S_ISREG(status.st_mode) or status.st_nlink != 1 or status.st_uid != os.getuid():
+        raise PermissionError(f"{name} is not a single-link regular file owned by this user")
 
 
 def read_gemini_marker(root: Path, session_id) -> str:

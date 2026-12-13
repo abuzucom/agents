@@ -43,6 +43,7 @@ allow scripts/check_changelog.py
 allow scripts/check_changelog.py --staged
 allow scripts/check_changelog.py --base <revision> --head <revision>
 allow scripts/check_commit_message.py --base <revision> --head <revision>
+consent-read scripts/check_compaction_disclosure.py --expected <path> --disclosure <path>
 allow scripts/check_test_names.py --base <revision> --head <revision>
 allow scripts/check_test_names.py --all
 allow scripts/check_conflict_markers.py
