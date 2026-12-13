@@ -14,21 +14,46 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.79.23] (2026-12-13)
+## [2.80.10] (2026-12-13)
 
-### Added
-- `tests/test_git_builtin_subcommands.py` covers `git merge-base` and
-  `git merge-tree` verdicts in the shell gates and in plan mode. It also
-  covers a merge driver set in repository config, a configured alias that
-  shadows either subcommand, plan mode with a configured merge driver, and
-  the set membership of both subcommands. Each test asserts a literal
-  expected verdict.
-- `tests/test_mcp_session_tool_ask.py` covers the consent prompt for the
-  session reminder delete tool, its reason text, the denial on every other
-  server, and the denial in clients without a consent prompt. Each test
-  asserts literal reason text.
+### Security
+- The hook's session file write refuses a name planted as a hard link,
+  another owner's file, or a file that is not regular. `O_NOFOLLOW` stops
+  only a symbolic link. The open no longer truncates. The write truncates
+  through the open file only after that check. A planted FIFO fails the
+  open instead of stalling it. `tests/test_compaction_linked_write.py`
+  backs the refusal for the temporary name and the direct target.
+
+### Changed
+- No hook deletes the disclosure source file. A passing Stop check leaves
+  `.scratch/<session id>/compaction-disclosure.txt` in place. The next
+  blocked Stop overwrites it. A person deletes it by hand. The removal
+  notices go with the delete. `tests/test_compaction_source_kept.py` backs
+  the kept file. `tests/test_compaction_notice_session.py` goes with the
+  removed notice.
+- A compact `SessionStart` event writes no disclosure source file. The event
+  fires before the new summary reaches the transcript. It gives the pending
+  note for a readable or unreadable transcript. A session id the hook rules
+  out gets no note. `tests/test_compaction_restart_pending.py` backs the
+  note.
+- The disclosure checker refuses to read on a platform without opens
+  relative to a folder descriptor or without `O_NOFOLLOW`. The hook writes
+  no source file on such a platform.
 
 ### Fixed
+- The `AGENTS.md` compaction line reads "After a rejection, run and report
+  the checker." The shorter line keeps the assembled policy under the
+  65,536-byte cap on the Windows checkout. The `compaction-replan` skill
+  names the checker script.
+- The hook writes the source file to a temporary name and renames it over
+  the target. A failed write leaves the previous content. A platform
+  without renames relative to a folder descriptor keeps the direct write.
+- A failed close during the checker's component walk leaks no descriptor.
+  `tests/test_compaction_checker_hardening.py` backs the open, the link
+  error, and both refusals. Its link test creates `.scratch/` first. The
+  test then runs in a fresh checkout.
+- The disclosure hook comment and the compaction test docstrings drop terms
+  that `scripts/prose_bans.txt` lists.
 - The shell gates resolve `git merge-base` and `git merge-tree` as built-in
   subcommands. Git never lets an alias shadow a built-in. `merge-base`
   joins `READ_SUBCOMMANDS`. `merge-tree` sits in
@@ -58,9 +83,61 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   value denies on purpose. `docs/agent-policy/enforcement.md` names a
   refspec-less push.
 
-## [2.79.20] (2026-12-11)
+### Added
+- `tests/test_compaction_checker_report.py` pins the excerpt text, the
+  120-character excerpt limit, the unclosed fence class, and the latest
+  block in a reply.
+- `tests/test_git_builtin_subcommands.py` covers `git merge-base` and
+  `git merge-tree` verdicts in the shell gates and in plan mode. It also
+  covers a merge driver set in repository config, a configured alias that
+  shadows either subcommand, plan mode with a configured merge driver, and
+  the set membership of both subcommands. Each test asserts a literal
+  expected verdict.
+- `tests/test_mcp_session_tool_ask.py` covers the consent prompt for the
+  session reminder delete tool, its reason text, the denial on every other
+  server, and the denial in clients without a consent prompt. Each test
+  asserts literal reason text.
+
+## [2.80.5] (2026-12-11)
+
+### Security
+- The disclosure checker opens each path component relative to the folder
+  before it and refuses a link. A session folder swapped for a link after
+  the path checks fails the open. A platform without `dir_fd` opens or
+  `O_NOFOLLOW` keeps one open of the whole path.
+  `tests/test_compaction_checker_race.py` backs the open.
+- The disclosure checker walks each path component for a parent step or a
+  link before it resolves the path. A link that leads outside `.scratch/`
+  fails in that walk. A file that grows past the 16 MiB cap after the size
+  check fails the read. `tests/test_compaction_checker_reads.py` backs both
+  checks.
+- `scripts/check_compaction_disclosure.py` reads only the hook's
+  `compaction-disclosure.txt` and a draft in the same
+  `.scratch/<session id>/` folder. It rejects a nested file, a parent step,
+  and a link in any path component. It opens each file without following a
+  link. The checker cannot tell which session runs it.
+  `tests/test_compaction_checker_scope.py` backs the scope.
+
+### Added
+- `tests/test_compaction_codex_divergence.py` pins the divergence class and
+  offset in the Codex Stop reason with literal offsets.
+- `tests/test_compaction_checker_paths.py` pins the checker exit code 2 for
+  an absolute path, a folder, a file above the size cap, and a link that
+  resolves outside `.scratch/`.
 
 ### Fixed
+- A compact `SessionStart` event no longer writes the previous compaction
+  summary to `.scratch/<session id>/compaction-disclosure.txt`. The event can
+  fire before the new summary reaches the transcript. A last summary that
+  already holds a passing disclosure belongs to the previous compaction. The
+  hook then writes no file and states that the Stop check writes it on its
+  first block.
+- On a platform where `os.unlink` lacks `dir_fd` support, a passing Stop
+  check prints a notice that names a leftover disclosure source file.
+  `tests/test_compaction_source_restart.py` backs both fixes.
+- The disclosure source removal notice names the real session id in place
+  of a `<session id>` placeholder.
+  `tests/test_compaction_notice_session.py` backs the notice.
 - The push gate in `hooks/_gate_core.py` denies a plain `git push` when
   `remote.<name>.mirror` is true for the resolved remote. Git treats that
   push as `git push --mirror`. The gate reads the key from config files,
@@ -81,7 +158,31 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `remote.pushDefault` over `branch.<name>.remote`, and
   `branch.<name>.remote` over the `origin` default.
 
-## [2.79.16] (2026-12-09)
+## [2.80.0] (2026-12-09)
+
+### Added
+- `scripts/check_compaction_disclosure.py --expected <path> --disclosure
+  <path>` compares a saved disclosure draft with the expected block. Both
+  paths stay below `.scratch/`. It prints the Stop divergence class, the
+  character offset, and 120-character excerpts. A `consent-read` entry in
+  `hooks/workflow-scripts.txt` lists it.
+- The Claude Stop check and a compact `SessionStart` event write the exact
+  expected disclosure block to `.scratch/<session id>/compaction-disclosure.txt`
+  and name the file (issue 277). A passing Stop check deletes the file. A
+  blocked Stop keeps it for the next copy attempt.
+- `tests/test_compaction_disclosure_divergence.py` backs the divergence
+  report, the source file, and the checker.
+  `tests/test_compaction_disclosure_cleanup.py` backs the file lifetime.
+
+### Changed
+- A rejected compaction disclosure in the Claude and Codex Stop checks names
+  one divergence class and a character offset in the expected block body. The
+  classes are missing marker line, unclosed fence, early fence close, missing
+  tail, missing head, added text, and changed span. The reason still quotes
+  no compaction text.
+- `AGENTS.md` replaces the second-rejection stop with a checker run and a
+  report of the checker after any rejection. The `compaction-replan` skill
+  holds the full procedure.
 
 ### Fixed
 - The push gate in `hooks/_gate_core.py` no longer denies every plain
