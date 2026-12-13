@@ -447,6 +447,15 @@ CONFIGURED_PUSH_ASK_REASON = ("`{}` in Git config holds a forced refspec. The pu
 CONFIGURED_PUSH_UNREADABLE_REASON = ("a git push with no refspec reads `remote.<name>.push` "
                                      "from Git config, and the gate could not read it ({}). "
                                      "Fix the config, then name the refspec on the command line")
+CONFIGURED_MIRROR_UNREADABLE_REASON = ("a git push with no refspec reads `remote.<name>.mirror` "
+                                       "from Git config, and the gate could not read it ({}). "
+                                       "Fix the value, then push again")
+CONFIGURED_MIRROR_KEY = "remote.{}.mirror"
+CONFIGURED_MIRROR_INVALID_DETAIL = "`{}` holds a value Git rejects as a boolean"
+GIT_TRUE_WORDS = frozenset({"true", "yes", "on"})
+GIT_FALSE_WORDS = frozenset({"false", "no", "off"})
+# Git scales a config integer by one trailing unit letter.
+GIT_INTEGER_UNIT_SUFFIXES = "kmg"
 
 
 def _push_flag_tokens(args: list) -> list:
@@ -587,8 +596,13 @@ def _push_remote_name(args: list, pairs: list, state: dict) -> str:
     return DEFAULT_PUSH_REMOTE
 
 
-def _configured_push_pairs(cwd: str, global_args: list, environment: list) -> tuple:
-    """Return (pairs, state, reason) for the config a plain git push reads."""
+def _configured_push_pairs(cwd: str, global_args: list, environment: list,
+                           unreadable_reason: str = CONFIGURED_PUSH_UNREADABLE_REASON) -> tuple:
+    """Return (pairs, state, reason) for the config a plain git push reads.
+
+    `unreadable_reason` names the config key the caller reads when the config
+    read fails.
+    """
     config_environment = dict(os.environ)
     config_environment.update(_assignment_map(environment or []))
     state, reason = _git_global_state(global_args or [], cwd,
@@ -597,14 +611,54 @@ def _configured_push_pairs(cwd: str, global_args: list, environment: list) -> tu
         return None, None, f"{reason}. {REPOSITORY_LOCATION_RECOVERY_STEP}"
     settings, reason = _environment_config(config_environment)
     if settings is None:
-        return None, None, CONFIGURED_PUSH_UNREADABLE_REASON.format(reason)
+        return None, None, unreadable_reason.format(reason)
     try:
         # Git parses GIT_CONFIG_PARAMETERS itself. A value it cannot parse
         # fails the read, and the push denies as unreadable config.
         pairs = _native_config_pairs(state, config_environment, keep_parameters=True)
     except (OSError, UnicodeError, ValueError, subprocess.TimeoutExpired) as error:
-        return None, None, CONFIGURED_PUSH_UNREADABLE_REASON.format(sanitize(str(error)))
+        return None, None, unreadable_reason.format(sanitize(str(error)))
     return pairs, state, ""
+
+
+def _parse_git_boolean(value: str) -> "bool | None":
+    """Return the boolean the gate reads from a config value, or None for none.
+
+    Git reads a bare key as true and an empty value as false. The config
+    listing prints both shapes the same way, so the gate cannot tell them
+    apart. The gate reads both as true on purpose. An empty value therefore
+    denies where Git would push normally.
+    """
+    text = value.strip().casefold()
+    if not text or text in GIT_TRUE_WORDS:
+        return True
+    if text in GIT_FALSE_WORDS:
+        return False
+    if text[-1] in GIT_INTEGER_UNIT_SUFFIXES:
+        text = text[:-1]
+    try:
+        return int(text, 0) != 0
+    except ValueError:
+        # Text that is neither a boolean word nor an integer has no reading.
+        return None
+
+
+def _configured_mirror_verdict(pairs: list, remote: str) -> tuple:
+    """Deny a plain git push that `remote.<name>.mirror` turns into a mirror push.
+
+    Git then forces every branch and deletes remote branches with no local
+    counterpart, with no force flag on the command line. A value Git rejects
+    as a boolean denies, because the push stays unclassified.
+    """
+    values = _config_values(pairs, "remote", remote, "mirror")
+    if not values:
+        return "", ""
+    mirrors = _parse_git_boolean(values[-1])
+    if mirrors is None:
+        key = sanitize(CONFIGURED_MIRROR_KEY.format(remote))
+        detail = CONFIGURED_MIRROR_INVALID_DETAIL.format(key)
+        return "deny", CONFIGURED_MIRROR_UNREADABLE_REASON.format(detail)
+    return ("deny", FORCED_EVERY_BRANCH_REASON) if mirrors else ("", "")
 
 
 def _configured_push_verdict(args: list, cwd: str, global_args: list,
@@ -619,6 +673,9 @@ def _configured_push_verdict(args: list, cwd: str, global_args: list,
     if pairs is None:
         return "deny", reason
     remote = _push_remote_name(args, pairs, state)
+    decision, reason = _configured_mirror_verdict(pairs, remote)
+    if decision:
+        return decision, reason
     key = CONFIGURED_PUSH_KEY.format(remote)
     forced = [value.strip() for value in _config_values(pairs, "remote", remote, "push")
               if value.strip().startswith("+")]
@@ -631,6 +688,22 @@ def _configured_push_verdict(args: list, cwd: str, global_args: list,
     return "ask", CONFIGURED_PUSH_ASK_REASON.format(sanitize(key))
 
 
+def _configured_every_branch_verdict(args: list, cwd: str, global_args: list,
+                                     environment: list) -> tuple:
+    """Check `remote.<name>.mirror` for an unforced --all or --branches push.
+
+    Git sets mirror mode from that key before it checks the typed options for
+    a conflict with --all. The push then forces every ref and deletes remote
+    refs with no local counterpart. Git applies no `remote.<name>.push`
+    refspec to an every-branch push, so only the mirror key decides.
+    """
+    pairs, state, reason = _configured_push_pairs(cwd, global_args, environment,
+                                                  CONFIGURED_MIRROR_UNREADABLE_REASON)
+    if pairs is None:
+        return "deny", reason
+    return _configured_mirror_verdict(pairs, _push_remote_name(args, pairs, state))
+
+
 def forced_push_destination_verdict(args: list, cwd: str = "", global_args: list = None,
                                     environment: list = None) -> tuple:
     """Deny a forced git push to a stable or unnamed destination.
@@ -640,7 +713,9 @@ def forced_push_destination_verdict(args: list, cwd: str = "", global_args: list
     forced push without a destination follows the configured upstream, which
     the gate does not resolve, so it denies. A push with no refspec and no
     force flag applies the forced `remote.<name>.push` refspecs from config.
-    A feature destination there returns ask instead of an empty verdict.
+    A feature destination there returns ask instead of an empty verdict. A
+    push with no refspec also reads `remote.<name>.mirror`, --all and
+    --branches included.
     """
     flags = _push_flag_tokens(args)
     flag_forced = _push_flags_force(flags)
@@ -651,8 +726,10 @@ def forced_push_destination_verdict(args: list, cwd: str = "", global_args: list
     every_branch = any(long_option_matches(token.split("=", 1)[0], option)
                        for token in flags for option in PUSH_EVERY_BRANCH_OPTIONS)
     if not flag_forced and not forced:
-        if refspecs or every_branch:
+        if refspecs:
             return "", ""
+        if every_branch:
+            return _configured_every_branch_verdict(args, cwd, global_args, environment)
         return _configured_push_verdict(args, cwd, global_args, environment)
     if every_branch:
         return "deny", FORCED_EVERY_BRANCH_REASON

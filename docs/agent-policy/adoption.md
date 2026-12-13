@@ -103,7 +103,7 @@ client event. Claude also registers `SessionStart`, `UserPromptSubmit`, `Stop`,
 and `SubagentStop`. Run `tests/test_enforce_branch_name.py` in CI and
 pre-commit. Agent hooks use `--strict-agent-preflight`.
 
-Preserve license attribution and source metadata. Do not require
+Do not require
 uncontrolled mirrors to report usage or divergence to this repository.
 
 ## Workflow consent and published history
