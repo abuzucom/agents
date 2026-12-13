@@ -199,14 +199,24 @@ include the following actions:
   as configuration, or recurse stay outside the forms. `rgrep` and `grep -r`
   ignore `.gitignore` and could read `.env` files and credentials in
   `.git/config`. CMD and PowerShell bind `date` and `diff` to other commands.
-  Those tools receive none of the forms.
+  Those tools receive none of the forms. A POSIX read pipeline starts with
+  grep, rg, a listed read form, or a checksum call. Each later stage is
+  `head`, `tail`, `wc`, or a grep with no file operand. Relative operands
+  resolve from the shell working directory. A working directory outside the
+  repository turns each allow into a prompt.
 - Metadata checks classify the write destination separately from reference
   content. Linked worktrees use resolved administration paths. Unresolved
   directory-root writes deny. Copy options that name a target directory identify destinations.
   Copy and move destinations cannot contain protected administration directories.
   Unresolved metadata writes deny without claiming a literal prohibited-branch match.
-  Git reads receive the same output-redirection checks. Quoted redirection
-  operators receive a separate inspection denial. Implicit push targets and
+  Git reads receive the same output-redirection checks. A POSIX parse turns
+  a quoted or escaped angle bracket into a private-use stand-in. No
+  redirection check reads the stand-in as an operator. PowerShell and CMD
+  quote and escape differently. In those shells quoted redirection
+  operators receive a separate inspection denial. A heredoc body stays out
+  of the segments unless the receiving command names an interpreter or
+  `xargs`. A line that holds `<<` beside arithmetic, a test, or a parameter
+  expansion fails the parse. Implicit push targets and
   wrappers with opaque input or execution context also deny.
 - Lifecycle hooks read bounded canonical `AGENTS.md` content. Claude injects
   numbered chunks into built-in Explore and Plan agents. Codex injects complete

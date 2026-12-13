@@ -347,7 +347,7 @@ FORMAT_FORBIDDEN_CHARACTERS = WORKFLOW_FORBIDDEN_CHARACTERS.replace("%", "")
 SEARCH_PROGRAMS = frozenset({"grep", "egrep", "fgrep"})
 GREP_FLAGS = frozenset({
     "-n", "--line-number", "-l", "--files-with-matches", "-i", "--ignore-case",
-    "-F", "--fixed-strings",
+    "-F", "--fixed-strings", "-E", "--extended-regexp",
 })
 GREP_PATTERN_OPTIONS = frozenset({"-e", "--regexp"})
 END_OF_OPTIONS = "--"
@@ -361,6 +361,25 @@ DIFF_EXCLUDE_PREFIX = "--exclude="
 # Shell glob characters stay out. The tokens have lost their quotes, so Bash could expand them.
 DIFF_EXCLUDE_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,128}")
 SHORT_GROUP_PATTERN = re.compile(r"-[A-Za-z]{2,}")
+# A POSIX shell leaves `%` and `^` literal. A search pattern often holds them. An angle bracket
+# in a search token came from quotes. An unquoted one lexes as its own operator token.
+SEARCH_PATTERN_FORBIDDEN_CHARACTERS = "!\0"
+PIPE_OPERATOR = "|"
+# Each later pipeline stage reads only the output before it. These filters open no file.
+LINE_FILTER_PROGRAMS = frozenset({"head", "tail"})
+LINE_FILTER_VALUE_OPTIONS = frozenset({"-n", "-c"})
+LINE_COUNT_PATTERN = re.compile(r"[0-9]{1,9}")
+SHORT_LINE_COUNT_PATTERN = re.compile(r"-[0-9]{1,9}")
+COUNT_PROGRAM = "wc"
+COUNT_FLAGS = frozenset({"-l", "-w", "-c", "-m"})
+# A test runner or linter also counts as read-only, but it runs repository code. Only programs
+# that open the judged files and run nothing start a read pipeline.
+PIPELINE_SOURCE_PROGRAMS = (frozenset(READ_PROGRAM_FORMS) | SEARCH_PROGRAMS
+                            | frozenset(CHECKSUM_PROGRAM_FLAGS) | frozenset({"rg"}))
+OUTSIDE_CWD_REASON = ("The shell working directory sits outside the repository. The gate "
+                      "cannot judge relative operands there. Run the command from the repository.")
+NESTED_CWD_REASON = ("The shell working directory differs from the repository root. "
+                     "Run the command from the repository root.")
 
 
 def _loader_assignment(assignments: list) -> bool:
@@ -374,6 +393,14 @@ def _program_inspectable(program: str, tool_name: str) -> bool:
     if program == TYPE_PROGRAM:
         return tool_name in TYPE_READER_TOOLS
     return program == "git" or program in INSPECTABLE_PROGRAMS
+
+
+def _stdin_search(executable: list, tool_name: str) -> bool:
+    """Return whether one POSIX grep call reads only its standard input."""
+    if not _posix_shell(tool_name) or executable[0] not in SEARCH_PROGRAMS:
+        return False
+    parsed = _grep_arguments(executable[1:])
+    return parsed is not None and bool(parsed[0]) and not parsed[1]
 
 
 def segment_program_reason(segment: list, tool_name: str = "") -> str:
@@ -399,7 +426,7 @@ def segment_program_reason(segment: list, tool_name: str = "") -> str:
         return "Command wrapper has opaque input or execution context"
     if any(token.startswith("-") for token in segment[:prefix_count]):
         return "Command wrapper changes unresolved execution settings"
-    if not _program_inspectable(program, tool_name):
+    if not _program_inspectable(program, tool_name) and not _stdin_search(executable, tool_name):
         correction = _standalone_script_correction(program, executable)
         if correction:
             return correction
@@ -1024,6 +1051,11 @@ def _posix_shell(tool_name: str) -> bool:
         tool_name in GENERIC_SHELL_TOOLS and os.name != WINDOWS_OS_NAME)
 
 
+def posix_shell(tool_name: str) -> bool:
+    """Return whether a shell tool runs a POSIX shell, for the importing hooks."""
+    return _posix_shell(tool_name)
+
+
 def _list_operators(tool_name: str) -> frozenset:
     """Return the tokens that separate command parts for one shell tool."""
     if _posix_shell(tool_name) or tool_name in SEMICOLON_LIST_TOOLS:
@@ -1044,6 +1076,8 @@ def _token_forbidden(tokens: list, index: int, posix: bool) -> bool:
     forbidden = WORKFLOW_FORBIDDEN_CHARACTERS
     if posix and _format_value_token(tokens, index):
         forbidden = FORMAT_FORBIDDEN_CHARACTERS
+    elif posix and tokens[0] in SEARCH_PROGRAMS:
+        forbidden = SEARCH_PATTERN_FORBIDDEN_CHARACTERS
     return (core.is_ambiguous(token) or bool(token and OPERATOR_CHARACTERS.issuperset(token))
             or any(character in token for character in forbidden))
 
@@ -1057,15 +1091,38 @@ def _literal_part(tokens: list, posix: bool = False) -> bool:
     return not any(_token_forbidden(tokens, index, posix) for index in range(len(tokens)))
 
 
-def _command_parts(command: str, tool_name: str = "") -> list:
-    """Return the token list of each && chain part, or [] for any other syntax.
+def _comment_hazard(command: str, posix: bool) -> bool:
+    """Return whether a `#` could hide text from the lexer."""
+    # Bash keeps a quoted `#` literal, and the lexer does too.
+    if posix:
+        return bash_parser.has_unquoted_comment(command)
+    return COMMENT_CHARACTER in command
 
-    A POSIX shell or PowerShell tool also splits parts at `;`.
+
+def _pipeline_stages(part: list, posix: bool) -> list:
+    """Split one chain part into pipeline stages. Only a POSIX shell splits."""
+    if not posix:
+        return [part]
+    stages = [[]]
+    for token in part:
+        if token == PIPE_OPERATOR:
+            stages.append([])
+        else:
+            stages[-1].append(token)
+    return stages
+
+
+def _command_pipelines(command: str, tool_name: str = "") -> list:
+    """Return each && chain part as its pipeline stages, or [] for any other syntax.
+
+    A POSIX shell or PowerShell tool also splits parts at `;`. A POSIX shell
+    reads quoted angle brackets and a quoted `#` as data.
     """
-    if ("\n" in command or "\r" in command or COMMENT_CHARACTER in command
+    posix = _posix_shell(tool_name)
+    if ("\n" in command or "\r" in command or _comment_hazard(command, posix)
             or len(command) > bash_parser.MAX_COMMAND_CHARACTERS):
         return []
-    tokens, complete = bash_parser._tokenize_line(command)
+    tokens, complete = bash_parser._tokenize_line(command, data_angles=posix)
     if not complete:
         return []
     separators = _list_operators(tool_name)
@@ -1075,10 +1132,24 @@ def _command_parts(command: str, tool_name: str = "") -> list:
             parts.append([])
         else:
             parts[-1].append(token)
-    posix = _posix_shell(tool_name)
-    if len(parts) > MAX_CHAIN_PARTS or not all(_literal_part(part, posix) for part in parts):
+    if len(parts) > MAX_CHAIN_PARTS:
         return []
-    return parts
+    pipelines = [_pipeline_stages(part, posix) for part in parts]
+    if not all(_literal_part(stage, posix) for stages in pipelines for stage in stages):
+        return []
+    return pipelines
+
+
+def _command_parts(command: str, tool_name: str = "") -> list:
+    """Return the token list of each && chain part, or [] for any other syntax.
+
+    A POSIX shell or PowerShell tool also splits parts at `;`. A pipeline
+    returns [].
+    """
+    pipelines = _command_pipelines(command, tool_name)
+    if any(len(stages) != 1 for stages in pipelines):
+        return []
+    return [stages[0] for stages in pipelines]
 
 
 def _literal_tokens(command: str) -> list:
@@ -1981,23 +2052,90 @@ def _program_verdict(tokens: list, project_dir: str, session_id: str = "",
 
 
 def _part_verdict(tokens: list, project_dir: str, session_id: str = "",
-                  posix: bool = False) -> tuple:
-    """Return (decision, reason, read-only) with consent text and PATH disclosure applied."""
-    decision, reason, read_only = _program_verdict(tokens, project_dir, session_id, posix)
+                  posix: bool = False, read_base: str = "") -> tuple:
+    """Return (decision, reason, read-only) with consent text and PATH disclosure applied.
+
+    `read_base` names the directory the shell runs in. Without it the
+    repository root serves.
+    """
+    base = read_base or project_dir
+    decision, reason, read_only = _program_verdict(tokens, base, session_id, posix)
     # Repository writers control a program that PATH resolves inside the repository.
     if decision == ALLOW and _repository_program_path(tokens[0], project_dir):
         decision = ASK
+    # Only a read resolves its operands from the working directory. Other forms assume the root.
+    if decision == ALLOW and not read_only and not _same_directory(base, project_dir):
+        decision, reason = ASK, NESTED_CWD_REASON
     if decision == ASK and not reason:
         reason = _workflow_consent_text(tokens[0], project_dir)
     return decision, reason, read_only
 
 
+def _stdin_filter(stage: list) -> bool:
+    """Return whether one later pipeline stage only filters the output before it."""
+    program, arguments = stage[0], stage[1:]
+    if program in LINE_FILTER_PROGRAMS:
+        if len(arguments) == 1:
+            return bool(SHORT_LINE_COUNT_PATTERN.fullmatch(arguments[0]))
+        return (len(arguments) == OPTION_WITH_VALUE_WIDTH and arguments[0] in LINE_FILTER_VALUE_OPTIONS
+                and bool(LINE_COUNT_PATTERN.fullmatch(arguments[1])))
+    if program == COUNT_PROGRAM:
+        return bool(arguments) and COUNT_FLAGS.issuperset(arguments)
+    if program in SEARCH_PROGRAMS:
+        parsed = _grep_arguments(arguments)
+        return parsed is not None and bool(parsed[0]) and not parsed[1]
+    return False
+
+
+def _pipeline_verdict(stages: list, project_dir: str, session_id: str, posix: bool,
+                      read_base: str) -> tuple:
+    """Return (decision, reason, read-only) for one pipeline of read stages."""
+    if len(stages) > 1 and stages[0][0] not in PIPELINE_SOURCE_PROGRAMS:
+        return "", "", False
+    verdict = _part_verdict(stages[0], project_dir, session_id, posix, read_base)
+    if len(stages) == 1:
+        return verdict
+    # Only a file read feeds a pipeline, and every later stage only filters its output.
+    if not verdict[2] or not all(_stdin_filter(stage) for stage in stages[1:]):
+        return "", "", False
+    return verdict
+
+
+def _read_base(project_dir: str, cwd: str):
+    """Return the directory reads resolve from, or None for one outside the repository."""
+    if not cwd:
+        return project_dir
+    return core.resolved_under(project_dir, cwd)
+
+
 def _workflow_verdict(command: str, project_dir: str, session_id: str = "",
-                      tool_name: str = "") -> tuple:
+                      tool_name: str = "", cwd: str = "") -> tuple:
     """Return (decision, reason, read-only) for one command or a list of commands."""
-    parts = _command_parts(command, tool_name)
+    pipelines = _command_pipelines(command, tool_name)
     posix = _posix_shell(tool_name)
-    verdicts = [_part_verdict(part, project_dir, session_id, posix) for part in parts]
+    read_base = _read_base(project_dir, cwd)
+    if read_base is None:
+        return _outside_cwd_verdict(pipelines, project_dir, session_id, posix)
+    verdicts = [_pipeline_verdict(stages, project_dir, session_id, posix, read_base)
+                for stages in pipelines]
+    return _combined_verdict(verdicts)
+
+
+def _outside_cwd_verdict(pipelines: list, project_dir: str, session_id: str, posix: bool) -> tuple:
+    """Return the verdict for a working directory outside the repository.
+
+    Relative operands there name files the gate never judged. A deny still
+    denies. Every other recognized form asks.
+    """
+    verdicts = [_pipeline_verdict(stages, project_dir, session_id, posix, "") for stages in pipelines]
+    decision, reason, read_only = _combined_verdict(verdicts)
+    if decision in (ALLOW, ASK):
+        return ASK, OUTSIDE_CWD_REASON, read_only
+    return decision, reason, read_only
+
+
+def _combined_verdict(verdicts: list) -> tuple:
+    """Return the strictest (decision, reason, read-only) across chain parts."""
     decisions = [verdict[0] for verdict in verdicts]
     if not verdicts:
         return "", "", False
@@ -2013,17 +2151,19 @@ def _workflow_verdict(command: str, project_dir: str, session_id: str = "",
 
 
 def workflow_decision(command: str, project_dir: str, session_id: str = "",
-                      tool_name: str = "") -> tuple:
+                      tool_name: str = "", cwd: str = "") -> tuple:
     """Return ("allow", ""), ("ask", prompt), ("deny", reason), or ("", "").
 
     The command holds one literal workflow or an && chain of them. A chain
     takes the strictest decision of its parts. `session_id` names the
     caller's zone folders. Without it no delete is recognized. `tool_name`
-    names the shell tool. A POSIX shell tool adds the read program forms
-    and `;` lists. PowerShell adds `;` lists. An empty name keeps the
-    shell-independent forms only.
+    names the shell tool. A POSIX shell tool adds the read program forms,
+    read pipelines, and `;` lists. PowerShell adds `;` lists. An empty name
+    keeps the shell-independent forms only. `cwd` names the shell working
+    directory. Relative read operands resolve from it. An empty `cwd` uses
+    the repository root.
     """
-    decision, reason, _read_only = _workflow_verdict(command, project_dir, session_id, tool_name)
+    decision, reason, _read_only = _workflow_verdict(command, project_dir, session_id, tool_name, cwd)
     return decision, reason
 
 
@@ -2032,12 +2172,12 @@ def workflow_needs_consent(command: str, project_dir: str, tool_name: str = "") 
     return workflow_decision(command, project_dir, tool_name=tool_name)[0] == ASK
 
 
-def read_only_workflow(command: str, project_dir: str, tool_name: str = "") -> bool:
+def read_only_workflow(command: str, project_dir: str, tool_name: str = "", cwd: str = "") -> bool:
     """Return whether a recognized workflow only inspects the repository."""
     # npm always executes repository code, so skip the manifest read entirely.
     if any(part[0] == "npm" for part in _command_parts(command, tool_name)):
         return False
-    decision, _reason, read_only = _workflow_verdict(command, project_dir, tool_name=tool_name)
+    decision, _reason, read_only = _workflow_verdict(command, project_dir, tool_name=tool_name, cwd=cwd)
     return decision in (ALLOW, ASK) and read_only
 
 
