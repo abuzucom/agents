@@ -14,6 +14,19 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.79.21] (2026-12-13)
+
+### Fixed
+- A true `remote.<name>.mirror` in `hooks/_gate_core.py` also denies an
+  unforced `--all` or `--branches` push to that remote. Git applies the
+  mirror setting to those pushes. A command line refspec still gets no
+  verdict. Git exits on that form with an error.
+  `tests/test_push_mirror_every_branch.py` backs the deny.
+  `tests/test_push_mirror_config.py` now expects the deny for `--all` and
+  `--branches`. The `_parse_git_boolean` docstring states that an empty
+  value denies on purpose. `docs/agent-policy/enforcement.md` names a
+  refspec-less push.
+
 ## [2.79.20] (2026-12-11)
 
 ### Fixed

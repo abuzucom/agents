@@ -102,9 +102,12 @@ class PushMirrorConfigTest(unittest.TestCase):
         run_git(self.root, "config", MIRROR_KEY, "true")
         self.assertEqual(self.verdict(["push", "origin", FEATURE_BRANCH]), NO_VERDICT)
 
-    def test_every_branch_overrides_mirror(self):
+    def test_every_branch_mirror_denies(self):
+        """Git applies the mirror setting to an --all or --branches push."""
         run_git(self.root, "config", MIRROR_KEY, "true")
-        self.assertEqual(self.verdict(["push", "--all", "origin"]), NO_VERDICT)
+        for option in ("--all", "--branches"):
+            with self.subTest(option=option):
+                self.assert_mirror_denies(["push", option, "origin"])
 
     def test_invalid_boolean_denies(self):
         """A value Git rejects as a boolean denies as unreadable config."""

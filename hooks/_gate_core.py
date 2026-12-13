@@ -614,10 +614,12 @@ def _configured_push_pairs(cwd: str, global_args: list, environment: list) -> tu
 
 
 def _parse_git_boolean(value: str):
-    """Return the boolean Git reads from a config value, or None for none.
+    """Return the boolean the gate reads from a config value, or None for none.
 
-    An empty value reads as true. The config listing prints a bare key,
-    which Git reads as true, the same way as an empty value.
+    Git reads a bare key as true and an empty value as false. The config
+    listing prints both shapes the same way, so the gate cannot tell them
+    apart. The gate reads both as true on purpose. An empty value therefore
+    denies where Git would push normally.
     """
     text = value.strip().casefold()
     if not text or text in GIT_TRUE_WORDS:
@@ -678,6 +680,21 @@ def _configured_push_verdict(args: list, cwd: str, global_args: list,
     return "ask", CONFIGURED_PUSH_ASK_REASON.format(sanitize(key))
 
 
+def _configured_every_branch_verdict(args: list, cwd: str, global_args: list,
+                                     environment: list) -> tuple:
+    """Check `remote.<name>.mirror` for an unforced --all or --branches push.
+
+    Git sets mirror mode from that key before it checks the typed options for
+    a conflict with --all. The push then forces every ref and deletes remote
+    refs with no local counterpart. Git applies no `remote.<name>.push`
+    refspec to an every-branch push, so only the mirror key decides.
+    """
+    pairs, state, reason = _configured_push_pairs(cwd, global_args, environment)
+    if pairs is None:
+        return "deny", reason
+    return _configured_mirror_verdict(pairs, _push_remote_name(args, pairs, state))
+
+
 def forced_push_destination_verdict(args: list, cwd: str = "", global_args: list = None,
                                     environment: list = None) -> tuple:
     """Deny a forced git push to a stable or unnamed destination.
@@ -687,7 +704,8 @@ def forced_push_destination_verdict(args: list, cwd: str = "", global_args: list
     forced push without a destination follows the configured upstream, which
     the gate does not resolve, so it denies. A push with no refspec and no
     force flag applies the forced `remote.<name>.push` refspecs from config.
-    A feature destination there returns ask instead of an empty verdict.
+    A feature destination there returns ask instead of an empty verdict. A
+    push with no refspec also reads `remote.<name>.mirror`, --all included.
     """
     flags = _push_flag_tokens(args)
     flag_forced = _push_flags_force(flags)
@@ -698,8 +716,10 @@ def forced_push_destination_verdict(args: list, cwd: str = "", global_args: list
     every_branch = any(long_option_matches(token.split("=", 1)[0], option)
                        for token in flags for option in PUSH_EVERY_BRANCH_OPTIONS)
     if not flag_forced and not forced:
-        if refspecs or every_branch:
+        if refspecs:
             return "", ""
+        if every_branch:
+            return _configured_every_branch_verdict(args, cwd, global_args, environment)
         return _configured_push_verdict(args, cwd, global_args, environment)
     if every_branch:
         return "deny", FORCED_EVERY_BRANCH_REASON
