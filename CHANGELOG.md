@@ -54,7 +54,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `git config --type=bool`. An empty value passes as Git reads it. A bare
   key still denies. A value Git rejects or a failed read denies as
   unreadable config. Any Git output other than `false` reads as a mirror
-  and denies. `tests/test_push_mirror_git_bool.py` backs the change. `tests/test_push_mirror_value_shapes.py` expects no verdict for
+  and denies. A rejected value and a failed read deny with distinct
+  reasons. `tests/test_push_mirror_deny_reasons.py` backs the split. `tests/test_push_mirror_git_bool.py` backs the change. `tests/test_push_mirror_value_shapes.py` expects no verdict for
   an empty value.
 - A heredoc body counts as data only for a listed data reader: `git`, `cat`,
   `tee`, `head`, `tail`, `wc`, `grep`, `sort`, or `uniq`, with no `xargs`.

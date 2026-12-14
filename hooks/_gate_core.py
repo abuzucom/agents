@@ -451,8 +451,15 @@ CONFIGURED_MIRROR_UNREADABLE_REASON = ("a git push with no refspec reads `remote
                                        "from Git config, and the gate could not read it ({}). "
                                        "Fix the value, then push again")
 CONFIGURED_MIRROR_KEY = "remote.{}.mirror"
-CONFIGURED_MIRROR_INVALID_DETAIL = ("`{}` holds a value Git rejects as a boolean, "
-                                    "or Git could not read it")
+CONFIGURED_MIRROR_INVALID_DETAIL = "`{}` holds a value Git rejects as a boolean"
+CONFIGURED_MIRROR_READ_FAILED_REASON = ("a git push with no refspec reads `remote.<name>.mirror` "
+                                        "from Git config, and Git could not read it ({}). "
+                                        "Check that Git runs and the config files are readable, "
+                                        "then push again")
+CONFIGURED_MIRROR_READ_FAILED_DETAIL = "`{}`: {}"
+# Git exits 128 when it dies on a fatal error. After a successful config
+# listing, that exit on the boolean read means Git rejected the value.
+GIT_FATAL_EXIT_CODE = 128
 # `git config --type=bool` prints `true` or this canonical false word.
 GIT_BOOL_FALSE = "false"
 GIT_TRUE_WORDS = frozenset({"true", "yes", "on"})
@@ -667,22 +674,33 @@ def _git_config_boolean(state: dict, environment: dict, key: str) -> bool:
     return text != GIT_BOOL_FALSE
 
 
+def _mirror_read_failed_reason(key: str, error: BaseException) -> str:
+    """Return the deny reason for a mirror read that failed for a reason other than the value."""
+    detail = CONFIGURED_MIRROR_READ_FAILED_DETAIL.format(sanitize(key), sanitize(str(error)))
+    return CONFIGURED_MIRROR_READ_FAILED_REASON.format(detail)
+
+
 def _configured_mirror_verdict(pairs: list, remote: str, state: dict,
                                environment: list) -> tuple:
     """Deny a plain git push that `remote.<name>.mirror` turns into a mirror push.
 
     Git then forces every branch and deletes remote branches with no local
     counterpart, with no force flag on the command line. A value Git rejects
-    as a boolean denies, because the push stays unclassified.
+    as a boolean denies with the value reason. Any other failed read denies
+    with the read failure reason, because the push stays unclassified.
     """
     if not _config_values(pairs, "remote", remote, "mirror"):
         return "", ""
     key = CONFIGURED_MIRROR_KEY.format(remote)
     try:
         mirrors = _git_config_boolean(state, _push_config_environment(environment), key)
-    except (OSError, UnicodeError, ValueError, subprocess.TimeoutExpired):
-        detail = CONFIGURED_MIRROR_INVALID_DETAIL.format(sanitize(key))
-        return "deny", CONFIGURED_MIRROR_UNREADABLE_REASON.format(detail)
+    except (OSError, UnicodeError, ValueError, subprocess.TimeoutExpired) as error:
+        rejected = (isinstance(error, ConfigReadExitError)
+                    and error.returncode == GIT_FATAL_EXIT_CODE)
+        if rejected:
+            detail = CONFIGURED_MIRROR_INVALID_DETAIL.format(sanitize(key))
+            return "deny", CONFIGURED_MIRROR_UNREADABLE_REASON.format(detail)
+        return "deny", _mirror_read_failed_reason(key, error)
     return ("deny", FORCED_EVERY_BRANCH_REASON) if mirrors else ("", "")
 
 
@@ -4897,6 +4915,17 @@ def _collect_config_output(process, result: list, limit: int = MAX_CONFIG_BYTES)
         result.append(None)
 
 
+class ConfigReadExitError(OSError):
+    """A config read that Git ended with a nonzero exit code.
+
+    It stays an OSError, so every caller that catches OSError keeps working.
+    """
+
+    def __init__(self, returncode: int) -> None:
+        super().__init__(f"Git configuration read failed with exit code {returncode}")
+        self.returncode = returncode
+
+
 def _run_config_reader(command: list, environment: dict) -> bytes:
     """Read bounded config output and supervise the pipe reader to completion."""
     with subprocess.Popen(
@@ -4913,7 +4942,9 @@ def _run_config_reader(command: list, environment: dict) -> bytes:
                 process.kill()
             process.wait()
             reader.join()
-        if process.returncode or not output or output[0] is None:
+        if process.returncode:
+            raise ConfigReadExitError(process.returncode)
+        if not output or output[0] is None:
             raise OSError("Git configuration read failed or exceeded the output limit")
         return output[0]
 

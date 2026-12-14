@@ -1,8 +1,8 @@
 """Deny reasons of the `remote.<name>.mirror` boolean read.
 
-A value Git rejects and a failed Git read both deny with the unreadable
-config reason. That reason differs from the forced every-branch reason a
-true value gets.
+A value Git rejects denies with the value reason. A failed Git read denies
+with the read failure reason. Both differ from the forced every-branch
+reason a true value gets.
 """
 import os
 import sys
@@ -25,10 +25,14 @@ BOOL_READ_OPTION = "--type=bool"
 UNREADABLE_DENY = ("deny", _gate_core.CONFIGURED_MIRROR_UNREADABLE_REASON.format(
     _gate_core.CONFIGURED_MIRROR_INVALID_DETAIL.format(_gate_core.sanitize(MIRROR_KEY))))
 MIRROR_DENY = ("deny", _gate_core.FORCED_EVERY_BRANCH_REASON)
+READ_FAILURE_CAUSE = "Git configuration read failed or exceeded the output limit"
+READ_FAILED_DENY = ("deny", _gate_core.CONFIGURED_MIRROR_READ_FAILED_REASON.format(
+    _gate_core.CONFIGURED_MIRROR_READ_FAILED_DETAIL.format(
+        _gate_core.sanitize(MIRROR_KEY), _gate_core.sanitize(READ_FAILURE_CAUSE))))
 
 
 class MirrorReadFailureTest(unittest.TestCase):
-    """A rejected value and a failed read deny with the unreadable reason."""
+    """A rejected value and a failed read deny with distinct reasons."""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -56,11 +60,11 @@ class MirrorReadFailureTest(unittest.TestCase):
 
         def fail_bool_read(command: list, environment: dict) -> bytes:
             if BOOL_READ_OPTION in command:
-                raise OSError("Git configuration read failed or exceeded the output limit")
+                raise OSError(READ_FAILURE_CAUSE)
             return real_reader(command, environment)
 
         with unittest.mock.patch.object(_gate_core, "_run_config_reader", fail_bool_read):
-            self.assertEqual(self.verdict(), UNREADABLE_DENY)
+            self.assertEqual(self.verdict(), READ_FAILED_DENY)
         self.assertEqual(self.verdict(), ("", ""))
 
 
