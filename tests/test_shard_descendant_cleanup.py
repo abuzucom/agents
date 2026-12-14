@@ -156,17 +156,40 @@ class DescendantCleanupTest(unittest.TestCase):
         self.assertLess(elapsed, SHORT_TIMEOUT_SECONDS
                         + shard_runner.PROCESS_SHUTDOWN_TIMEOUT_SECONDS)
 
+    def refuse_grandchild_kill(self, stack: contextlib.ExitStack) -> None:
+        """Make the forced kill of the grandchild fail and leave it running.
+
+        On POSIX the real force_kill_pid runs, and os.kill raises
+        PermissionError for the grandchild only. Every other process gets a
+        real signal. The Windows kill path calls TerminateProcess, not
+        os.kill, so Windows replaces force_kill_pid.
+        """
+        if os.name == "nt":
+            stack.enter_context(patch.object(shard_runner, "force_kill_pid"))
+            return
+        real_kill = os.kill
+
+        def refuse_grandchild(pid: int, signal_number: int) -> None:
+            if pid == self.grandchild and signal_number == signal.SIGKILL:
+                raise PermissionError("refused")
+            real_kill(pid, signal_number)
+
+        stack.enter_context(patch.object(shard_runner.os, "kill", refuse_grandchild))
+
     def test_unkillable_grandchild_is_reported(self):
         stderr = io.StringIO()
         with contextlib.ExitStack() as stack:
             self.failed_group_stop(stack)
             stack.enter_context(patch.object(shard_runner, "terminate_windows_job",
                                              return_value=False))
-            stack.enter_context(patch.object(shard_runner, "force_kill_pid"))
+            self.refuse_grandchild_kill(stack)
             stack.enter_context(contextlib.redirect_stderr(stderr))
             shard_runner.terminate_process_tree(self.process)
-        self.assertIn(f"process {self.grandchild} did not exit after a forced kill",
-                      stderr.getvalue())
+        report = stderr.getvalue()
+        self.assertIn(f"process {self.grandchild} did not exit after a forced kill", report)
+        if os.name != "nt":
+            self.assertIn(f"could not kill process {self.grandchild} (refused)", report)
+        self.assertTrue(process_running(self.grandchild))
 
 
 if __name__ == "__main__":

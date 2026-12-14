@@ -43,6 +43,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   process ID. Each Windows shard also runs in a dedicated Job Object.
   `tests/test_shard_descendant_cleanup.py` backs the fix.
 
+### Changed
+- New test modules cover the mirror deny reasons, directory inventory
+  entries, the descendant walk bounds, the broker compile paths, the sync
+  state digest, and the expiry warning window. The survivor report test
+  lets the real forced kill run on POSIX.
+
 ### Security
 - The push gate reads `remote.<name>.mirror` with
   `git config --type=bool`. An empty value passes as Git reads it. A bare
