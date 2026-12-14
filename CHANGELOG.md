@@ -14,7 +14,18 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.81.1] (2026-12-14)
+## [2.81.2] (2026-12-14)
+
+### Fixed
+- `scripts/report_adoption_status.py` reads the token expiry header through
+  `parse_expiry` as an aware UTC instant. An offset value lands on the
+  correct UTC day. An unreadable value produces a warning.
+  `tests/test_adoption_expiry_parsing.py` backs the fix.
+- `scripts/sync.py` adds a SHA-256 content digest to the regular file
+  state. An equal-size rewrite inside one mtime tick now counts as a
+  change. `tests/test_sync_content_state.py` backs the fix.
+- `tests/test_check_hook_coverage.py` closes each hook file it reads.
+  `tests/test_hook_coverage_file_handles.py` backs the fix.
 
 ### Security
 - A heredoc body counts as data only for a listed data reader: `git`, `cat`,
