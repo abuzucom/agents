@@ -453,8 +453,7 @@ CONFIGURED_MIRROR_UNREADABLE_REASON = ("a git push with no refspec reads `remote
 CONFIGURED_MIRROR_KEY = "remote.{}.mirror"
 CONFIGURED_MIRROR_INVALID_DETAIL = ("`{}` holds a value Git rejects as a boolean, "
                                     "or Git could not read it")
-# `git config --type=bool` prints one of these canonical words.
-GIT_BOOL_TRUE = "true"
+# `git config --type=bool` prints `true` or this canonical false word.
 GIT_BOOL_FALSE = "false"
 GIT_TRUE_WORDS = frozenset({"true", "yes", "on"})
 GIT_FALSE_WORDS = frozenset({"false", "no", "off"})
@@ -659,14 +658,13 @@ def _git_config_boolean(state: dict, environment: dict, key: str) -> bool:
     The config listing prints a bare key and an empty value the same way.
     Git reads the first as true and the second as false. `git config
     --type=bool` applies Git's rules to every source the push reads. A value
-    Git rejects, or a failed read, raises OSError.
+    Git rejects, or a failed read, raises OSError. Only the exact word
+    `false` reads as false. Any other output reads as a mirror and denies.
     """
     command, read_environment = _config_reader_command(state, environment, True)
     command.extend(["config", "--type=bool", "--includes", "--get", key])
     text = _run_config_reader(command, read_environment).decode("utf-8").strip()
-    if text not in (GIT_BOOL_TRUE, GIT_BOOL_FALSE):
-        raise OSError("Git printed no boolean")
-    return text == GIT_BOOL_TRUE
+    return text != GIT_BOOL_FALSE
 
 
 def _configured_mirror_verdict(pairs: list, remote: str, state: dict,
