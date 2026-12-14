@@ -12,6 +12,7 @@ from tests.test_enforce_branch_name import REPO_ROOT, hook
 gate = hook.command_gate
 HOOK_PATH = REPO_ROOT / "hooks" / "enforce_branch_name.py"
 TIMEOUT_SECONDS = 30
+CODEX_DENIAL_EXIT_CODE = 2
 TRUSTED_ORIGIN_CONFIG = ('[core]\nbare = false\n[remote "origin"]\n'
                          "\turl = https://github.com/abuzucom/agents.git\n")
 OUTSIDE_READS = (
@@ -71,7 +72,8 @@ class ReadBaseTest(unittest.TestCase):
         (admin / "HEAD").write_text("ref: refs/heads/fix/example\n", encoding="utf-8")
         (admin / "config").write_text(TRUSTED_ORIGIN_CONFIG, encoding="utf-8")
         nested = str(self.root / "docs")
-        self.assertEqual(self.decide("make test"), gate.ALLOW)
+        self.assertEqual(gate.workflow_decision("make test", str(self.root), tool_name="Bash"),
+                         (gate.ALLOW, ""))
         decision, reason = gate.workflow_decision("make test", str(self.root), tool_name="Bash",
                                                   cwd=nested)
         self.assertEqual((decision, reason), (gate.ASK, gate.NESTED_CWD_REASON))
@@ -121,6 +123,9 @@ class ReadBaseHookTest(unittest.TestCase):
         payload = {"tool_name": "Bash", "cwd": str(self.outside),
                    "tool_input": {"command": "rg -n branch README.md"}}
         self.assertEqual(self.run_hook(payload, "claude"), gate.ASK)
+        result = self.run_process(payload, "claude")
+        reason = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertIn(gate.OUTSIDE_CWD_REASON, reason)
 
     def test_claude_root_cwd_allows(self) -> None:
         payload = {"tool_name": "Bash", "cwd": str(self.root),
@@ -134,9 +139,11 @@ class ReadBaseHookTest(unittest.TestCase):
             return self.run_process(payload, "codex")
 
         inside = codex_result(self.root)
-        self.assertEqual((inside.returncode, inside.stdout.strip()), (0, ""))
+        self.assertEqual((inside.returncode, inside.stdout.strip(), inside.stderr.strip()), (0, "", ""))
         outside = codex_result(self.outside)
-        self.assertNotEqual((outside.returncode, outside.stdout.strip()), (0, ""))
+        # Codex has no consent prompt, so the branch hook denies where Claude asks.
+        self.assertEqual((outside.returncode, outside.stdout.strip()), (CODEX_DENIAL_EXIT_CODE, ""))
+        self.assertIn(gate.OUTSIDE_CWD_REASON, outside.stderr)
 
 
 if __name__ == "__main__":

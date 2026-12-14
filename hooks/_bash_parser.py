@@ -4,7 +4,7 @@ import collections
 import os
 import shlex
 
-from _gate_core import INPUT_EXECUTORS, MAX_COMMAND_CHARACTERS
+from _gate_core import MAX_COMMAND_CHARACTERS
 
 # Bash reads a quoted or escaped angle bracket as a literal character. The
 # tokens lose their quotes, so each such character turns into a private-use
@@ -30,8 +30,11 @@ WORD_BREAK_CHARACTERS = frozenset(" \t\n;&|()<>")
 # Inside arithmetic, a test, or a parameter expansion `<<` is no heredoc.
 # A line holding one of these markers and `<<` cannot be read safely.
 NON_HEREDOC_CONTEXTS = ("((", "$[", "[[", "${")
-# An interpreter runs a heredoc body as code, so that body stays a command.
-VERSIONED_INTERPRETER_PREFIX = "python"
+# These programs read a heredoc body as data. Any other receiver keeps the body as commands.
+HEREDOC_DATA_READERS = frozenset({
+    "git", "cat", "tee", "head", "tail", "wc", "grep", "egrep", "fgrep", "sort", "uniq",
+})
+# xargs turns its input into the arguments of another program.
 STDIN_ARGUMENT_RUNNER = "xargs"
 Heredoc = collections.namedtuple("Heredoc", ("delimiter", "strip_tabs", "quoted"))
 
@@ -371,7 +374,7 @@ class _CommandScanner:
             # The lines after it then parse as commands, and the line itself fails.
             self.complete = False
             return
-        if not _runs_input_as_code(line):
+        if _only_data_readers(line):
             for heredoc in pending:
                 self._skip_body(heredoc)
 
@@ -389,15 +392,25 @@ class _CommandScanner:
                 self.complete = False
 
 
-def _runs_input_as_code(line: str) -> bool:
-    """Return whether a command line names a program that may run its input as code."""
-    tokens, _parsed = _tokenize_line(line)
-    for token in tokens:
-        name = os.path.basename(token).lower().removesuffix(".exe")
-        if (name in INPUT_EXECUTORS or name.startswith(VERSIONED_INTERPRETER_PREFIX)
-                or name == STDIN_ARGUMENT_RUNNER):
-            return True
-    return False
+def _only_data_readers(line: str) -> bool:
+    """Return whether every command on a line reads its input only as data.
+
+    Each segment must run a listed data reader with no `xargs` around it.
+    `source /dev/stdin` and `awk -f -` run their input, and an unlisted
+    program might, so their heredoc body stays a command.
+    """
+    tokens, parsed = _tokenize_line(line)
+    if not parsed:
+        return False
+    for segment in _split_segments(tokens):
+        if any(os.path.basename(token).lower() == STDIN_ARGUMENT_RUNNER for token in segment):
+            return False
+        executable, _assignments, complete = strip_prefixes(segment)
+        if not complete or not executable:
+            return False
+        if os.path.basename(executable[0]).lower() not in HEREDOC_DATA_READERS:
+            return False
+    return True
 
 
 def _restored_token(token: str) -> str:

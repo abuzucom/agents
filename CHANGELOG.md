@@ -14,6 +14,23 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.81.1] (2026-12-14)
+
+### Security
+- A heredoc body counts as data only for a listed data reader: `git`, `cat`,
+  `tee`, `head`, `tail`, `wc`, `grep`, `sort`, or `uniq`, with no `xargs`.
+  Every other receiving command keeps the body as commands. That covers
+  `source /dev/stdin`, `awk -f -`, and a pipe into another program.
+  `tests/test_heredoc_receiver.py` backs the rule.
+- A relative working directory asks for reads like one outside the
+  repository.
+
+### Changed
+- `tests/test_read_verdict_cwd.py` asserts the exact Codex denial, the
+  Claude ask reason, and the full root verdict.
+  `tests/test_read_pipeline_verdict.py` asserts the read-only class of each
+  pipeline.
+
 ## [2.81.0] (2026-12-13)
 
 ### Security

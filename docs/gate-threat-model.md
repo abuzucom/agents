@@ -214,8 +214,9 @@ include the following actions:
   redirection check reads the stand-in as an operator. PowerShell and CMD
   quote and escape differently. In those shells quoted redirection
   operators receive a separate inspection denial. A heredoc body stays out
-  of the segments unless the receiving command names an interpreter or
-  `xargs`. A line that holds `<<` beside arithmetic, a test, or a parameter
+  of the segments only when every command on its line is a listed data
+  reader and no `xargs` appears. Any other receiver keeps the body as
+  commands. A line that holds `<<` beside arithmetic, a test, or a parameter
   expansion fails the parse. Implicit push targets and
   wrappers with opaque input or execution context also deny.
 - Lifecycle hooks read bounded canonical `AGENTS.md` content. Claude injects

@@ -3,7 +3,7 @@
   "shared": {
     "docs/enforcement-matrix.md": "7f9840a3e5d8aaf621f0bfdd9a4ea554d36ea642d84eb212b0bca3e656efc65a",
     "docs/gate-internals.md": "0706060a84d14113f0e1bd3dad6a0ca137007d9261964d4f2bad61d75ea3b620",
-    "hooks/_bash_parser.py": "8bdf4704df49baaaa38e8fcf21fe0d296d881de8194e947060e396af4fe76d30",
+    "hooks/_bash_parser.py": "847feca9bcff3d473e28076ef3c95378a0feac4734f820cdd9739aee7b9ced3d",
     "hooks/_cmd_parser.py": "246febca4007230c77f0980bec98ee94e14e14b21d5dddf5567101a38c7d80b3",
     "hooks/_gate_core.py": "26a1584f934fc301982acaa1311814e4ef3d8e0164d05e405dbc4bcfc8170884",
     "hooks/_git_probe.py": "14eb7cd27ecfa042b0e4be82b62810ba77af447affb15b43aa347f1229f7fa1b",

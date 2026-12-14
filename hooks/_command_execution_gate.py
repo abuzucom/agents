@@ -2105,6 +2105,9 @@ def _read_base(project_dir: str, cwd: str):
     """Return the directory reads resolve from, or None for one outside the repository."""
     if not cwd:
         return project_dir
+    # A relative working directory names no fixed place. It counts as outside.
+    if not os.path.isabs(cwd):
+        return None
     return core.resolved_under(project_dir, cwd)
 
 

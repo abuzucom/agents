@@ -11,6 +11,11 @@ def workflow(command: str, tool_name: str = "Bash") -> tuple:
     return gate.workflow_decision(command, str(REPO_ROOT), tool_name=tool_name)
 
 
+def read_only(command: str) -> bool:
+    """Return whether the gate classifies one Bash command as a read-only workflow."""
+    return gate.read_only_workflow(command, str(REPO_ROOT), tool_name="Bash")
+
+
 def branch_reason(command: str) -> str:
     """Return the branch gate execution reason for one Bash command."""
     return hook.command_execution_violation(command, str(REPO_ROOT), "Bash")[1]
@@ -22,6 +27,7 @@ class ReadPipelineTest(unittest.TestCase):
     def test_grep_into_head_allows(self) -> None:
         command = "grep -n -E '^(<<<<<<<|=======|>>>>>>>)|^## ' CHANGELOG.md | head -30"
         self.assertEqual(workflow(command), (gate.ALLOW, ""))
+        self.assertTrue(read_only(command))
 
     def test_glob_pattern_pipeline_asks(self) -> None:
         """A `[` in an unquoted token can expand as a glob."""
@@ -33,7 +39,8 @@ class ReadPipelineTest(unittest.TestCase):
                         "grep -n fix CHANGELOG.md | tail -n 5",
                         "grep -l fix CHANGELOG.md | head -c 10"):
             with self.subTest(command=command):
-                self.assertEqual(workflow(command)[0], gate.ALLOW)
+                self.assertEqual(workflow(command), (gate.ALLOW, ""))
+                self.assertTrue(read_only(command))
 
     def test_recursive_grep_pipe_unmatched(self) -> None:
         self.assertEqual(workflow("grep -r x . | head"), ("", ""))
@@ -50,6 +57,7 @@ class ReadPipelineTest(unittest.TestCase):
                         "python -m unittest -q tests.test_x | tail -5"):
             with self.subTest(command=command):
                 self.assertEqual(workflow(command), ("", ""))
+                self.assertFalse(read_only(command))
 
     def test_other_shells_get_no_pipeline(self) -> None:
         self.assertEqual(workflow("grep -n x CHANGELOG.md | head -5", "PowerShell"), ("", ""))
