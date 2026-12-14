@@ -14,9 +14,38 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.80.10] (2026-12-13)
+## [2.81.1] (2026-12-14)
 
 ### Security
+- A heredoc body counts as data only for a listed data reader: `git`, `cat`,
+  `tee`, `head`, `tail`, `wc`, `grep`, `sort`, or `uniq`, with no `xargs`.
+  Every other receiving command keeps the body as commands. That covers
+  `source /dev/stdin`, `awk -f -`, and a pipe into another program.
+  `tests/test_heredoc_receiver.py` backs the rule.
+- A relative working directory asks for reads like one outside the
+  repository.
+
+### Changed
+- `tests/test_read_verdict_cwd.py` asserts the exact Codex denial, the
+  Claude ask reason, and the full root verdict.
+  `tests/test_read_pipeline_verdict.py` asserts the read-only class of each
+  pipeline.
+
+## [2.81.0] (2026-12-13)
+
+### Security
+- Read verdicts in `hooks/_command_execution_gate.py` resolve relative
+  operands from the shell working directory. `workflow_decision` and
+  `read_only_workflow` take an optional `cwd` keyword. The branch hook
+  passes Codex `workdir`, Antigravity `Cwd`, or the payload `cwd`. A
+  working directory outside the repository turns every allow into a
+  prompt. A nested working directory keeps the allow for reads only. An
+  absent `cwd` keeps the repository root. `tests/test_read_verdict_cwd.py`
+  backs the change. Issue 297.
+- A heredoc keeps its body as commands when the receiving command names an
+  interpreter or `xargs`. A line that holds `<<` with `((`, `$[`, `[[`, or
+  `${` fails the parse. `tests/test_heredoc_commit_body.py` covers the
+  hidden command cases.
 - The hook's session file write refuses a name planted as a hard link,
   another owner's file, or a file that is not regular. `O_NOFOLLOW` stops
   only a symbolic link. The open no longer truncates. The write truncates
@@ -41,6 +70,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   no source file on such a platform.
 
 ### Fixed
+- The Bash gates parse POSIX commands with Bash quoting. A newline inside
+  quotes stays in its argument. A quoted or escaped `<` or `>` stays data.
+  `git log --format='%an <%ae>'` passes. PowerShell and CMD keep the
+  quoted operator check. A heredoc body is data for its command. A quoted
+  delimiter allows any body. An unquoted delimiter allows a body without
+  `$`, a backtick, or a backslash. Issue 226.
+- POSIX read pipelines receive the read verdict. A grep, rg, listed read
+  form, or checksum call may feed `head`, `tail`, `wc`, or a stdin grep.
+  `ls tests | grep identity` passes the gate. `grep` accepts `-E`. A
+  quoted `#` no longer blocks a workflow verdict.
+  `tests/test_read_pipeline_verdict.py`,
+  `tests/test_multiline_quoted_argument.py`, and
+  `tests/test_quoted_angle_data.py` back the forms.
 - The `AGENTS.md` compaction line reads "After a rejection, run and report
   the checker." The shorter line keeps the assembled policy under the
   65,536-byte cap on the Windows checkout. The `compaction-replan` skill

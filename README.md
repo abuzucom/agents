@@ -1039,7 +1039,11 @@ directory roots. Copy options that name a target directory select effective writ
 Copy and move destinations cannot contain protected administration directories.
 Unresolved metadata writes receive a separate denial reason. Incomplete non-Git text does not create
 a Git-write context. Command inspection stops at 65,536 characters.
-Quoted redirection operators receive an inspection denial without a Git reason.
+In a POSIX shell a quoted or escaped angle bracket stays data. A heredoc
+body stays out of the command segments. In PowerShell and CMD quoted redirection
+operators receive an inspection denial without a Git reason. Read verdicts
+resolve relative operands from the shell working directory. A working directory
+outside the repository turns each allow into a prompt.
 
 Hooks, configuration, and executable lookup under the control of repository
 writers remain trust limitations. The hooks cannot guarantee absolute prevention. External isolation

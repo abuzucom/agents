@@ -319,7 +319,7 @@ def classify(command: str, depth: int = 0) -> tuple:
     """Return the strongest (decision, reason) across the command's segments."""
     if not isinstance(command, str):
         return "ask", "the command is not a string, so the gate cannot read it"
-    segments, tokens, complete = bash_parser.command_segments_and_tokens(command)
+    segments, tokens, complete = bash_parser.command_segments_and_tokens(command, posix=True)
     if not complete:
         return core.unparseable_verdict(command, GATED_KEYWORDS)
     verdict = core.pipeline_execution_verdict(

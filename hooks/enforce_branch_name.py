@@ -407,7 +407,7 @@ def _context_names_prohibited_branch(context: dict) -> bool:
 def _parsed_command_segments(command_text: str, tool_name: str) -> tuple:
     """Return command segments parsed for the active shell tool."""
     if tool_name not in CMD_TOOLS:
-        return bash_parser.command_segments(command_text)
+        return bash_parser.command_segments(command_text, posix=command_gate.posix_shell(tool_name))
     result = cmd_parser.parse_cmd_command(command_text)
     return [list(segment) for segment in result.segments], result.status == "complete"
 
@@ -584,7 +584,8 @@ def command_execution_violation(command: str, project_dir: str, tool_name: str) 
     segments, complete = _parsed_command_segments(command, tool_name)
     if not complete:
         return command_gate.GATE, "Command syntax is incomplete or exceeds the inspection limit"
-    if bash_parser.has_quoted_redirects(command):
+    # A POSIX parse keeps quoted angle brackets as data. Other shells quote and escape differently.
+    if not command_gate.posix_shell(tool_name) and bash_parser.has_quoted_redirects(command):
         return command_gate.GATE, "Quoted shell operators require additional inspection"
     roots = _metadata_roots(project_dir)
     if tool_name == "PowerShell":
@@ -688,6 +689,18 @@ def _tool_call(payload: dict, client: str) -> tuple:
             return None, None
         return call.get("name"), call.get("args")
     return payload.get("tool_name"), payload.get("tool_input")
+
+
+def _shell_directory(payload: dict, tool_input: dict) -> str:
+    """Return the directory the shell command runs in, or "" when no field names one.
+
+    Codex names it in the tool input `workdir`. Antigravity names it in `Cwd`.
+    Claude Code sends the session `cwd`.
+    """
+    for value in (tool_input.get("workdir"), tool_input.get("Cwd"), payload.get("cwd")):
+        if isinstance(value, str) and value:
+            return value
+    return ""
 
 
 def _command_text(tool_input: dict) -> str:
@@ -1114,8 +1127,10 @@ def _read_only_shell(payload: dict, project_dir: str, client: str, branch_name: 
         return _request_authorization(
             client, payload,
             f"Create a feature branch from {_branch_label(branch_name)} before writing")
-    if command_gate.read_only_workflow(command, project_dir, tool_name=tool_name):
-        decision, reason = command_gate.workflow_decision(command, project_dir, tool_name=tool_name)
+    cwd = _shell_directory(payload, tool_input)
+    if command_gate.read_only_workflow(command, project_dir, tool_name=tool_name, cwd=cwd):
+        decision, reason = command_gate.workflow_decision(command, project_dir, tool_name=tool_name,
+                                                          cwd=cwd)
         if decision == command_gate.ALLOW:
             return 0
         return _request_authorization(client, payload, reason, command_gate.GATE)
@@ -1266,7 +1281,7 @@ def _handle_pre_tool_use(payload: dict, project_dir: str, client: str) -> int:
     session_id = payload.get("session_id")
     decision, reason = command_gate.workflow_decision(
         command_text, project_dir, session_id=session_id if isinstance(session_id, str) else "",
-        tool_name=tool_name)
+        tool_name=tool_name, cwd=_shell_directory(payload, tool_input))
     if decision == command_gate.ALLOW:
         return 0
     if decision == "ask":
