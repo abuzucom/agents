@@ -4,7 +4,7 @@ The push gate in `hooks/_gate_core.py` reads `remote.<name>.mirror` for a
 push with no refspec, `--all` and `--branches` included. These cases cover
 the shapes the other mirror modules leave out:
 - the boolean reading of each value shape, checked directly
-- an empty value, which the gate denies on purpose
+- an empty value, which Git and the gate read as false
 - the deny reason for a value or a config the gate cannot read
 - remote resolution through `remote.pushDefault`
 - a repeated key, where the last value wins
@@ -82,10 +82,10 @@ class PushMirrorValueShapeTest(unittest.TestCase):
         self.assertIn(MIRROR_REASON_KEY, reason)
         self.assertNotIn(PUSH_REASON_KEY, reason)
 
-    def test_empty_value_denies(self):
-        """The gate reads an empty value as true, unlike Git."""
+    def test_empty_value_passes(self):
+        """The gate reads an empty value as false, as Git does."""
         run_git(self.root, "config", MIRROR_KEY, "")
-        self.assertEqual(self.verdict(["push"]), MIRROR_DENY)
+        self.assertEqual(self.verdict(["push"]), NO_VERDICT)
 
     def test_invalid_value_names_mirror(self):
         run_git(self.root, "config", MIRROR_KEY, INVALID_VALUE)

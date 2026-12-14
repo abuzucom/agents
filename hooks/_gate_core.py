@@ -451,7 +451,11 @@ CONFIGURED_MIRROR_UNREADABLE_REASON = ("a git push with no refspec reads `remote
                                        "from Git config, and the gate could not read it ({}). "
                                        "Fix the value, then push again")
 CONFIGURED_MIRROR_KEY = "remote.{}.mirror"
-CONFIGURED_MIRROR_INVALID_DETAIL = "`{}` holds a value Git rejects as a boolean"
+CONFIGURED_MIRROR_INVALID_DETAIL = ("`{}` holds a value Git rejects as a boolean, "
+                                    "or Git could not read it")
+# `git config --type=bool` prints one of these canonical words.
+GIT_BOOL_TRUE = "true"
+GIT_BOOL_FALSE = "false"
 GIT_TRUE_WORDS = frozenset({"true", "yes", "on"})
 GIT_FALSE_WORDS = frozenset({"false", "no", "off"})
 # Git scales a config integer by one trailing unit letter.
@@ -596,6 +600,13 @@ def _push_remote_name(args: list, pairs: list, state: dict) -> str:
     return DEFAULT_PUSH_REMOTE
 
 
+def _push_config_environment(environment: list) -> dict:
+    """Return the process environment with the command's own assignments applied."""
+    config_environment = dict(os.environ)
+    config_environment.update(_assignment_map(environment or []))
+    return config_environment
+
+
 def _configured_push_pairs(cwd: str, global_args: list, environment: list,
                            unreadable_reason: str = CONFIGURED_PUSH_UNREADABLE_REASON) -> tuple:
     """Return (pairs, state, reason) for the config a plain git push reads.
@@ -603,8 +614,7 @@ def _configured_push_pairs(cwd: str, global_args: list, environment: list,
     `unreadable_reason` names the config key the caller reads when the config
     read fails.
     """
-    config_environment = dict(os.environ)
-    config_environment.update(_assignment_map(environment or []))
+    config_environment = _push_config_environment(environment)
     state, reason = _git_global_state(global_args or [], cwd,
                                       _git_environment(environment or []))
     if state is None:
@@ -622,12 +632,12 @@ def _configured_push_pairs(cwd: str, global_args: list, environment: list,
 
 
 def _parse_git_boolean(value: str) -> "bool | None":
-    """Return the boolean the gate reads from a config value, or None for none.
+    """Return a listing-based boolean reading of a config value, or None for none.
 
-    Git reads a bare key as true and an empty value as false. The config
-    listing prints both shapes the same way, so the gate cannot tell them
-    apart. The gate reads both as true on purpose. An empty value therefore
-    denies where Git would push normally.
+    The config listing prints a bare key and an empty value the same way.
+    This reading takes both as true. The push gate reads
+    `remote.<name>.mirror` through `_git_config_boolean` instead, which
+    applies Git's own rules.
     """
     text = value.strip().casefold()
     if not text or text in GIT_TRUE_WORDS:
@@ -643,20 +653,37 @@ def _parse_git_boolean(value: str) -> "bool | None":
         return None
 
 
-def _configured_mirror_verdict(pairs: list, remote: str) -> tuple:
+def _git_config_boolean(state: dict, environment: dict, key: str) -> bool:
+    """Return Git's own boolean reading of one config key.
+
+    The config listing prints a bare key and an empty value the same way.
+    Git reads the first as true and the second as false. `git config
+    --type=bool` applies Git's rules to every source the push reads. A value
+    Git rejects, or a failed read, raises OSError.
+    """
+    command, read_environment = _config_reader_command(state, environment, True)
+    command.extend(["config", "--type=bool", "--includes", "--get", key])
+    text = _run_config_reader(command, read_environment).decode("utf-8").strip()
+    if text not in (GIT_BOOL_TRUE, GIT_BOOL_FALSE):
+        raise OSError("Git printed no boolean")
+    return text == GIT_BOOL_TRUE
+
+
+def _configured_mirror_verdict(pairs: list, remote: str, state: dict,
+                               environment: list) -> tuple:
     """Deny a plain git push that `remote.<name>.mirror` turns into a mirror push.
 
     Git then forces every branch and deletes remote branches with no local
     counterpart, with no force flag on the command line. A value Git rejects
     as a boolean denies, because the push stays unclassified.
     """
-    values = _config_values(pairs, "remote", remote, "mirror")
-    if not values:
+    if not _config_values(pairs, "remote", remote, "mirror"):
         return "", ""
-    mirrors = _parse_git_boolean(values[-1])
-    if mirrors is None:
-        key = sanitize(CONFIGURED_MIRROR_KEY.format(remote))
-        detail = CONFIGURED_MIRROR_INVALID_DETAIL.format(key)
+    key = CONFIGURED_MIRROR_KEY.format(remote)
+    try:
+        mirrors = _git_config_boolean(state, _push_config_environment(environment), key)
+    except (OSError, UnicodeError, ValueError, subprocess.TimeoutExpired):
+        detail = CONFIGURED_MIRROR_INVALID_DETAIL.format(sanitize(key))
         return "deny", CONFIGURED_MIRROR_UNREADABLE_REASON.format(detail)
     return ("deny", FORCED_EVERY_BRANCH_REASON) if mirrors else ("", "")
 
@@ -673,7 +700,7 @@ def _configured_push_verdict(args: list, cwd: str, global_args: list,
     if pairs is None:
         return "deny", reason
     remote = _push_remote_name(args, pairs, state)
-    decision, reason = _configured_mirror_verdict(pairs, remote)
+    decision, reason = _configured_mirror_verdict(pairs, remote, state, environment)
     if decision:
         return decision, reason
     key = CONFIGURED_PUSH_KEY.format(remote)
@@ -701,7 +728,8 @@ def _configured_every_branch_verdict(args: list, cwd: str, global_args: list,
                                                   CONFIGURED_MIRROR_UNREADABLE_REASON)
     if pairs is None:
         return "deny", reason
-    return _configured_mirror_verdict(pairs, _push_remote_name(args, pairs, state))
+    return _configured_mirror_verdict(pairs, _push_remote_name(args, pairs, state),
+                                      state, environment)
 
 
 def forced_push_destination_verdict(args: list, cwd: str = "", global_args: list = None,
@@ -4916,11 +4944,12 @@ def _branch_config_entries(state: dict, environment: dict) -> dict:
     return dict(_native_config_pairs(state, environment))
 
 
-def _native_config_pairs(state: dict, environment: dict, keep_parameters: bool = False) -> list:
-    """Return every effective config (key, value) pair in Git's order.
+def _config_reader_command(state: dict, environment: dict,
+                           keep_parameters: bool = False) -> tuple:
+    """Return (command prefix, environment) for one native config read.
 
-    Multi-valued keys such as `remote.<name>.push` keep every value.
-    `keep_parameters` includes the settings in GIT_CONFIG_PARAMETERS.
+    The prefix carries the repository location and every `-c` setting from
+    the command. A caller appends the `config` subcommand and its options.
     """
     environment = _config_read_environment(environment, keep_parameters)
     for variable, key in (("GIT_DIR", "git_dir"), ("GIT_WORK_TREE", "work_tree"),
@@ -4930,6 +4959,16 @@ def _native_config_pairs(state: dict, environment: dict, keep_parameters: bool =
     command = [_trusted_config_executable(state["cwd"]), "-C", state["cwd"], "--no-pager"]
     for key, value in state["settings"]:
         command.extend(["-c", key + "=" + value])
+    return command, environment
+
+
+def _native_config_pairs(state: dict, environment: dict, keep_parameters: bool = False) -> list:
+    """Return every effective config (key, value) pair in Git's order.
+
+    Multi-valued keys such as `remote.<name>.push` keep every value.
+    `keep_parameters` includes the settings in GIT_CONFIG_PARAMETERS.
+    """
+    command, environment = _config_reader_command(state, environment, keep_parameters)
     command.extend(["config", "--null", "--list", "--includes"])
     raw = _run_config_reader(command, environment).decode("utf-8")
     pairs = []

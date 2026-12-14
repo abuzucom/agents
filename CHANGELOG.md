@@ -14,9 +14,19 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.81.2] (2026-12-14)
+## [2.81.4] (2026-12-14)
 
 ### Fixed
+- `broker/pi_broker.py pin` compiles only the snapshot entries below
+  `GATE_PATHS`. A tracked `.py` fixture that cannot compile elsewhere in
+  the tree no longer blocks the pin. The archive and digests still cover
+  the whole commit. `tests/test_pi_broker_fixture_modules.py` backs the
+  fix.
+- `scripts/complete_gate_adoption.py` adds every `GATE_INVENTORY` file
+  to the install set. A directory entry covers every regular file below
+  it. A staged change to `scripts/banned_models.txt` or a file below
+  `broker/` now reaches the live tree.
+  `tests/test_gate_adoption_inventory_route.py` backs the fix.
 - `scripts/report_adoption_status.py` reads the token expiry header through
   `parse_expiry` as an aware UTC instant. An offset value lands on the
   correct UTC day. An unreadable value produces a warning.
@@ -26,8 +36,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   change. `tests/test_sync_content_state.py` backs the fix.
 - `tests/test_check_hook_coverage.py` closes each hook file it reads.
   `tests/test_hook_coverage_file_handles.py` backs the fix.
+- `scripts/check_hook_coverage.py` records every descendant of a
+  timed-out shard before the stop attempt. Each recorded descendant that
+  outlives a failed `taskkill` or `os.killpg` gets a forced kill by
+  process ID. A survivor of that kill gets a report that names its
+  process ID. Each Windows shard also runs in a dedicated Job Object.
+  `tests/test_shard_descendant_cleanup.py` backs the fix.
 
 ### Security
+- The push gate reads `remote.<name>.mirror` with
+  `git config --type=bool`. An empty value passes as Git reads it. A bare
+  key still denies. A value Git rejects or a failed read denies as
+  unreadable config. `tests/test_push_mirror_git_bool.py` backs the
+  change. `tests/test_push_mirror_value_shapes.py` expects no verdict for
+  an empty value.
 - A heredoc body counts as data only for a listed data reader: `git`, `cat`,
   `tee`, `head`, `tail`, `wc`, `grep`, `sort`, or `uniq`, with no `xargs`.
   Every other receiving command keeps the body as commands. That covers
