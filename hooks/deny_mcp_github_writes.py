@@ -7,7 +7,8 @@ pull request that is not a draft, and any label field deny under Rules 5
 and 23. Every other known write asks. A verified read passes only on a
 server in `READ_SERVERS`. Every
 action outside those lists gets an explicit verdict: a destructive name
-denies and anything else asks. `core.decide` turns an ask into a deny in
+denies and anything else asks. `hooks/mcp-read-servers.local.txt` adds
+exact server names to `READ_SERVERS` for reads only. `core.decide` turns an ask into a deny in
 unattended modes.
 
 The gate applies to every MCP server, because a server's name comes from
@@ -105,6 +106,11 @@ READ_ACTIONS = frozenset({
 # names each server, so a hostile server cannot pick a name from this list.
 # A tool name alone binds nothing, since the server chooses it.
 READ_SERVERS = frozenset({"github", "plugin_engineering_github"})
+# An adopter names its own GitHub MCP server here, one exact name per line.
+# The file sits under hooks/, so only the gate transaction changes it.
+LOCAL_READ_SERVERS_PATH = os.path.join(_HOOKS_DIRECTORY, "mcp-read-servers.local.txt")
+MAX_LOCAL_READ_SERVERS_BYTES = 16384
+LIST_COMMENT_PREFIX = "#"
 CREATE_PULL_REQUEST = "create_pull_request"
 UPDATE_PULL_REQUEST = "update_pull_request"
 KNOWN_ACTIONS = (COMMENT_ACTIONS | CONSENT_COMMENT_ACTIONS | DENIED_ACTIONS | ASKED_ACTIONS
@@ -225,10 +231,34 @@ def _pull_request_decision(action: str, tool_input: dict) -> tuple:
     return "ask", ASK_REASON
 
 
+def local_read_servers() -> frozenset:
+    """Return the server names from the local read server list, or none.
+
+    A missing list adds no name. A link, an oversized file, or text that is
+    not ASCII adds no name either, so a bad list never widens the reads.
+    """
+    path = LOCAL_READ_SERVERS_PATH
+    try:
+        if os.path.islink(path) or not os.path.isfile(path):
+            return frozenset()
+        if os.path.getsize(path) > MAX_LOCAL_READ_SERVERS_BYTES:
+            return frozenset()
+        with open(path, "rb") as handle:
+            raw = handle.read(MAX_LOCAL_READ_SERVERS_BYTES + 1)
+    except OSError:
+        # An unreadable list adds no server. Reads there keep asking.
+        return frozenset()
+    if not raw.isascii():
+        return frozenset()
+    lines = (line.strip() for line in raw.decode("ascii").splitlines())
+    return frozenset(line for line in lines if line and not line.startswith(LIST_COMMENT_PREFIX))
+
+
 def _known_decision(server: str, action: str, tool_input: dict) -> tuple:
     """Return (decision, reason) for one action on the gate's known lists."""
     if action in READ_ACTIONS:
-        return ("", "") if server in READ_SERVERS else ("ask", READ_SERVER_REASON)
+        verified = server in READ_SERVERS or server in local_read_servers()
+        return ("", "") if verified else ("ask", READ_SERVER_REASON)
     if action in COMMENT_ACTIONS:
         return "deny", COMMENT_REASON
     if action in CONSENT_COMMENT_ACTIONS:

@@ -16,6 +16,10 @@ Gates run in order until one denies. An ask waits for the later gates. A
 later deny still wins. Malformed arguments for a judged field deny before
 any gate runs.
 
+An MCP call arrives as `mcp__<server>__<tool>` or through the `mcp` proxy
+tool, whose `server`, `tool`, and `args` fields name the same call. Both
+reach the MCP gates with the same name and input.
+
 pi reports a nested call from `codemode` or `tool_search` as its own tool
 call with a `parentToolCallId`. The nested call takes the complete gate set.
 The outer call carries only script text or a search query, so it takes the
@@ -62,6 +66,20 @@ MAX_PARENT_CHARACTERS = 256
 CHECK_TIMEOUT_SECONDS = 60
 CLIENT_OPTIONS = ("--client", "pi")
 MCP_PREFIX = "mcp__"
+MCP_SEPARATOR = "__"
+# pi MCP adapters expose one proxy tool. Its arguments name the server, the
+# server's tool, and that tool's own arguments.
+MCP_PROXY_TOOL = "mcp"
+PROXY_SERVER_FIELD = "server"
+PROXY_TOOL_FIELD = "tool"
+PROXY_ARGUMENTS_FIELD = "args"
+COMMAND_NO_CONSENT_REASON = (
+    "The pi command path offers no consent prompt, so this act that needs consent "
+    "is denied. Run pi through its extension with broker/pi_broker.py to get the "
+    "consent prompt. Gate reason:")
+UNMAPPED_TOOL_REASON = (
+    "the tool {} has no canonical inspection path. pi MCP calls reach the gates as "
+    "mcp__<server>__<tool>, or as the mcp tool with server, tool, and args fields")
 
 # Gates that take a client option. Every other gate reads the Claude shape
 # with no option.
@@ -196,10 +214,29 @@ def canonical_input(tool: str, arguments: dict) -> dict:
     return normalized
 
 
+def proxy_target(arguments: dict):
+    """Return (prefixed tool name, tool input) for one pi MCP proxy call, or None.
+
+    A server or tool holding the `__` separator would split differently in
+    the MCP gate, so it reads as malformed. Missing args mean an empty input.
+    """
+    server = arguments.get(PROXY_SERVER_FIELD)
+    action = arguments.get(PROXY_TOOL_FIELD)
+    inner = arguments.get(PROXY_ARGUMENTS_FIELD, {})
+    if not (is_text(server) and is_text(action) and isinstance(inner, dict)):
+        return None
+    if MCP_SEPARATOR in server or MCP_SEPARATOR in action:
+        return None
+    return f"{MCP_PREFIX}{server}{MCP_SEPARATOR}{action}", dict(inner)
+
+
 def gate_plan(tool: str, arguments: dict):
     """Return the canonical tool, its input, and its gates, or None."""
     if tool.startswith(MCP_PREFIX):
         return tool, dict(arguments), MCP_GATES
+    if tool == MCP_PROXY_TOOL:
+        target = proxy_target(arguments)
+        return None if target is None else (target[0], target[1], MCP_GATES)
     if tool in OUTER_TOOLS:
         return tool, dict(arguments), ()
     mapping = TOOL_GATES.get(tool)
@@ -306,7 +343,7 @@ def inspect_tool(tool: str, arguments: dict, cwd: str) -> tuple:
     check_arguments(tool, arguments)
     plan = gate_plan(tool, arguments)
     if plan is None:
-        return "deny", f"the tool {bounded_reason(tool)} has no canonical inspection path"
+        return "deny", UNMAPPED_TOOL_REASON.format(bounded_reason(tool))
     canonical_tool, tool_input, gates = plan
     return combine_gates(SESSION_GATES + gates, canonical_tool, tool_input, cwd)
 
@@ -370,7 +407,7 @@ def main() -> int:
             return emit(decision, reason, context, warning)
         decision, reason = decide_tool_request(request, cwd)
         if decision == "ask":
-            decision = "deny"
+            decision, reason = "deny", f"{COMMAND_NO_CONSENT_REASON} {reason}"
         return emit(decision, reason)
     except (ValueError, OSError, subprocess.SubprocessError, UnicodeError) as error:
         return emit("deny", str(error))
