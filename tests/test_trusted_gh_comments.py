@@ -246,7 +246,8 @@ class CommentCommandTest(unittest.TestCase):
 
     def test_post_without_dir_fd(self):
         self.repository.draft("reply.md", b"Thanks.\n")
-        with patch.object(trusted_gh.os, "supports_dir_fd", set()):
+        with patch.object(trusted_gh.os, "supports_dir_fd", set()), \
+                patch.object(trusted_gh, "_windows_draft_api", return_value=None):
             code, _stdout, stderr = self.run_main(
                 ["comment", "pr", "9", "--body-file", ".comment-drafts/reply.md"])
         self.assertEqual(code, USAGE_EXIT_CODE)
