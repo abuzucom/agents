@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.81.5] (2026-12-15)
+## [2.81.6] (2026-12-15)
 
 ### Fixed
 - `_run_config_reader` in `hooks/_gate_core.py` raises its read failure
@@ -24,6 +24,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 - New test modules cover the `+HH:MM` expiry offset, non-regular sync
   paths, the survivor helpers, and the POSIX process table readers.
+- The mirror timeout test asserts the full read failure reason. The
+  `/proc` zombie test asserts the whole parsed row. A new case asserts
+  that a running row carries a false zombie flag.
 
 ## [2.81.4] (2026-12-14)
 

@@ -37,7 +37,13 @@ class ProcRecordTest(unittest.TestCase):
 
     def test_zombie_state_read(self):
         path = write_stat(self.root / "2", f"2 (gone) Z {PARENT_PID} 1 1\n")
-        self.assertTrue(shard_runner.read_proc_record(path).zombie)
+        self.assertEqual(shard_runner.read_proc_record(path),
+                         shard_runner.ProcessRecord(PARENT_PID, True, 0))
+
+    def test_running_state_not_zombie(self):
+        path = write_stat(self.root / "4", f"4 (live) R {PARENT_PID} 1 1\n")
+        self.assertEqual(shard_runner.read_proc_record(path),
+                         shard_runner.ProcessRecord(PARENT_PID, False, 0))
 
     def test_malformed_row_none(self):
         path = write_stat(self.root / "3", "3 (short) S\n")

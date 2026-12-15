@@ -74,10 +74,9 @@ class MirrorDenyReasonTest(unittest.TestCase):
 
     def test_timeout_names_read(self):
         error = subprocess.TimeoutExpired(BOOL_READ_OPTION, TIMEOUT_SECONDS)
-        decision, reason = self.verdict_with_bool_error(error)
-        self.assertEqual(decision, "deny")
-        self.assertTrue(reason.startswith(
-            _gate_core.CONFIGURED_MIRROR_READ_FAILED_REASON.split("{}")[0]))
+        verdict = self.verdict_with_bool_error(error)
+        self.assertEqual(verdict, read_failed_deny(str(error)))
+        self.assertNotEqual(verdict, VALUE_DENY)
 
     def test_reasons_differ(self):
         self.assertNotEqual(VALUE_DENY, read_failed_deny(READ_CAUSE))
