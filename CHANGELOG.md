@@ -14,12 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.81.6] (2026-12-15)
+## [2.81.7] (2026-12-15)
 
 ### Fixed
 - `_run_config_reader` in `hooks/_gate_core.py` raises its read failure
   from one statement. A nonzero Git exit still raises
   `ConfigReadExitError`. Missing output still raises a plain `OSError`.
+- `scripts/check_hook_coverage.py` records a real start stamp on POSIX.
+  Linux rows read the `/proc` starttime field. macOS rows read the `ps`
+  `lstart` column in the C locale. A reused process ID carries a new
+  stamp. The survivor check then never kills an unrelated process.
+  `tests/test_posix_start_stamps.py` backs the fix.
 
 ### Changed
 - New test modules cover the `+HH:MM` expiry offset, non-regular sync

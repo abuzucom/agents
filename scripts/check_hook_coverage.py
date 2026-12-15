@@ -61,6 +61,13 @@ PROCESS_SHUTDOWN_TIMEOUT_SECONDS = 5
 MAX_DESCENDANT_DEPTH = 64
 SURVIVOR_POLL_SECONDS = 0.05
 PROC_DIRECTORY = "/proc"
+# /proc/<pid>/stat field 22, starttime, sits at this index after the
+# closing parenthesis. Field 3, the state, is index 0.
+PROC_STARTTIME_INDEX = 22 - 3
+# ps rows hold pid, ppid, stat, and the five lstart words.
+PS_LSTART_INDEX = 3
+PS_ROW_FIELDS = PS_LSTART_INDEX + 5
+PS_LSTART_FORMAT = "%a %b %d %H:%M:%S %Y"
 ZOMBIE_STATE = "Z"
 FORCED_EXIT_CODE = 1
 WINDOWS_PROCESS_TERMINATE = 0x0001
@@ -332,8 +339,10 @@ def is_exclusive_shard(label: str) -> bool:
 class ProcessRecord:
     """One process table row: parent ID, zombie state, and start stamp.
 
-    POSIX rows carry start stamp 0, because POSIX moves an orphan to a new
-    parent. Windows rows carry the creation time or None when unreadable.
+    Linux rows carry the /proc starttime in clock ticks. macOS rows carry
+    the ps lstart second. Windows rows carry the creation time or None
+    when unreadable. A reused process ID gets a new stamp, so the survivor
+    check never kills an unrelated process.
     """
 
     parent: int
@@ -435,9 +444,11 @@ def read_proc_record(directory: str) -> ProcessRecord | None:
         return None
     # The command name sits in parentheses and can hold spaces or ")".
     fields = text.rpartition(")")[2].split()
-    if len(fields) < 2 or not fields[1].isdigit():
+    if (len(fields) <= PROC_STARTTIME_INDEX or not fields[1].isdigit()
+            or not fields[PROC_STARTTIME_INDEX].isdigit()):
         return None
-    return ProcessRecord(int(fields[1]), fields[0] == ZOMBIE_STATE, 0)
+    return ProcessRecord(int(fields[1]), fields[0] == ZOMBIE_STATE,
+                         int(fields[PROC_STARTTIME_INDEX]))
 
 
 def read_proc_process_table() -> dict:
@@ -455,8 +466,9 @@ def read_ps_process_table() -> dict:
     """Return every POSIX process from one ps listing, as macOS has no /proc."""
     try:
         completed = subprocess.run(
-            ["ps", "-A", "-o", "pid=", "-o", "ppid=", "-o", "stat="],
+            ["ps", "-A", "-o", "pid=", "-o", "ppid=", "-o", "stat=", "-o", "lstart="],
             stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            env={**os.environ, "LC_ALL": "C"},
             timeout=PROCESS_SHUTDOWN_TIMEOUT_SECONDS, check=False)
     except (OSError, subprocess.TimeoutExpired) as error:
         report_process_problem("could not list processes (%s). Descendants go "
@@ -464,11 +476,27 @@ def read_ps_process_table() -> dict:
         return {}
     table = {}
     for line in completed.stdout.splitlines():
-        fields = line.split()
-        if len(fields) >= 3 and fields[0].isdigit() and fields[1].isdigit():
-            table[int(fields[0])] = ProcessRecord(
-                int(fields[1]), fields[2].startswith(ZOMBIE_STATE), 0)
+        record = parse_ps_row(line.split())
+        if record is not None:
+            table[record[0]] = record[1]
     return table
+
+
+def parse_ps_row(fields: list) -> tuple | None:
+    """Return (pid, record) for one ps row, or None for a malformed row.
+
+    The lstart column holds five words in the C locale, such as
+    `Mon Dec 14 23:41:27 2026`. Its epoch second is the start stamp.
+    """
+    if len(fields) != PS_ROW_FIELDS or not fields[0].isdigit() or not fields[1].isdigit():
+        return None
+    try:
+        started = int(time.mktime(time.strptime(" ".join(fields[PS_LSTART_INDEX:]),
+                                                PS_LSTART_FORMAT)))
+    except (ValueError, OverflowError):
+        return None
+    return int(fields[0]), ProcessRecord(int(fields[1]), fields[2].startswith(ZOMBIE_STATE),
+                                         started)
 
 
 def read_process_table() -> dict:
