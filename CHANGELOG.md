@@ -14,7 +14,29 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.81.7] (2026-12-15)
+## [2.82.0] (2026-12-15)
+
+### Added
+- `hooks/pi_client_gate.py` maps the pi `mcp` proxy tool, with `server`,
+  `tool`, and `args` fields, to `mcp__<server>__<tool>`. The call then runs
+  the MCP gates. `tests/test_pi_mcp_name_shapes.py` backs the mapping.
+- `hooks/mcp-read-servers.local.txt` adds exact server names to the
+  verified GitHub MCP read servers. A missing, linked, oversized, or
+  non-ASCII list adds none. `tests/test_mcp_read_server_list.py` backs it.
+- `scripts/trusted_gh.py` reads Windows drafts through handles that refuse
+  reparse points, extra hard links, stream names, and devices. The drafts
+  directory stays open without delete sharing. Draft writes now work on
+  Windows. `tests/test_windows_draft_reader.py` backs the reader.
+
+### Changed
+- The pi command path names the missing consent prompt in every ask it
+  denies. An unmapped pi tool deny names both MCP call shapes.
+  `tests/test_pi_command_ask_reason.py` backs both reasons.
+- Rule 16 allows read-only GitHub MCP tools on a verified read server,
+  whatever the `gh` login state. `docs/agent-policy/github.md` describes
+  the Windows draft reads.
+- `docs/gate-internals.md` gains a pi section with the broker audit log
+  location.
 
 ### Fixed
 - `_run_config_reader` in `hooks/_gate_core.py` raises its read failure
