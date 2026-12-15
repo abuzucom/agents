@@ -12,8 +12,9 @@ these stages:
    directory. Every check runs those copies. A candidate cannot approve
    itself by replacing a checker.
 3. Verify the snapshot with both trusted copies.
-4. Take the target list from the live inventory. A candidate manifest entry
-   outside it, or any path under .git/, stops the transaction.
+4. Take the target list from the live manifest and the live gate inventory.
+   A candidate path outside them, or any path under .git/, stops the
+   transaction.
 5. Install, verify the live tree again with the trusted copies, and restore
    every prior target on any failure.
 
@@ -127,6 +128,7 @@ def _candidate_paths(candidate: Path) -> list[str]:
     # check_gate_adoption.py requires every skill copy, so the install set
     # carries the same list or the installed tree fails validation.
     paths.update(adoption.required_skill_files())
+    paths.update(_inventory_paths(candidate))
     return sorted(paths)
 
 
@@ -136,15 +138,69 @@ def _is_git_path(relative: str) -> bool:
     return head.casefold() == GIT_DIRECTORY
 
 
+def _inventory_entries(tree: Path) -> tuple:
+    """Return the GATE_INVENTORY entries of one tree, or () without the gate file.
+
+    A first adoption has no stdlib gate file in the live tree. Every other
+    tree must hold a readable copy, or the read raises ValueError.
+    """
+    path = tree / STAGED_GATE_SOURCE
+    if not path.exists() and not path.is_symlink():
+        return ()
+    return _staged_gate_tuples(tree).get("GATE_INVENTORY", ())
+
+
+def _files_below(tree: Path, relative: str) -> set:
+    """Return every regular file below one tree directory as relative paths.
+
+    Links and bytecode caches stay out. os.walk follows no directory link.
+    """
+    base = tree / relative
+    if base.is_symlink() or not base.is_dir():
+        return set()
+    found = set()
+    for directory, subdirectories, files in os.walk(base):
+        # os.walk reads this list after the loop body to choose subfolders.
+        subdirectories[:] = [name for name in subdirectories
+                             if name not in SNAPSHOT_SKIPPED_ANYWHERE]
+        for name in files:
+            path = Path(directory) / name
+            if not path.is_symlink() and path.is_file():
+                found.add(path.relative_to(tree).as_posix())
+    return found
+
+
+def _inventory_paths(tree: Path) -> set:
+    """Return the gate inventory files that one tree holds.
+
+    hooks/enforce_staged_gate_edits.py denies every direct write to these
+    paths and names this transaction as the only route. A file entry counts
+    when the tree holds it. A directory entry, ending in "/", covers every
+    regular file below it. Paths under .git stay out.
+    """
+    found = set()
+    for entry in _inventory_entries(tree):
+        if _is_git_path(entry):
+            continue
+        if entry.endswith("/"):
+            found.update(_files_below(tree, entry.rstrip("/")))
+        elif not (tree / entry).is_symlink() and (tree / entry).is_file():
+            found.add(entry)
+    return found
+
+
 def _allowed_targets(root: Path, snapshot: Path) -> list[str]:
     """Return the snapshot's install set after checking it against the live manifest.
 
-    The live shared-files.json plus the fixed required sets decide which
-    paths a transaction may write. That set holds the gate inventory files
-    and the shared policy copies that a gate change updates with them. A new
-    path joins the live manifest through a reviewed change first.
+    The live shared-files.json, the fixed required sets, and the live gate
+    inventory decide which paths a transaction may write. A live inventory
+    file entry stays writable while the live tree lacks the file. A new path
+    outside those sets joins the live manifest through a reviewed change
+    first.
     """
     allowed = {path for path in _candidate_paths(root) if not _is_git_path(path)}
+    allowed.update(entry for entry in _inventory_entries(root)
+                   if not entry.endswith("/") and not _is_git_path(entry))
     requested = _candidate_paths(snapshot)
     for relative in requested:
         if relative not in allowed:

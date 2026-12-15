@@ -344,7 +344,11 @@ def _directory_state(path: Path) -> tuple:
 
 
 def _regular_state(path: Path) -> tuple:
-    """Return state for a regular, non-symlink file found with lstat."""
+    """Return state for a regular, non-symlink file found with lstat.
+
+    Size and mtime miss an equal-size rewrite inside one mtime tick. The
+    SHA-256 content digest catches that rewrite.
+    """
     details = path.lstat()
     if not stat.S_ISREG(details.st_mode):
         raise ValueError("path is not a regular file")
@@ -353,6 +357,7 @@ def _regular_state(path: Path) -> tuple:
         details.st_ino,
         details.st_size,
         details.st_mtime_ns,
+        hashlib.sha256(path.read_bytes()).hexdigest(),
     )
 
 

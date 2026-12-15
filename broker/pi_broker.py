@@ -87,6 +87,7 @@ HEX_DIGITS = frozenset("0123456789abcdef")
 # the commit a reviewer reads.
 GATE_PATHS = ("hooks", "scripts", "broker", "integrations/pi", ".claude",
               ".codex", ".gemini", ".agents", "AGENTS.md", "shared-files.json")
+PYTHON_SUFFIX = ".py"
 
 
 def bounded_reason(text: str) -> str:
@@ -316,8 +317,20 @@ def extract_snapshot(archive: bytes, target: Path) -> None:
         raise
 
 
+def compiled_snapshot_paths(snapshot: Path) -> list:
+    """Return the snapshot entries below GATE_PATHS that hold modules.
+
+    Only modules below GATE_PATHS run during a decision. A tracked `.py`
+    file elsewhere, such as an eval fixture or a code sample, never runs and
+    need not compile.
+    """
+    return [str(snapshot / entry) for entry in GATE_PATHS
+            if (snapshot / entry).is_dir()
+            or ((snapshot / entry).suffix == PYTHON_SUFFIX and (snapshot / entry).is_file())]
+
+
 def precompile_snapshot(snapshot: Path) -> None:
-    """Write the bytecode of every snapshot module before the digests.
+    """Write the bytecode of every gate module in the snapshot before the digests.
 
     Gates start child interpreters with `-E`, so no flag or variable stops
     them from writing `__pycache__`. Precompiled files leave them nothing to
@@ -325,8 +338,11 @@ def precompile_snapshot(snapshot: Path) -> None:
     one fails the decision. `decide` must run under the interpreter that ran
     `pin`, because another interpreter writes its own bytecode.
     """
+    targets = compiled_snapshot_paths(snapshot)
+    if not targets:
+        return
     result = subprocess.run(
-        [sys.executable, "-E", "-s", "-m", "compileall", "-q", str(snapshot)],
+        [sys.executable, "-E", "-s", "-m", "compileall", "-q", *targets],
         capture_output=True, text=True, timeout=GIT_TIMEOUT_SECONDS, check=False)
     if result.returncode != 0:
         raise OSError("the broker could not precompile the snapshot. Check that every "

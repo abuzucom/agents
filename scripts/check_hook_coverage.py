@@ -16,6 +16,8 @@ Regenerate with --write-baseline and commit the result.
 import argparse
 import ast
 import concurrent.futures
+import ctypes
+import functools
 import io
 import json
 import os
@@ -54,6 +56,28 @@ USAGE_ERROR_EXIT_CODE = 2
 RESOURCE_SHARD_TIMEOUT_SECONDS = 180
 PROGRESS_INTERVAL_SECONDS = 10
 PROCESS_SHUTDOWN_TIMEOUT_SECONDS = 5
+# The descendant walk stops at this depth, so a corrupt process table that
+# forms a cycle or a deep chain cannot hold the runner.
+MAX_DESCENDANT_DEPTH = 64
+SURVIVOR_POLL_SECONDS = 0.05
+PROC_DIRECTORY = "/proc"
+# /proc/<pid>/stat field 22, starttime, sits at this index after the
+# closing parenthesis. Field 3, the state, is index 0.
+PROC_STARTTIME_INDEX = 22 - 3
+# ps rows hold pid, ppid, stat, and the five lstart words.
+PS_LSTART_INDEX = 3
+PS_ROW_FIELDS = PS_LSTART_INDEX + 5
+PS_LSTART_FORMAT = "%a %b %d %H:%M:%S %Y"
+ZOMBIE_STATE = "Z"
+FORCED_EXIT_CODE = 1
+WINDOWS_PROCESS_TERMINATE = 0x0001
+WINDOWS_PROCESS_SET_QUOTA = 0x0100
+WINDOWS_SNAPSHOT_PROCESSES = 0x00000002
+WINDOWS_MAX_PATH = 260
+WINDOWS_PROCESS_QUERY_LIMITED = 0x1000
+WINDOWS_PROCESS_TIME_COUNT = 4
+SURVIVOR_REPORT = ("process %d did not exit after a forced kill. Stop it by "
+                   "process ID before the next run.")
 TRACE_RECORD_LENGTH = 2
 FAILURE_OUTPUT_TAIL_CHARS = 2000
 BASELINE_JSON_INDENT = 2
@@ -311,8 +335,307 @@ def is_exclusive_shard(label: str) -> bool:
     return bool(matching_shard_label(label, EXCLUSIVE_TEST_SHARDS))
 
 
+@dataclass(frozen=True)
+class ProcessRecord:
+    """One process table row: parent ID, zombie state, and start stamp.
+
+    Linux rows carry the /proc starttime in clock ticks. macOS rows carry
+    the ps lstart second. Windows rows carry the creation time or None
+    when unreadable. A reused process ID gets a new stamp, so the survivor
+    check never kills an unrelated process.
+    """
+
+    parent: int
+    zombie: bool
+    started: int | None
+
+
+class WindowsProcessEntry(ctypes.Structure):
+    """The PROCESSENTRY32W layout that the Toolhelp snapshot fills."""
+
+    _fields_ = [
+        ("dwSize", ctypes.c_ulong), ("cntUsage", ctypes.c_ulong),
+        ("th32ProcessID", ctypes.c_ulong), ("th32DefaultHeapID", ctypes.c_size_t),
+        ("th32ModuleID", ctypes.c_ulong), ("cntThreads", ctypes.c_ulong),
+        ("th32ParentProcessID", ctypes.c_ulong), ("pcPriClassBase", ctypes.c_long),
+        ("dwFlags", ctypes.c_ulong), ("szExeFile", ctypes.c_wchar * WINDOWS_MAX_PATH),
+    ]
+
+
+WINDOWS_INVALID_HANDLE = ctypes.c_void_p(-1).value
+_windows_jobs: dict[int, int] = {}
+_windows_jobs_lock = Lock()
+
+
+@functools.cache
+def windows_kernel32():
+    """Return kernel32 with the handle-sized signatures the helpers need."""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    handle = ctypes.c_void_p
+    entry = ctypes.POINTER(WindowsProcessEntry)
+    stamp = ctypes.POINTER(ctypes.c_ulonglong)
+    signatures = {
+        "CreateJobObjectW": (handle, (handle, ctypes.c_wchar_p)),
+        "OpenProcess": (handle, (ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong)),
+        "AssignProcessToJobObject": (ctypes.c_int, (handle, handle)),
+        "TerminateJobObject": (ctypes.c_int, (handle, ctypes.c_uint)),
+        "TerminateProcess": (ctypes.c_int, (handle, ctypes.c_uint)),
+        "CloseHandle": (ctypes.c_int, (handle,)),
+        "CreateToolhelp32Snapshot": (handle, (ctypes.c_ulong, ctypes.c_ulong)),
+        "Process32FirstW": (ctypes.c_int, (handle, entry)),
+        "Process32NextW": (ctypes.c_int, (handle, entry)),
+        "GetProcessTimes": (ctypes.c_int, (handle, stamp, stamp, stamp, stamp)),
+    }
+    for name, (result_type, argument_types) in signatures.items():
+        function = getattr(kernel32, name)
+        function.restype = result_type
+        function.argtypes = argument_types
+    return kernel32
+
+
+def report_process_problem(message: str) -> None:
+    """Print one process cleanup problem to stderr."""
+    print("hook coverage: %s" % message, file=sys.stderr, flush=True)
+
+
+def windows_start_time(kernel32, pid: int) -> int | None:
+    """Return a Windows process creation time, or None when unreadable."""
+    handle = kernel32.OpenProcess(WINDOWS_PROCESS_QUERY_LIMITED, False, pid)
+    if not handle:
+        return None
+    times = [ctypes.c_ulonglong() for _ in range(WINDOWS_PROCESS_TIME_COUNT)]
+    try:
+        read = kernel32.GetProcessTimes(handle, *(ctypes.byref(item) for item in times))
+    finally:
+        kernel32.CloseHandle(handle)
+    return times[0].value if read else None
+
+
+def read_windows_process_table() -> dict:
+    """Return every Windows process from one Toolhelp snapshot."""
+    kernel32 = windows_kernel32()
+    snapshot = kernel32.CreateToolhelp32Snapshot(WINDOWS_SNAPSHOT_PROCESSES, 0)
+    if snapshot in (None, WINDOWS_INVALID_HANDLE):
+        report_process_problem("could not snapshot processes (error %d). Descendants "
+                               "go unchecked." % ctypes.get_last_error())
+        return {}
+    rows = {}
+    entry = WindowsProcessEntry()
+    entry.dwSize = ctypes.sizeof(WindowsProcessEntry)
+    try:
+        more = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+        while more:
+            rows[entry.th32ProcessID] = entry.th32ParentProcessID
+            more = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+    finally:
+        kernel32.CloseHandle(snapshot)
+    return {pid: ProcessRecord(parent, False, windows_start_time(kernel32, pid))
+            for pid, parent in rows.items()}
+
+
+def read_proc_record(directory: str) -> ProcessRecord | None:
+    """Return one /proc row, or None for a process gone since the listing."""
+    try:
+        with open(os.path.join(directory, "stat"), encoding="utf-8",
+                  errors="replace") as handle:
+            text = handle.read()
+    except OSError:
+        # The process exited between the directory listing and this read.
+        return None
+    # The command name sits in parentheses and can hold spaces or ")".
+    fields = text.rpartition(")")[2].split()
+    if (len(fields) <= PROC_STARTTIME_INDEX or not fields[1].isdigit()
+            or not fields[PROC_STARTTIME_INDEX].isdigit()):
+        return None
+    return ProcessRecord(int(fields[1]), fields[0] == ZOMBIE_STATE,
+                         int(fields[PROC_STARTTIME_INDEX]))
+
+
+def read_proc_process_table() -> dict:
+    """Return every Linux process from /proc."""
+    table = {}
+    with os.scandir(PROC_DIRECTORY) as entries:
+        for entry in entries:
+            record = read_proc_record(entry.path) if entry.name.isdigit() else None
+            if record is not None:
+                table[int(entry.name)] = record
+    return table
+
+
+def read_ps_process_table() -> dict:
+    """Return every POSIX process from one ps listing, as macOS has no /proc."""
+    try:
+        completed = subprocess.run(
+            ["ps", "-A", "-o", "pid=", "-o", "ppid=", "-o", "stat=", "-o", "lstart="],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            env={**os.environ, "LC_ALL": "C"},
+            timeout=PROCESS_SHUTDOWN_TIMEOUT_SECONDS, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        report_process_problem("could not list processes (%s). Descendants go "
+                               "unchecked." % " ".join(str(error).split()))
+        return {}
+    table = {}
+    for line in completed.stdout.splitlines():
+        record = parse_ps_row(line.split())
+        if record is not None:
+            table[record[0]] = record[1]
+    return table
+
+
+def parse_ps_row(fields: list) -> tuple | None:
+    """Return (pid, record) for one ps row, or None for a malformed row.
+
+    The lstart column holds five words in the C locale, such as
+    `Mon Dec 14 23:41:27 2026`. Its epoch second is the start stamp.
+    """
+    if len(fields) != PS_ROW_FIELDS or not fields[0].isdigit() or not fields[1].isdigit():
+        return None
+    try:
+        started = int(time.mktime(time.strptime(" ".join(fields[PS_LSTART_INDEX:]),
+                                                PS_LSTART_FORMAT)))
+    except (ValueError, OverflowError):
+        return None
+    return int(fields[0]), ProcessRecord(int(fields[1]), fields[2].startswith(ZOMBIE_STATE),
+                                         started)
+
+
+def read_process_table() -> dict:
+    """Return the current process table for this platform."""
+    if os.name == "nt":
+        return read_windows_process_table()
+    if os.path.isdir(PROC_DIRECTORY):
+        return read_proc_process_table()
+    return read_ps_process_table()
+
+
+def started_after(child: ProcessRecord, parent: ProcessRecord | None) -> bool:
+    """Return whether a child row can descend from its listed parent.
+
+    Windows keeps a dead parent's ID in the child row. A later process can
+    reuse that ID. A child older than its listed parent therefore belongs
+    to another process tree.
+    """
+    if parent is None or child.started is None or parent.started is None:
+        return False
+    return child.started >= parent.started
+
+
+def next_generation(frontier: list, children: dict, table: dict, visited: set) -> list:
+    """Return the unvisited children of one generation of processes."""
+    generation = []
+    for parent in frontier:
+        for child in children.get(parent, ()):
+            if child in visited or not started_after(table[child], table.get(parent)):
+                continue
+            visited.add(child)
+            generation.append(child)
+    return generation
+
+
+def descendant_pids(root_pid: int, table: dict) -> dict:
+    """Return {pid: start stamp} for every recorded descendant of one process."""
+    children = {}
+    for pid, record in table.items():
+        children.setdefault(record.parent, []).append(pid)
+    found = {}
+    visited = {root_pid}
+    frontier = [root_pid]
+    for _depth in range(MAX_DESCENDANT_DEPTH):
+        frontier = next_generation(frontier, children, table, visited)
+        if not frontier:
+            break
+        found.update((pid, table[pid].started) for pid in frontier)
+    return found
+
+
+def surviving_pids(descendants: dict) -> list:
+    """Return recorded descendants that still run under their recorded start stamp."""
+    table = read_process_table()
+    return [pid for pid, started in descendants.items()
+            if pid in table and not table[pid].zombie and table[pid].started == started]
+
+
+def force_kill_pid(pid: int) -> None:
+    """Send one forced kill to a process by its ID."""
+    if os.name == "nt":
+        kernel32 = windows_kernel32()
+        handle = kernel32.OpenProcess(WINDOWS_PROCESS_TERMINATE, False, pid)
+        if handle:
+            kernel32.TerminateProcess(handle, FORCED_EXIT_CODE)
+            kernel32.CloseHandle(handle)
+        return
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        return
+    except PermissionError as error:
+        report_process_problem("could not kill process %d (%s)" % (pid, error))
+
+
+def stop_surviving_descendants(descendants: dict) -> None:
+    """Kill each recorded descendant that outlived the stop and report survivors."""
+    if not descendants:
+        return
+    survivors = surviving_pids(descendants)
+    for pid in survivors:
+        force_kill_pid(pid)
+    deadline = time.monotonic() + PROCESS_SHUTDOWN_TIMEOUT_SECONDS
+    while survivors and time.monotonic() < deadline:
+        time.sleep(SURVIVOR_POLL_SECONDS)
+        survivors = surviving_pids({pid: descendants[pid] for pid in survivors})
+    for pid in survivors:
+        report_process_problem(SURVIVOR_REPORT % pid)
+
+
+def attach_windows_job(process: subprocess.Popen) -> None:
+    """Place a new Windows shard in its own Job Object.
+
+    Every process the shard starts later joins the same job. One
+    TerminateJobObject call then stops the whole tree. A failed attach keeps
+    taskkill and the descendant snapshot as the stop route.
+    """
+    kernel32 = windows_kernel32()
+    job = kernel32.CreateJobObjectW(None, None)
+    if not job:
+        report_process_problem("could not create a job for process %d (error %d)"
+                               % (process.pid, ctypes.get_last_error()))
+        return
+    access = WINDOWS_PROCESS_SET_QUOTA | WINDOWS_PROCESS_TERMINATE
+    handle = kernel32.OpenProcess(access, False, process.pid)
+    assigned = bool(handle) and bool(kernel32.AssignProcessToJobObject(job, handle))
+    error = ctypes.get_last_error()
+    if handle:
+        kernel32.CloseHandle(handle)
+    if not assigned:
+        kernel32.CloseHandle(job)
+        report_process_problem("could not place process %d in a job (error %d)"
+                               % (process.pid, error))
+        return
+    with _windows_jobs_lock:
+        _windows_jobs[process.pid] = job
+
+
+def terminate_windows_job(process: subprocess.Popen) -> bool:
+    """Stop every process in the shard's job. Return False with no job."""
+    with _windows_jobs_lock:
+        job = _windows_jobs.get(process.pid)
+    if job is None:
+        return False
+    return bool(windows_kernel32().TerminateJobObject(job, FORCED_EXIT_CODE))
+
+
+def release_windows_job(process: subprocess.Popen) -> None:
+    """Close the shard's job handle once the shard has ended."""
+    with _windows_jobs_lock:
+        job = _windows_jobs.pop(process.pid, None)
+    if job is not None:
+        windows_kernel32().CloseHandle(job)
+
+
 def terminate_windows_process_tree(process: subprocess.Popen) -> None:
-    """Stop a Windows process tree with taskkill and fall back to kill."""
+    """Stop a Windows process tree through its job, then taskkill, then kill."""
+    if terminate_windows_job(process):
+        return
     try:
         completed = subprocess.run(
             ["taskkill", "/PID", str(process.pid), "/T", "/F"],
@@ -333,7 +656,7 @@ def terminate_windows_process_tree(process: subprocess.Popen) -> None:
     if process.poll() is not None:
         return
     print("hook coverage: taskkill could not stop process %d (%s). Stopping "
-          "the shard process alone. Child processes may keep running."
+          "the shard process alone. The descendant check follows."
           % (process.pid, cause), file=sys.stderr, flush=True)
     process.kill()
 
@@ -356,7 +679,12 @@ def signal_process_group(process: subprocess.Popen, signal_number: int) -> None:
 
 
 def terminate_process_tree(process: subprocess.Popen) -> None:
-    """Stop a timed-out test process and all descendants."""
+    """Stop a timed-out test process and all descendants.
+
+    The descendant record comes first. A failed group stop or taskkill
+    leaves the descendants running, and the record then names each one.
+    """
+    descendants = descendant_pids(process.pid, read_process_table())
     if os.name == "nt":
         terminate_windows_process_tree(process)
     else:
@@ -371,9 +699,8 @@ def terminate_process_tree(process: subprocess.Popen) -> None:
         try:
             process.wait(timeout=PROCESS_SHUTDOWN_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
-            print("hook coverage: process %d did not exit after a forced kill. "
-                  "Stop it by process ID before the next run."
-                  % process.pid, file=sys.stderr, flush=True)
+            report_process_problem(SURVIVOR_REPORT % process.pid)
+    stop_surviving_descendants(descendants)
 
 
 def run_test_shard(
@@ -395,21 +722,29 @@ def run_test_shard(
     finally:
         if process_registry is not None:
             process_registry.unregister_process(label)
+        release_windows_job(process)
     elapsed = time.monotonic() - started
     return TestShardResult(
         label, elapsed, process.returncode, stdout, stderr, timed_out)
 
 
 def start_shard_process(root: str, environment: dict, import_name: str) -> subprocess.Popen:
-    """Start one test class in its own process group with captured output."""
+    """Start one test class in its own process group with captured output.
+
+    On Windows the shard also joins its own Job Object. The interpreter
+    imports unittest before any test starts a child, so each child joins.
+    """
     creationflags = 0
     if os.name == "nt":
         creationflags = subprocess.CREATE_NEW_PROCESS_GROUP
-    return subprocess.Popen(
+    process = subprocess.Popen(
         [sys.executable, "-m", "unittest", import_name],
         cwd=root, env=environment, stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
         start_new_session=os.name != "nt", creationflags=creationflags)
+    if os.name == "nt":
+        attach_windows_job(process)
+    return process
 
 
 def collect_shard_output(process: subprocess.Popen, timeout: float) -> tuple:
