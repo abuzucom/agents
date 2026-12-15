@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.0] (2026-12-15)
+## [2.82.1] (2026-12-15)
 
 ### Added
 - `hooks/pi_client_gate.py` maps the pi `mcp` proxy tool, with `server`,
@@ -29,6 +29,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Windows. `tests/test_windows_draft_reader.py` backs the reader.
 
 ### Changed
+- `tests/test_trusted_gh_comments.py` turns off the Windows handle reader
+  as well as `dir_fd` in its refusal case. The case then checks a platform
+  with no no-follow draft read on every OS.
 - The pi command path names the missing consent prompt in every ask it
   denies. An unmapped pi tool deny names both MCP call shapes.
   `tests/test_pi_command_ask_reason.py` backs both reasons.
