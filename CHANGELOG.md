@@ -14,6 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.81.5] (2026-12-15)
+
+### Fixed
+- `_run_config_reader` in `hooks/_gate_core.py` raises its read failure
+  from one statement. A nonzero Git exit still raises
+  `ConfigReadExitError`. Missing output still raises a plain `OSError`.
+
+### Changed
+- New test modules cover the `+HH:MM` expiry offset, non-regular sync
+  paths, the survivor helpers, and the POSIX process table readers.
+
 ## [2.81.4] (2026-12-14)
 
 ### Fixed

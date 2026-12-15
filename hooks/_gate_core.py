@@ -4942,10 +4942,9 @@ def _run_config_reader(command: list, environment: dict) -> bytes:
                 process.kill()
             process.wait()
             reader.join()
-        if process.returncode:
-            raise ConfigReadExitError(process.returncode)
-        if not output or output[0] is None:
-            raise OSError("Git configuration read failed or exceeded the output limit")
+        if process.returncode or not output or output[0] is None:
+            raise (ConfigReadExitError(process.returncode) if process.returncode
+                   else OSError("Git configuration read failed or exceeded the output limit"))
         return output[0]
 
 
