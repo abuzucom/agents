@@ -6,6 +6,7 @@ and only for fields that carry structured metadata instead of free text.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -158,11 +159,13 @@ class NpmViewGateTest(NpmFixture):
         _write_fake_npm(planted)
         nested = self.make_nested()
         with patch.dict(os.environ, {"PATH": str(planted)}):
+            # Windows resolves npm through PATHEXT and names it with its own separator.
+            resolved = os.path.relpath(shutil.which("npm"), self.root)
             for cwd in (self.root, nested):
                 with self.subTest(cwd=str(cwd)):
                     decision, reason = self.decide_in(VIEW_COMMAND, cwd)
                     self.assertEqual(decision, "deny", reason)
-                    self.assertIn("PATH resolves npm to `bin/npm` inside the repository", reason)
+                    self.assertIn(f"PATH resolves npm to `{resolved}` inside the repository", reason)
 
     def test_nested_cwd_asks(self) -> None:
         nested = self.make_nested("packages/app")
