@@ -598,6 +598,22 @@ def run_hook_in(command: str, cwd: str) -> tuple:
     return result.returncode, decision
 
 
+def create_gate_free_repository(directory: str) -> str:
+    """Create a repository with two empty commits and return its resolved path.
+
+    A hard reset verifies the gate modules at its target. Neither commit
+    holds a gate file. The verdict then stays the same in every checkout.
+    """
+    repository = str(Path(directory).resolve())
+    for arguments in (["init", "-q", "-b", "feat/x"],
+                      ["commit", "-q", "--allow-empty", "-m", "base"],
+                      ["commit", "-q", "--allow-empty", "-m", "work"]):
+        subprocess.run(["git", "-c", "user.name=Test User",
+                        "-c", "user.email=test@example.com", *arguments],
+                       cwd=repository, check=True, capture_output=True)
+    return repository
+
+
 class RepoExecutesOnReadTest(unittest.TestCase):
     """A repository's own config makes a read command run a program."""
 
@@ -1415,10 +1431,12 @@ class ScheduledAndFilesystemTest(unittest.TestCase):
                 self.assertEqual(decision, "")
 
     def test_git_reset_hard_asks(self):
-        for command in ("git reset --hard", "git reset --hard HEAD~1"):
-            with self.subTest(command=command):
-                _, decision = run_hook(command)
-                self.assertEqual(decision, "ask")
+        with tempfile.TemporaryDirectory() as scratch:
+            repository = create_gate_free_repository(scratch)
+            for command in ("git reset --hard", "git reset --hard HEAD~1"):
+                with self.subTest(command=command):
+                    _, decision = run_hook_in(command, repository)
+                    self.assertEqual(decision, "ask")
 
 
 class ForgeAndBranchTest(unittest.TestCase):
@@ -1530,3 +1548,11 @@ class CorpusTest(unittest.TestCase):
             with self.subTest(command=command, why=why):
                 _, decision = run_hook(command)
                 self.assertEqual(decision or gate_corpus.ALLOW, expected)
+
+    def test_scratch_repository_verdicts(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            repository = create_gate_free_repository(scratch)
+            for command, expected, why in gate_corpus.SCRATCH_REPOSITORY_BASH_CASES:
+                with self.subTest(command=command, why=why):
+                    _, decision = run_hook_in(command, repository)
+                    self.assertEqual(decision or gate_corpus.ALLOW, expected)
