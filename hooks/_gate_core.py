@@ -824,11 +824,9 @@ READ_SUBCOMMANDS = frozenset({"status", "diff", "log", "show", "blame",
 # same config check as a read. Plan mode permits no object write. The set
 # stays out of READ_SUBCOMMANDS, so plan mode still refuses merge-tree.
 DRIVER_CHECKED_INSPECTIONS = frozenset({"merge-tree"})
-# Built-ins that only read and take no option that writes a file or runs a
-# program. git_read_verdict checks config and environment only, so a
-# member with such an option would escape it. ls-remote runs transport
-# helpers, help runs a viewer, verify-* run a signer, and range-diff,
-# cherry, and the diff-* plumbing run diff helpers. Each stays out.
+# Read-only built-ins with no option that writes a file or runs a program.
+# git_read_verdict checks only config and environment. Transport, viewer,
+# signer, and diff helper built-ins stay out.
 GIT_READ_BUILTINS = frozenset({
     "check-ignore", "rev-list", "ls-tree", "show-ref", "for-each-ref",
     "name-rev", "count-objects", "show-branch", "var", "check-ref-format",
@@ -888,35 +886,48 @@ def expand_git_alias(subcommand: str, entries: dict, chain: tuple = ()) -> tuple
 
 
 BUILTIN_UNCLASSIFIED_REASON = "git {} is a Git built-in that the gate does not classify"
-BUILTIN_UNKNOWN_REASON = ("git {} has a configured alias, and the gate could not "
-                          "confirm whether Git runs a built-in of that name instead")
+BUILTIN_UNKNOWN_REASON = ("git {} has a configured alias. The gate could not confirm "
+                          "whether Git runs a built-in of that name instead")
 UNKNOWN_SUBCOMMAND_REASON = ("git {}: not a git subcommand and not a declared alias, "
                              "so the gate cannot tell what this runs")
 BUILTIN_CASE_REASON = ("git {} differs from a Git built-in only in letter case. On a "
                        "case-insensitive file system Git can run that built-in")
+BUILTIN_EXACT = "exact"
+BUILTIN_CASE = "case"
+BUILTIN_UNCONFIRMED = "unconfirmed"
 
 
-def _is_case_variant(name: str, builtins: "frozenset | None") -> bool:
-    """Return True when `name` matches a built-in only without regard to case.
+def _builtin_status(name: str, cwd: str) -> str:
+    """Return how `name` relates to the Git built-ins under `cwd`.
 
-    Callers rule out an exact match first. Git built-in names are lowercase.
-    Git runs the alias on a case-sensitive file system and can run the
-    built-in on a case-insensitive one.
+    An empty `cwd` skips the query and returns no status. A failed query
+    returns BUILTIN_UNCONFIRMED. Git built-in names are lowercase. Git runs
+    an alias for a case variant on a case-sensitive file system. Git can run
+    the built-in on a case-insensitive one.
     """
-    return bool(builtins) and name.lower() in builtins
+    if not cwd:
+        return ""
+    builtins = git_builtin_names(cwd)
+    if builtins is None:
+        return BUILTIN_UNCONFIRMED
+    if name in builtins:
+        return BUILTIN_EXACT
+    if name.lower() in builtins:
+        return BUILTIN_CASE
+    return ""
 
 
 @lru_cache(maxsize=None)
 def git_builtin_names(cwd: str) -> "frozenset | None":
     """Return the built-in command names the trusted Git binary reports.
 
-    Git ignores an alias that shadows a compiled-in built-in. Scripts such
-    as send-email may be absent, and Git then runs the alias, so only
-    `--list-cmds=builtins` counts. None means the query failed. A working
-    Git always lists built-ins, so an empty list also counts as a failure.
-    A caller must then treat a configured alias as unconfirmed, never as the
-    command Git runs. The cache holds this fact about the binary for one
-    hook process. It never holds a verdict.
+    Git ignores an alias that shadows a compiled-in built-in. Git runs the
+    alias when a script such as send-email is absent. Only
+    `--list-cmds=builtins` counts. None marks a failed or empty query.
+    Callers then treat a configured alias as unconfirmed. The trusted
+    executable depends only on `cwd`, the process environment, and the
+    policy root. None of them changes within one hook process. The cache
+    key therefore needs only `cwd`. The cache never holds a verdict.
     """
     try:
         command = [_trusted_config_executable(cwd), "--list-cmds=builtins"]
@@ -935,17 +946,17 @@ def _git_alias_verdict(subcommand: str, rest: list, cwd: str,
     cyclic alias, so a cycle or an over-deep chain denies instead of asking.
     An empty `cwd` skips the built-in query and reads the alias alone. A
     case variant of a built-in gets the stronger of an ask and the alias
-    verdict, because the file system decides which one Git runs.
+    verdict. The file system decides which one Git runs.
     """
-    builtins = git_builtin_names(cwd) if cwd else frozenset()
-    if builtins is not None and subcommand in builtins:
+    status = _builtin_status(subcommand, cwd)
+    if status == BUILTIN_EXACT:
         return "ask", BUILTIN_UNCLASSIFIED_REASON.format(sanitize(subcommand))
     expansion, problem = expand_git_alias(
         subcommand, parse_git_config(cwd), alias_chain)
-    if builtins is None and expansion:
+    if status == BUILTIN_UNCONFIRMED and expansion:
         return "ask", BUILTIN_UNKNOWN_REASON.format(sanitize(subcommand))
     verdict = _alias_expansion_verdict(subcommand, rest, cwd, alias_chain, expansion, problem)
-    if _is_case_variant(subcommand, builtins):
+    if status == BUILTIN_CASE:
         return strongest(("ask", BUILTIN_CASE_REASON.format(sanitize(subcommand))), verdict)
     return verdict
 
@@ -2374,8 +2385,8 @@ def _git_operation_verdict(args: list, cwd: str, environment: list,
                            alias_chain: tuple) -> tuple:
     """Return (decision, reason) for what a git argument list runs."""
     subcommand, rest = git_subcommand(args)
-    # update-ref is a built-in outside the known set, so other forms keep
-    # the unclassified built-in ask. A tag ref operand denies outright.
+    # update-ref is a built-in outside the known set. Other forms keep the
+    # unclassified built-in ask. A tag ref operand denies outright.
     if subcommand == "update-ref" and any(
             token.casefold().startswith(TAG_REF_PREFIX) for token in rest):
         return "deny", TAG_WRITE_REASON
@@ -4674,7 +4685,7 @@ def git_read_verdict(args: list, cwd: str, assignments: list) -> tuple:
 
 def _is_confirmed_builtin(name: str, cwd: str) -> bool:
     """Return True only when the built-in query under `cwd` succeeded and lists `name`."""
-    return bool(cwd) and name in (git_builtin_names(cwd) or frozenset())
+    return _builtin_status(name, cwd) == BUILTIN_EXACT
 
 
 def _shell_alias_write_label(expansion: str, entries: dict, chain: tuple,
@@ -4699,9 +4710,9 @@ def _alias_write_label(subcommand: str, rest: list, entries: dict,
                        chain: tuple = (), cwd: str = "") -> tuple:
     """Return a resolved write label and an alias-resolution error.
 
-    Git runs a built-in in place of a shadowing alias, so a confirmed
-    built-in skips expansion. A failed query or an empty `cwd` keeps the
-    expansion. Expansion only adds write checks.
+    A confirmed built-in skips expansion. Git runs the built-in in place of
+    the alias. A failed query or an empty `cwd` keeps the expansion.
+    Expansion only adds write checks.
     """
     if subcommand in ("commit", "push"):
         return f"git {subcommand}", ""
@@ -4898,8 +4909,8 @@ def resolve_alias(cwd: str, subcommand: str) -> str:
 def resolve_branch_alias(subcommand: str, arguments: list, entries: dict) -> tuple:
     """Return literal Git arguments or an explicit alias inspection error.
 
-    This form runs no built-in query and keeps its original reasons for
-    existing callers. The branch hook calls resolve_git_subcommand.
+    This legacy form serves existing callers. It runs no built-in query and
+    keeps its original reasons. New code calls resolve_git_subcommand.
     """
     return _resolve_branch_subcommand(subcommand, arguments, entries, "")
 
@@ -4908,9 +4919,8 @@ def resolve_git_subcommand(subcommand: str, arguments: list, entries: dict,
                            cwd: str) -> tuple:
     """Return literal Git arguments or an explicit resolution error.
 
-    A Git built-in never goes through alias lookup, because Git ignores an
-    alias that shadows one. The trusted Git binary under `cwd` answers
-    which names are built-ins.
+    A Git built-in skips alias lookup. Git ignores an alias that shadows a
+    built-in. The trusted Git binary under `cwd` lists the built-ins.
     """
     return _resolve_branch_subcommand(subcommand, arguments, entries, cwd)
 
@@ -4925,12 +4935,12 @@ def _resolve_branch_subcommand(subcommand: str, arguments: list, entries: dict,
         if subcommand in KNOWN_SUBCOMMANDS or subcommand in ("symbolic-ref", "update-ref"):
             return subcommand, arguments, ""
         expansion, problem = expand_git_alias(subcommand, entries, chain)
-        builtins = git_builtin_names(cwd) if cwd else frozenset()
-        if builtins is not None and subcommand in builtins:
+        status = _builtin_status(subcommand, cwd)
+        if status == BUILTIN_EXACT:
             return subcommand, arguments, BUILTIN_UNCLASSIFIED_REASON.format(sanitize(subcommand))
-        if builtins is None and expansion:
+        if status == BUILTIN_UNCONFIRMED and expansion:
             return subcommand, arguments, BUILTIN_UNKNOWN_REASON.format(sanitize(subcommand))
-        if _is_case_variant(subcommand, builtins):
+        if status == BUILTIN_CASE:
             return subcommand, arguments, BUILTIN_CASE_REASON.format(sanitize(subcommand))
         if problem == ALIAS_CYCLE:
             return subcommand, arguments, "Git alias expansion contains a cycle"

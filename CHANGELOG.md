@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.12] (2026-12-16)
+## [2.82.13] (2026-12-16)
 
 ### Fixed
 - Git built-ins resolve as built-ins in every gate path (issue #307).
@@ -43,6 +43,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   callers. `tests/test_git_command_resolution.py` backs the fix.
 
 ### Changed
+- `_builtin_status` in `hooks/_gate_core.py` answers every built-in
+  question for both gates. It separates a skipped query, a failed query, an
+  exact built-in, and a case variant. Every verdict stays the same.
+- The comments, docstrings, and unconfirmed built-in reason that the
+  built-in fix added use one independent clause per sentence. The
+  `git_builtin_names` docstring states why the cache key needs only `cwd`.
+  The `resolve_branch_alias` docstring marks the legacy form.
 - `docs/gate-internals.md` names `abuzucom/pi-neapple-pizza` as the home of
   the pi extension. It names the harness commit that sets the request and
   response format for `hooks/pi_client_gate.py`. It states that the broker
@@ -62,6 +69,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   No expected value comes from the gate under test.
 
 ### Added
+- `tests/test_git_builtin_query_errors.py` checks that each error the
+  built-in query catches returns no list. A non-zero Git exit counts.
+- `tests/test_git_builtin_status.py` checks each `_builtin_status` outcome.
+  It checks that every `GIT_READ_BUILTINS` member appears in the trusted
+  Git binary list.
 - `tests/test_mcp_read_list_guards.py` checks that a directory at the list
   path adds no server, that a write to the list file routes to the staging
   transaction, and that the read-server reason names the list.
