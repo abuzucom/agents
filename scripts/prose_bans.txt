@@ -302,6 +302,7 @@ post-disclosure
 non-hidden
 non-force
 non-security
+alias-resolution
 
 [handoff exemption]
 this session

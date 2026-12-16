@@ -332,6 +332,7 @@ class VocabularyTest(unittest.TestCase):
                 "non-hidden",
                 "non-force",
                 "non-security",
+                "alias-resolution",
                 "this session",
                 "a round",
                 "could not carry",
