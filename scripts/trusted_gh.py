@@ -829,7 +829,12 @@ def _read_windows_draft_bytes(drafts: Path, name: str) -> bytes:
                 or info.nNumberOfLinks != 1):
             kernel32.CloseHandle(handle)
             raise ValueError("comment draft is not a regular file with one link")
-        descriptor = msvcrt.open_osfhandle(handle, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+        try:
+            descriptor = msvcrt.open_osfhandle(handle, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+        except OSError:
+            kernel32.CloseHandle(handle)
+            raise
+        # The descriptor owns the handle from here, so closing the stream closes it.
         with os.fdopen(descriptor, "rb") as stream:
             return stream.read(MAX_COMMENT_BYTES + 1)
     finally:

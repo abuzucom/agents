@@ -14,7 +14,15 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.3] (2026-12-16)
+## [2.82.4] (2026-12-16)
+
+### Fixed
+- `hooks/deny_mcp_github_writes.py` opens the local read server list without
+  following a link on POSIX. The opened file must match the checked file on
+  every platform. A link or a swapped file then adds no server.
+  `tests/test_mcp_read_list_open.py` backs both checks.
+- `scripts/trusted_gh.py` closes the Windows draft handle when the descriptor
+  conversion fails. `tests/test_windows_draft_handle_close.py` backs it.
 
 ### Added
 - `tests/test_mcp_read_list_parsing.py` checks that comments, blank lines,

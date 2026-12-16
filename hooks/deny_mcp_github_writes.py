@@ -5,10 +5,10 @@ Review comment and reply tools deny. `add_issue_comment` and
 `update_issue_comment` ask for consent at each call. Merges, auto-merge, a
 pull request that is not a draft, and any label field deny under Rules 5
 and 23. Every other known write asks. A verified read passes only on a
-server in `READ_SERVERS`. Every
-action outside those lists gets an explicit verdict: a destructive name
-denies and anything else asks. `hooks/mcp-read-servers.local.txt` adds
-exact server names to `READ_SERVERS` for reads only. `core.decide` turns an ask into a deny in
+server in `READ_SERVERS`. Every action outside those lists gets an explicit
+verdict: a destructive name denies and anything else asks.
+`hooks/mcp-read-servers.local.txt` adds exact server names to
+`READ_SERVERS` for reads only. `core.decide` turns an ask into a deny in
 unattended modes.
 
 The gate applies to every MCP server, because a server's name comes from
@@ -44,6 +44,7 @@ sys.path[:] = [entry for entry in sys.path
 sys.path.append(_HOOKS_DIRECTORY)
 
 import json
+import stat
 
 import _gate_core as core
 
@@ -111,6 +112,9 @@ READ_SERVERS = frozenset({"github", "plugin_engineering_github"})
 LOCAL_READ_SERVERS_PATH = os.path.join(_HOOKS_DIRECTORY, "mcp-read-servers.local.txt")
 MAX_LOCAL_READ_SERVERS_BYTES = 16384
 LIST_COMMENT_PREFIX = "#"
+# POSIX refuses a link at open time. Windows has no such flag, so the
+# identity check after the open covers it there.
+LIST_NO_FOLLOW = getattr(os, "O_NOFOLLOW", 0)
 CREATE_PULL_REQUEST = "create_pull_request"
 UPDATE_PULL_REQUEST = "update_pull_request"
 KNOWN_ACTIONS = (COMMENT_ACTIONS | CONSENT_COMMENT_ACTIONS | DENIED_ACTIONS | ASKED_ACTIONS
@@ -231,20 +235,37 @@ def _pull_request_decision(action: str, tool_input: dict) -> tuple:
     return "ask", ASK_REASON
 
 
+def _open_list_no_follow(path: str, flags: int) -> int:
+    """Open the list descriptor without following a final link."""
+    return os.open(path, flags | LIST_NO_FOLLOW)
+
+
+def _read_list_bytes(path: str) -> bytes:
+    """Return the list bytes, or empty bytes for any list that is not safe.
+
+    The checked file and the opened file must be the same plain file. A link
+    or a file swapped in between the check and the open then adds no name.
+    """
+    checked = os.lstat(path)
+    if not stat.S_ISREG(checked.st_mode) or checked.st_size > MAX_LOCAL_READ_SERVERS_BYTES:
+        return b""
+    with open(path, "rb", opener=_open_list_no_follow) as handle:
+        opened = os.fstat(handle.fileno())
+        same_file = (opened.st_dev, opened.st_ino) == (checked.st_dev, checked.st_ino)
+        if not same_file or not stat.S_ISREG(opened.st_mode):
+            return b""
+        raw = handle.read(MAX_LOCAL_READ_SERVERS_BYTES + 1)
+    return b"" if len(raw) > MAX_LOCAL_READ_SERVERS_BYTES else raw
+
+
 def local_read_servers() -> frozenset:
     """Return the server names from the local read server list, or none.
 
     A missing list adds no name. A link, an oversized file, or text that is
     not ASCII adds no name either, so a bad list never widens the reads.
     """
-    path = LOCAL_READ_SERVERS_PATH
     try:
-        if os.path.islink(path) or not os.path.isfile(path):
-            return frozenset()
-        if os.path.getsize(path) > MAX_LOCAL_READ_SERVERS_BYTES:
-            return frozenset()
-        with open(path, "rb") as handle:
-            raw = handle.read(MAX_LOCAL_READ_SERVERS_BYTES + 1)
+        raw = _read_list_bytes(LOCAL_READ_SERVERS_PATH)
     except OSError:
         # An unreadable list adds no server. Reads there keep asking.
         return frozenset()

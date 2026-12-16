@@ -14,7 +14,7 @@
     "hooks/block_destructive_bash.py": "84c25fcdc51b6254e61c56bef20f7155c15a4f99d0a7105fda0342d5383df733",
     "hooks/block_destructive_cmd.py": "57bd0c82fb3b8fc0f9f4f34037db71fe7f08da15ae67d16628e17e8177c84823",
     "hooks/block_destructive_powershell.py": "ef5a6569469b6e6f700599272af511bbbf2e6d1b093bab0f58de76cde8967fe6",
-    "hooks/deny_mcp_github_writes.py": "2f0467550c1ac6f672a19d6443549bcbf9745dfba5f55d3babf29d610c405305",
+    "hooks/deny_mcp_github_writes.py": "298bc5dd99220305122994887699c18b966be56ed40a865e697cf6036555a458",
     "hooks/detect_prose_options.py": "838e9773b23a27e7d8114354c0440110cc988523ab46b1d6c8a393d736fc443e",
     "hooks/enforce_anti_delegation.py": "e72244bea7f60f0d9f1efac86276964b317dc95f1e9a53063e38ba322cae7e01",
     "hooks/enforce_gate_adoption.py": "d7bbc0ee4d92c6ba0418a89c790a4ff52fb9bbe8d35aef27414f369538ff147b",
