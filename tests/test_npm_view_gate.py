@@ -20,33 +20,56 @@ BRANCH_HOOK = ROOT / "hooks" / "enforce_branch_name.py"
 PI_ADAPTER = ROOT / "hooks" / "pi_client_gate.py"
 TIMEOUT_SECONDS = 60
 BLOCKING_EXIT = 2
+NPM_NAME_LIMIT = 214
 SHELL_TOOLS = ("Bash", "PowerShell", "Cmd")
-HOOK_CLIENTS = ("claude", "codex")
+# Each client sends its own event and shell tool name to the registered command gate hook.
+HOOK_CLIENTS = (("claude", "PreToolUse", "Bash"), ("codex", "PreToolUse", "Bash"),
+                ("gemini", "BeforeTool", "run_shell_command"))
+UNCHANGED_VERDICT = ("", "")
 ALLOWED_COMMANDS = (
     "npm view left-pad version --json",
     "npm info left-pad version",
     "npm show left-pad version",
     "npm view @scope/left-pad@1.2.3 version",
+    "npm view @scope/left-pad version",
+    "npm view left-pad@1.2.3+build version",
     "npm view left-pad@latest dist-tags",
     "npm view pi-mcp-adapter name version repository.url --json",
+    "npm view --json left-pad version",
+    "npm view left-pad version --json --json",
+    "npm view " + "a" * NPM_NAME_LIMIT + " version",
 )
-INVALID_OPERAND_COMMANDS = (
-    "npm view",
-    "npm view left-pad",
-    "npm view left-pad --json",
-    "npm view left-pad readme",
+INVALID_SPEC_COMMANDS = (
     "npm view . version",
     "npm view _left-pad version",
     "npm view ./pkg version",
+    "npm show ./pkg version",
     "npm view https://example.test/pkg version",
     "npm view left-pad@git+https://example.test/r version",
     "npm view left-pad@file:pkg version",
     "npm view left-pad@npm:other version",
+    "npm view left-pad@.. version",
+    "npm view left-pad@.hidden version",
+    "npm view Left-Pad version",
+    "npm view @/left-pad version",
+    "npm view " + "a" * (NPM_NAME_LIMIT + 1) + " version",
+)
+INVALID_OPTION_COMMANDS = (
     "npm view left-pad version --registry https://example.test",
     "npm view left-pad version --userconfig config",
     "npm view left-pad version --prefix other",
     "npm view -C other left-pad version",
     "npm view left-pad version --json=false",
+)
+INVALID_FIELD_COMMANDS = (
+    "npm view",
+    "npm view --json",
+    "npm view left-pad",
+    "npm view left-pad --json",
+    "npm view left-pad readme",
+    "npm view left-pad description",
+    "npm info left-pad readme",
+    "npm show left-pad readme",
 )
 UNCHANGED_COMMANDS = (
     "npm view 'left^&calc' version",
@@ -55,6 +78,7 @@ UNCHANGED_COMMANDS = (
     "npm install",
 )
 VIEW_COMMAND = "npm view left-pad version"
+README_COMMAND = "npm view left-pad readme"
 
 
 class NpmViewGateTest(NpmFixture):
@@ -64,19 +88,43 @@ class NpmViewGateTest(NpmFixture):
         """Return the gate decision for one command run from `cwd`."""
         return self.gate.workflow_decision(command, str(self.root), tool_name=tool_name, cwd=str(cwd))
 
+    def make_nested(self, relative: str = "app") -> Path:
+        """Create one directory below the repository root and return it."""
+        nested = self.root / relative
+        nested.mkdir(parents=True)
+        return nested
+
+    def assert_shape_denials(self, commands: tuple) -> None:
+        """Assert each command denies with the accepted shape and field list."""
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertEqual(self.decide(command), ("deny", self.shape_reason()))
+
+    def shape_reason(self) -> str:
+        """Return the operand denial reason the gate names."""
+        return f"{self.gate.NPM_VIEW_SHAPE}. Pass one registry package name and listed fields."
+
     def test_view_forms_allow_at_root(self) -> None:
         for command in ALLOWED_COMMANDS:
             with self.subTest(command=command):
                 self.assertEqual(self.decide(command), ("allow", ""))
 
-    def test_invalid_operands_deny(self) -> None:
-        for command in INVALID_OPERAND_COMMANDS:
-            with self.subTest(command=command):
-                self.assert_deny(command, "npm view", "repository.url")
+    def test_every_listed_field_allows(self) -> None:
+        for field in sorted(self.gate.NPM_VIEW_FIELDS):
+            with self.subTest(field=field):
+                self.assertEqual(self.decide(f"npm view left-pad {field}"), ("allow", ""))
+
+    def test_invalid_specs_deny(self) -> None:
+        self.assert_shape_denials(INVALID_SPEC_COMMANDS)
+
+    def test_invalid_options_deny(self) -> None:
+        self.assert_shape_denials(INVALID_OPTION_COMMANDS)
+
+    def test_invalid_fields_deny(self) -> None:
+        self.assert_shape_denials(INVALID_FIELD_COMMANDS)
 
     def test_npmrc_up_to_root_denies(self) -> None:
-        nested = self.root / "packages" / "app"
-        nested.mkdir(parents=True)
+        nested = self.make_nested("packages/app")
         for location in (self.root, self.root / "packages", nested):
             with self.subTest(location=str(location)):
                 npmrc = location / ".npmrc"
@@ -84,46 +132,54 @@ class NpmViewGateTest(NpmFixture):
                 decision, reason = self.decide_in(VIEW_COMMAND, nested)
                 npmrc.unlink()
                 self.assertEqual(decision, "deny", reason)
-                self.assertIn("Remove", reason)
-                self.assertIn(".npmrc", reason)
+                self.assertIn("Remove .npmrc", reason)
 
-    def test_cwd_program_file_denies(self) -> None:
-        nested = self.root / "app"
-        nested.mkdir()
-        (nested / "npm.cmd").write_text("exit 0\n", encoding="utf-8")
+    def test_ancestor_npmrc_denies(self) -> None:
+        nested = self.make_nested("packages/app")
+        (self.root / "packages" / ".npmrc").write_text("registry=https://example.test\n", encoding="utf-8")
         decision, reason = self.decide_in(VIEW_COMMAND, nested)
         self.assertEqual(decision, "deny", reason)
-        self.assertIn("npm.cmd", reason)
+        self.assertIn("Remove .npmrc", reason)
+
+    def test_cwd_program_files_deny(self) -> None:
+        nested = self.make_nested()
+        for name in self.gate.NPM_PROGRAM_FILES:
+            planted = nested / name
+            planted.write_text("exit 0\n", encoding="utf-8")
+            for tool in SHELL_TOOLS:
+                with self.subTest(name=name, tool=tool):
+                    decision, reason = self.decide_in(VIEW_COMMAND, nested, tool)
+                    self.assertEqual(decision, "deny", reason)
+                    self.assertIn(f"`{name}` in the shell directory", reason)
+            planted.unlink()
 
     def test_repository_npm_denies(self) -> None:
         planted = self.root / "bin"
         _write_fake_npm(planted)
-        nested = self.root / "app"
-        nested.mkdir()
+        nested = self.make_nested()
         with patch.dict(os.environ, {"PATH": str(planted)}):
             for cwd in (self.root, nested):
                 with self.subTest(cwd=str(cwd)):
                     decision, reason = self.decide_in(VIEW_COMMAND, cwd)
                     self.assertEqual(decision, "deny", reason)
-                    self.assertIn("inside the repository", reason)
+                    self.assertIn("PATH resolves npm to `bin/npm` inside the repository", reason)
 
     def test_nested_cwd_asks(self) -> None:
-        nested = self.root / "app"
-        nested.mkdir()
-        decision, reason = self.decide_in(VIEW_COMMAND, nested)
-        self.assertEqual(decision, "ask", reason)
-        self.assertIn("working directory", reason)
+        nested = self.make_nested("packages/app")
+        self.assertEqual(self.decide_in(VIEW_COMMAND, nested), ("ask", self.gate.NESTED_CWD_REASON))
 
     def test_chains_keep_current_verdict(self) -> None:
         for command in UNCHANGED_COMMANDS:
             with self.subTest(command=command):
-                self.assertNotEqual(self.decide(command)[0], "allow")
+                self.assertEqual(self.decide(command), UNCHANGED_VERDICT)
 
     def test_shell_tools_agree(self) -> None:
-        for command in ALLOWED_COMMANDS + INVALID_OPERAND_COMMANDS[:3]:
-            verdicts = {tool: self.decide_in(command, self.root, tool)[0] for tool in SHELL_TOOLS}
-            with self.subTest(command=command):
-                self.assertEqual(len(set(verdicts.values())), 1, verdicts)
+        expected = [(command, ("allow", "")) for command in ALLOWED_COMMANDS]
+        expected += [(command, ("deny", self.shape_reason())) for command in INVALID_FIELD_COMMANDS]
+        for command, verdict in expected:
+            for tool in SHELL_TOOLS:
+                with self.subTest(command=command, tool=tool):
+                    self.assertEqual(self.decide_in(command, self.root, tool), verdict)
 
 
 class NpmViewClientTest(unittest.TestCase):
@@ -141,16 +197,20 @@ class NpmViewClientTest(unittest.TestCase):
         self.environment = dict(os.environ)
         self.environment["PATH"] = os.pathsep.join((str(tools), os.environ.get("PATH", "")))
 
-    def branch_hook_exit(self, client: str, command: str) -> int:
-        """Return the exit code of the registered command gate hook for one command."""
-        payload = {"hook_event_name": "PreToolUse", "permission_mode": "default", "cwd": str(self.repository),
-                   "tool_name": "Bash", "tool_input": {"command": command}}
+    def hook_decision(self, client: str, event: str, tool: str, command: str) -> str:
+        """Return "allow" or "deny" from the registered command gate hook for one command."""
+        payload = {"hook_event_name": event, "permission_mode": "default", "cwd": str(self.repository),
+                   "tool_name": tool, "tool_input": {"command": command}}
         environment = dict(self.environment, CLAUDE_PROJECT_DIR=str(self.repository))
         result = subprocess.run([sys.executable, str(BRANCH_HOOK), "--client", client],
                                 input=json.dumps(payload), capture_output=True, text=True,
                                 encoding="utf-8", env=environment,
                                 timeout=TIMEOUT_SECONDS, check=False)
-        return result.returncode
+        if result.returncode == BLOCKING_EXIT:
+            return "deny"
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = result.stdout.strip()
+        return json.loads(output)["decision"] if output else "allow"
 
     def pi_decision(self, command: str) -> str:
         """Return the decision the pi adapter reaches for one shell command."""
@@ -162,14 +222,14 @@ class NpmViewClientTest(unittest.TestCase):
         return json.loads(result.stdout)["decision"]
 
     def test_hook_clients_agree(self) -> None:
-        for client in HOOK_CLIENTS:
+        for client, event, tool in HOOK_CLIENTS:
             with self.subTest(client=client):
-                self.assertEqual(self.branch_hook_exit(client, ALLOWED_COMMANDS[0]), 0)
-                self.assertEqual(self.branch_hook_exit(client, "npm view left-pad readme"), BLOCKING_EXIT)
+                self.assertEqual(self.hook_decision(client, event, tool, ALLOWED_COMMANDS[0]), "allow")
+                self.assertEqual(self.hook_decision(client, event, tool, README_COMMAND), "deny")
 
     def test_pi_adapter_agrees(self) -> None:
         self.assertEqual(self.pi_decision(ALLOWED_COMMANDS[0]), "allow")
-        self.assertEqual(self.pi_decision("npm view left-pad readme"), "deny")
+        self.assertEqual(self.pi_decision(README_COMMAND), "deny")
 
 
 if __name__ == "__main__":

@@ -216,9 +216,10 @@ NPM_VIEW_FIELDS = frozenset({
     "dist.tarball", "dist.integrity",
 })
 # A registry name with an optional exact version or tag. The classes exclude path, URL, git,
-# file, and alias specs, and every character cmd.exe reparses inside an argument.
+# file, and alias specs, and every character cmd.exe reparses inside an argument. npm reads a
+# version that starts with `.` as a file spec, so the version starts with a letter or digit.
 NPM_PACKAGE_SPEC_PATTERN = re.compile(
-    r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*(?:@[A-Za-z0-9._+-]+)?")
+    r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*(?:@[A-Za-z0-9][A-Za-z0-9._+-]*)?")
 NPM_VIEW_SHAPE = ("npm view <package>[@<version>] <field>... [--json] accepts these fields: "
                   + ", ".join(sorted(NPM_VIEW_FIELDS)))
 NPM_RUN_SCRIPTS = frozenset({"lint", "typecheck", "build"})
