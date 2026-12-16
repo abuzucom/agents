@@ -44,8 +44,10 @@ class ReadListGuardTest(unittest.TestCase):
 
     def test_unlisted_reason_names_list(self):
         payload = {"tool_name": "mcp__other-server__get_me", "tool_input": {}}
-        with patch.object(gate, "LOCAL_READ_SERVERS_PATH", os.devnull + ".missing"):
-            decision, reason = gate.write_decision(payload, gate.PI)
+        with tempfile.TemporaryDirectory() as directory:
+            missing_list = os.path.join(directory, "mcp-read-servers.local.txt")
+            with patch.object(gate, "LOCAL_READ_SERVERS_PATH", missing_list):
+                decision, reason = gate.write_decision(payload, gate.PI)
         self.assertEqual(decision, "ask")
         for text in (LIST_RELATIVE_PATH, "READ_SERVERS", "16384 bytes", "non-ASCII"):
             self.assertIn(text, reason)

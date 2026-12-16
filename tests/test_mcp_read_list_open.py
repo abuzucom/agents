@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Optional
 from unittest.mock import patch
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -25,7 +26,7 @@ class ReadListOpenTest(unittest.TestCase):
         self.other = self.root / "other.txt"
         self.other.write_text(LIST_TEXT, encoding="utf-8")
 
-    def servers(self, checked: Path = None) -> frozenset:
+    def servers(self, checked: Optional[Path] = None) -> frozenset:
         """Return the parsed list, with the pre-open check seeing `checked`."""
         with patch.object(gate, "LOCAL_READ_SERVERS_PATH", str(self.list_path)):
             if checked is None:

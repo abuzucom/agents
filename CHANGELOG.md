@@ -14,9 +14,14 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.9] (2026-12-16)
+## [2.82.10] (2026-12-16)
 
 ### Changed
+- `test_draft_reads_supported` checks the support rule for the running
+  platform. A new case checks that a platform with no no-follow draft read
+  reports no support. The `_read_list_bytes` docstring names the OSError a
+  missing list raises. The pi docs state that the adopter supplies the pi
+  integration.
 - The read-server deny reason in `hooks/deny_mcp_github_writes.py` names
   `READ_SERVERS`, `hooks/mcp-read-servers.local.txt`, and the rules that void
   a list. `docs/gate-internals.md` states that the list is optional, that
@@ -30,26 +35,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `tests/test_mcp_read_list_guards.py` checks that a directory at the list
   path adds no server, that a write to the list file routes to the staging
   transaction, and that the read-server reason names the list.
-
-### Fixed
-- `tests/test_mcp_read_list_scope.py` writes its lists with LF line endings
-  on every platform. Each size limit case then holds the exact byte count
-  on Windows.
-- `scripts/trusted_gh.py` opens the Windows drafts directory with list
-  access. Windows checks share modes only against handles with data access.
-  The held directory then blocks a rename or swap during the draft read.
-  `tests/test_draft_name_refusals.py` backs the rename block.
-- `hooks/pi_client_gate.py` uses a shorter pi command-path deny prefix. The
-  512 character reason bound then keeps the whole Rule 3 gate reason.
-  `tests/test_pi_deny_reason_length.py` backs the room and the full reason.
-- `hooks/deny_mcp_github_writes.py` opens the local read server list without
-  following a link on POSIX. The opened file must match the checked file on
-  every platform. A link or a swapped file then adds no server.
-  `tests/test_mcp_read_list_open.py` backs both checks.
-- `scripts/trusted_gh.py` closes the Windows draft handle when the descriptor
-  conversion fails. `tests/test_windows_draft_handle_close.py` backs it.
-
-### Added
+- `tests/test_mcp_read_list_paths.py` checks that a real swap of the list
+  between the check and the open adds no server, that a failed stat adds no
+  server, and that a listed server read passes through the gate output. It
+  checks that the pi command-path deny names `broker/pi_broker.py`.
 - `tests/test_mcp_read_list_parsing.py` checks that comments, blank lines,
   padding, and case never widen the read list. It also checks that a listed
   server keeps every comment, merge, and destructive deny.
@@ -68,6 +57,24 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `tests/test_draft_name_refusals.py` checks that a draft name cannot leave
   the drafts directory. On Windows it checks that the reader refuses device
   names and that a rename of the open drafts directory fails.
+
+### Fixed
+- `tests/test_mcp_read_list_scope.py` writes its lists with LF line endings
+  on every platform. Each size limit case then holds the exact byte count
+  on Windows.
+- `scripts/trusted_gh.py` opens the Windows drafts directory with list
+  access. Windows checks share modes only against handles with data access.
+  The held directory then blocks a rename or swap during the draft read.
+  `tests/test_draft_name_refusals.py` backs the rename block.
+- `hooks/pi_client_gate.py` uses a shorter pi command-path deny prefix. The
+  512 character reason bound then keeps the whole Rule 3 gate reason.
+  `tests/test_pi_deny_reason_length.py` backs the room and the full reason.
+- `hooks/deny_mcp_github_writes.py` opens the local read server list without
+  following a link on POSIX. The opened file must match the checked file on
+  every platform. A link or a swapped file then adds no server.
+  `tests/test_mcp_read_list_open.py` backs both checks.
+- `scripts/trusted_gh.py` closes the Windows draft handle when the descriptor
+  conversion fails. `tests/test_windows_draft_handle_close.py` backs it.
 
 ## [2.82.2] (2026-12-15)
 
@@ -95,6 +102,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the Windows draft reads.
 - `docs/gate-internals.md` gains a pi section with the broker audit log
   location.
+- New test modules cover the `+HH:MM` expiry offset, non-regular sync
+  paths, the survivor helpers, and the POSIX process table readers.
+- The mirror timeout test asserts the full read failure reason. The
+  `/proc` zombie test asserts the whole parsed row. A new case asserts
+  that a running row carries a false zombie flag.
 
 ### Fixed
 - `_run_config_reader` in `hooks/_gate_core.py` raises its read failure
@@ -105,13 +117,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `lstart` column in the C locale. A reused process ID carries a new
   stamp. The survivor check then never kills an unrelated process.
   `tests/test_posix_start_stamps.py` backs the fix.
-
-### Changed
-- New test modules cover the `+HH:MM` expiry offset, non-regular sync
-  paths, the survivor helpers, and the POSIX process table readers.
-- The mirror timeout test asserts the full read failure reason. The
-  `/proc` zombie test asserts the whole parsed row. A new case asserts
-  that a running row carries a false zombie flag.
 
 ## [2.81.4] (2026-12-14)
 

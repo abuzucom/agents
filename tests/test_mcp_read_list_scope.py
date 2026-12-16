@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Optional
 from unittest.mock import patch
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -35,7 +36,7 @@ class ReadListScopeTest(unittest.TestCase):
         with patch.object(gate, "LOCAL_READ_SERVERS_PATH", str(self.list_path)):
             return gate.local_read_servers()
 
-    def decide(self, server: str, action: str, tool_input: dict = None) -> tuple:
+    def decide(self, server: str, action: str, tool_input: Optional[dict] = None) -> tuple:
         """Return the gate verdict with the list read from the test path."""
         payload = {"tool_name": f"mcp__{server}__{action}", "tool_input": tool_input or {}}
         with patch.object(gate, "LOCAL_READ_SERVERS_PATH", str(self.list_path)):

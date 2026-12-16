@@ -243,10 +243,12 @@ def _open_list_no_follow(path: str, flags: int) -> int:
 
 
 def _read_list_bytes(path: str) -> bytes:
-    """Return the list bytes, or empty bytes for any list that is not safe.
+    """Return the list bytes, or empty bytes for a list that is not safe.
 
     The checked file and the opened file must be the same plain file. A link
     or a file swapped in between the check and the open then adds no name.
+    A missing or unreadable path raises OSError. `local_read_servers` turns
+    that error into an empty set.
     """
     checked = os.lstat(path)
     if not stat.S_ISREG(checked.st_mode) or checked.st_size > MAX_LOCAL_READ_SERVERS_BYTES:

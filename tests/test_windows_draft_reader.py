@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import trusted_gh
@@ -18,7 +19,17 @@ class DraftReaderSupportTest(unittest.TestCase):
     """Every supported platform reads drafts through a no-follow path."""
 
     def test_draft_reads_supported(self):
-        self.assertTrue(trusted_gh._safe_draft_open_supported())
+        if ON_WINDOWS:
+            expected = trusted_gh._windows_draft_api() is not None
+        else:
+            expected = os.open in os.supports_dir_fd and bool(trusted_gh.DRAFT_NO_FOLLOW)
+        self.assertTrue(expected)
+        self.assertEqual(trusted_gh._safe_draft_open_supported(), expected)
+
+    def test_no_safe_read_unsupported(self):
+        with patch.object(trusted_gh.os, "supports_dir_fd", set()), \
+                patch.object(trusted_gh, "_windows_draft_api", return_value=None):
+            self.assertFalse(trusted_gh._safe_draft_open_supported())
 
 
 @unittest.skipUnless(ON_WINDOWS, "the Windows handle reader runs only on Windows")

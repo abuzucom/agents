@@ -98,8 +98,9 @@ and Antigravity expose neither to hooks.
 
 ## Pi
 Run pi through its extension with `broker/pi_broker.py`. `broker/` ships in
-this repository but sits outside the shared file set. An adopter copies it
-with the pi integration. The extension shows
+this repository but sits outside the shared file set. The pi integration
+lives outside this repository. An adopter supplies it and copies `broker/`
+alongside it. The extension shows
 a consent dialog for an ask. The bare `hooks/pi_client_gate.py` command has
 no consent channel. It turns every ask into a deny. That reason starts with
 the missing consent prompt and then quotes the gate reason. Branch recovery,

@@ -2,7 +2,7 @@
   "note": "SHA-256 of every file that must stay byte-identical across the repositories adopting these gates. Line endings are normalized before hashing. Regenerate with scripts/sync.py --write-shared and commit the result in every one of them.",
   "shared": {
     "docs/enforcement-matrix.md": "7f9840a3e5d8aaf621f0bfdd9a4ea554d36ea642d84eb212b0bca3e656efc65a",
-    "docs/gate-internals.md": "b533af74afc7b4009d22849104e1c084ca30ead168697141acf97f8fc3b23e95",
+    "docs/gate-internals.md": "0dfd5c8c6b200f30864b66f653debfc285088222a129f24044ed5169abafb2c9",
     "hooks/_bash_parser.py": "847feca9bcff3d473e28076ef3c95378a0feac4734f820cdd9739aee7b9ced3d",
     "hooks/_cmd_parser.py": "246febca4007230c77f0980bec98ee94e14e14b21d5dddf5567101a38c7d80b3",
     "hooks/_gate_core.py": "9add20abd8af48bb3dd2046234a8b29fd99e7cc4b4b74f8853983422994c9d2b",
@@ -14,7 +14,7 @@
     "hooks/block_destructive_bash.py": "84c25fcdc51b6254e61c56bef20f7155c15a4f99d0a7105fda0342d5383df733",
     "hooks/block_destructive_cmd.py": "57bd0c82fb3b8fc0f9f4f34037db71fe7f08da15ae67d16628e17e8177c84823",
     "hooks/block_destructive_powershell.py": "ef5a6569469b6e6f700599272af511bbbf2e6d1b093bab0f58de76cde8967fe6",
-    "hooks/deny_mcp_github_writes.py": "5f06306344f81e864246afc534741325856f34a7a0611a4eb6fe6ba8802cd2c0",
+    "hooks/deny_mcp_github_writes.py": "5b209fc1f1d322eeee96b91136edb1d59cb76041653ba81cee577d439a8a7583",
     "hooks/detect_prose_options.py": "838e9773b23a27e7d8114354c0440110cc988523ab46b1d6c8a393d736fc443e",
     "hooks/enforce_anti_delegation.py": "e72244bea7f60f0d9f1efac86276964b317dc95f1e9a53063e38ba322cae7e01",
     "hooks/enforce_gate_adoption.py": "d7bbc0ee4d92c6ba0418a89c790a4ff52fb9bbe8d35aef27414f369538ff147b",
