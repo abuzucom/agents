@@ -14,6 +14,19 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.82.3] (2026-12-16)
+
+### Added
+- `tests/test_mcp_read_list_parsing.py` checks that comments, blank lines,
+  padding, and case never widen the read list. It also checks that a listed
+  server keeps every comment, merge, and destructive deny.
+- `tests/test_pi_proxy_and_deny_reasons.py` checks that a proxy name must be
+  text. It checks that a pi command ask keeps the gate cause and a gate deny
+  keeps its own reason.
+- `tests/test_windows_draft_shapes.py` checks that the Windows reader refuses
+  a directory draft, a missing draft, and a file as the drafts directory. It
+  checks that an oversized draft read stops one byte past the limit.
+
 ## [2.82.2] (2026-12-15)
 
 ### Added
