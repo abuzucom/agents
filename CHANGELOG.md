@@ -14,7 +14,19 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.15] (2026-12-16)
+## [2.83.0] (2026-12-16)
+
+### Added
+- The command gate allows `npm view`, `npm info`, and `npm show` without a
+  prompt for registry metadata (issue #308). The command must stand alone.
+  It takes one registry package name with an optional version or tag. It
+  also takes fields from `NPM_VIEW_FIELDS` and an optional `--json`. A
+  path, URL, git, file, or alias spec denies. Every other option and a free
+  text field such as `readme` deny. A `.npmrc` between the shell directory
+  and the repository root denies. An npm program file in the shell
+  directory denies. An npm that PATH resolves inside the repository denies.
+  A nested shell directory asks. `tests/test_npm_view_gate.py` backs the
+  form.
 
 ### Fixed
 - Git built-ins resolve as built-ins in every gate path (issue #307).
