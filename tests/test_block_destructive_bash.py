@@ -656,6 +656,18 @@ def create_scratch_repository(directory: str, gate_modules: tuple = ()) -> str:
     return str(repository)
 
 
+def read_gate_history(repository: str) -> tuple:
+    """Return the hooks/_sample.py text at HEAD~1 and at HEAD."""
+    module_path = "/".join(SCRATCH_GATE_MODULE)
+    texts = []
+    for revision in ("HEAD~1", "HEAD"):
+        result = subprocess.run(["git", "show", f"{revision}:{module_path}"], cwd=repository,
+                                check=True, capture_output=True, text=True, encoding="utf-8",
+                                env=isolated_git_environment())
+        texts.append(result.stdout)
+    return tuple(texts)
+
+
 class RepoExecutesOnReadTest(unittest.TestCase):
     """A repository's own config makes a read command run a program."""
 
@@ -1483,12 +1495,14 @@ class ScheduledAndFilesystemTest(unittest.TestCase):
     def test_reset_to_valid_gates_asks(self):
         with tempfile.TemporaryDirectory() as scratch:
             repository = create_scratch_repository(scratch, VALID_GATE_MODULES)
+            self.assertEqual(read_gate_history(repository), VALID_GATE_MODULES)
             _, decision = run_hook_in("git reset --hard HEAD~1", repository)
             self.assertEqual(decision, "ask")
 
     def test_reset_to_failing_gates_denies(self):
         with tempfile.TemporaryDirectory() as scratch:
             repository = create_scratch_repository(scratch, FAILING_GATE_MODULES)
+            self.assertEqual(read_gate_history(repository), FAILING_GATE_MODULES)
             _, decision = run_hook_in("git reset --hard HEAD~1", repository)
             self.assertEqual(decision, "deny")
 
@@ -1604,6 +1618,7 @@ class CorpusTest(unittest.TestCase):
                 self.assertEqual(decision or gate_corpus.ALLOW, expected)
 
     def test_scratch_repository_verdicts(self):
+        self.assertTrue(gate_corpus.SCRATCH_REPOSITORY_BASH_CASES)
         with tempfile.TemporaryDirectory() as scratch:
             repository = create_scratch_repository(scratch)
             for command, expected, why in gate_corpus.SCRATCH_REPOSITORY_BASH_CASES:
