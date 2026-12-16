@@ -66,9 +66,10 @@ include the following actions:
   prompt for every owner. It reads registry metadata and runs no package
   script. Only one registry package name and fields from `NPM_VIEW_FIELDS`
   pass. Free text field output would reach the agent without a prompt.
-  Those fields stay denied. A `.npmrc` from the shell directory up to the root, an
-  npm program file in the shell directory, and a repository npm on PATH
-  deny. A chain or pipeline keeps the opaque denial. A nested shell
+  Those fields stay denied. A `.npmrc` in the shell directory or any
+  ancestor up to the file system root denies. The home `.npmrc` alone
+  passes. An npm program file in the shell directory and a repository npm
+  on PATH also deny. A chain or pipeline keeps the opaque denial. A nested shell
   directory asks. The package name still reaches the registry without a
   prompt.
 - `hooks/workflow-scripts.local.txt` adds adopter script entries. It stays

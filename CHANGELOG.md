@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.83.2] (2026-12-16)
+## [2.83.3] (2026-12-16)
 
 ### Added
 - The command gate allows `npm view`, `npm info`, and `npm show` without a
@@ -33,6 +33,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   npm reads such a version as a file spec. `left-pad@..` previously
   allowed a local path read. `tests/test_npm_view_gate.py` pins the case
   and every operand rule by its own reason.
+- The `npm view` gate walks every ancestor of the shell directory up to the
+  file system root for a `.npmrc`. npm reads a project `.npmrc` from an
+  ancestor that can sit above the repository root. The home `.npmrc` alone
+  passes. The deny reason names the found file.
+  `tests/test_npm_view_npmrc_walk.py` backs the walk.
 - The repository npm test builds the expected path from the PATH lookup.
   Windows names the program with its own separator and extension.
 - Git built-ins resolve as built-ins in every gate path (issue #307).

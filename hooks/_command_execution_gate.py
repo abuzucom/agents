@@ -1451,13 +1451,22 @@ def _npm_view_operands_valid(arguments: list) -> bool:
             and bool(fields) and NPM_VIEW_FIELDS.issuperset(fields))
 
 
-def _npm_config_present(read_base: str, root: str) -> bool:
-    """Return whether a .npmrc exists in the shell directory or a parent up to the root."""
-    directories = [read_base]
-    # Both are realpaths and _read_base keeps read_base under the root, so the walk reaches it.
-    while directories[-1] != root:
-        directories.append(os.path.dirname(directories[-1]))
-    return any(os.path.lexists(os.path.join(directory, NPM_CONFIG)) for directory in directories)
+def _npm_config_path(read_base: str) -> str:
+    """Return the first .npmrc in the shell directory or any ancestor, or "".
+
+    npm reads a project .npmrc from an ancestor that can sit above the
+    repository root. Only the home .npmrc passes. The user configures it and
+    npm reads it on every run.
+    """
+    home = os.path.realpath(os.path.expanduser("~"))
+    directory, parent = read_base, ""
+    # dirname returns its own input at the file system root. The walk ends there.
+    while directory != parent:
+        candidate = os.path.join(directory, NPM_CONFIG)
+        if directory != home and os.path.lexists(candidate):
+            return candidate
+        directory, parent = os.path.dirname(directory), directory
+    return ""
 
 
 def _npm_view_verdict(tokens: list, read_base: str, project_dir: str) -> tuple:
@@ -1466,9 +1475,10 @@ def _npm_view_verdict(tokens: list, read_base: str, project_dir: str) -> tuple:
         return "deny", f"{NPM_VIEW_SHAPE}. Pass one registry package name and listed fields.", False
     # Without a shell cwd read_base is the unresolved root. Both sides need one spelling for the walk.
     root, read_base = os.path.realpath(project_dir), os.path.realpath(read_base)
-    if _npm_config_present(read_base, root):
-        return "deny", (f"A {NPM_CONFIG} between the shell directory and the repository root can "
-                        f"redirect the registry and its token. Remove {NPM_CONFIG}."), False
+    npm_config = _npm_config_path(read_base)
+    if npm_config:
+        return "deny", (f"`{core.sanitize(npm_config)}` can redirect the registry and its token. "
+                        f"Remove {NPM_CONFIG}."), False
     planted = [name for name in NPM_PROGRAM_FILES if os.path.lexists(os.path.join(read_base, name))]
     if planted:
         return "deny", (f"`{core.sanitize(planted[0])}` in the shell directory can replace npm. "
