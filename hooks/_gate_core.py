@@ -895,18 +895,19 @@ BUILTIN_CASE_REASON = ("git {} differs from a Git built-in only in letter case. 
 BUILTIN_EXACT = "exact"
 BUILTIN_CASE = "case"
 BUILTIN_UNCONFIRMED = "unconfirmed"
+BUILTIN_NONE = ""
 
 
 def _builtin_status(name: str, cwd: str) -> str:
     """Return how `name` relates to the Git built-ins under `cwd`.
 
-    An empty `cwd` skips the query and returns no status. A failed query
+    An empty `cwd` skips the query and returns BUILTIN_NONE. A failed query
     returns BUILTIN_UNCONFIRMED. Git built-in names are lowercase. Git runs
     an alias for a case variant on a case-sensitive file system. Git can run
     the built-in on a case-insensitive one.
     """
     if not cwd:
-        return ""
+        return BUILTIN_NONE
     builtins = git_builtin_names(cwd)
     if builtins is None:
         return BUILTIN_UNCONFIRMED
@@ -914,7 +915,7 @@ def _builtin_status(name: str, cwd: str) -> str:
         return BUILTIN_EXACT
     if name.lower() in builtins:
         return BUILTIN_CASE
-    return ""
+    return BUILTIN_NONE
 
 
 @lru_cache(maxsize=None)
@@ -4710,9 +4711,9 @@ def _alias_write_label(subcommand: str, rest: list, entries: dict,
                        chain: tuple = (), cwd: str = "") -> tuple:
     """Return a resolved write label and an alias-resolution error.
 
-    A confirmed built-in skips expansion. Git runs the built-in in place of
-    the alias. A failed query or an empty `cwd` keeps the expansion.
-    Expansion only adds write checks.
+    A confirmed built-in returns no label and no recursive expansion. Git
+    runs the built-in in place of the alias. A failed query or an empty
+    `cwd` keeps the expansion. Expansion only adds write checks.
     """
     if subcommand in ("commit", "push"):
         return f"git {subcommand}", ""
