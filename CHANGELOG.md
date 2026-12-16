@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.15] (2026-12-16)
+## [2.82.16] (2026-12-16)
 
 ### Fixed
 - Git built-ins resolve as built-ins in every gate path (issue #307).
@@ -76,6 +76,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   compound that the hook docstring held.
 
 ### Added
+- `docs/review-read-check-coverage.md` lists the inputs that Claude Code,
+  Codex, Gemini, Antigravity, and Pi expose to a review read check (issue
+  #292). It records that `main` holds no such check. It proposes a Pi
+  check on the extension `agent_before_settle` event. It names the Gemini
+  `AfterTool` and `BeforeAgent` fields. `docs/gate-internals.md` links it.
 - `tests/test_git_builtin_query_errors.py` checks that each error the
   built-in query catches returns no list. A non-zero Git exit counts.
 - `tests/test_git_builtin_status.py` checks each `_builtin_status` outcome.
