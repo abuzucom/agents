@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.14] (2026-12-16)
+## [2.82.15] (2026-12-16)
 
 ### Fixed
 - Git built-ins resolve as built-ins in every gate path (issue #307).
@@ -70,6 +70,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The read list scope, parsing, proxy payload, and reason length tests pin
   literal action names, full reason phrases, and the 512 character bound.
   No expected value comes from the gate under test.
+- The `_alias_write_label` docstring and the module docstring of
+  `tests/test_git_builtin_query_calls.py` use plain English words in place
+  of coined hyphenated compounds. `scripts/prose_bans.txt` bans the
+  compound that the hook docstring held.
 
 ### Added
 - `tests/test_git_builtin_query_errors.py` checks that each error the

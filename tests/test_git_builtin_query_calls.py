@@ -1,4 +1,4 @@
-"""The built-in query runs once per verdict and names a non-built-in.
+"""The built-in query runs once per verdict. A name outside the built-ins gets the none status.
 
 An empty built-in list counts as a failed query. The main gate then asks
 for a configured alias with a built-in name. The query runs exactly once

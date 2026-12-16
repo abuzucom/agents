@@ -4709,7 +4709,7 @@ def _shell_alias_write_label(expansion: str, entries: dict, chain: tuple,
 
 def _alias_write_label(subcommand: str, rest: list, entries: dict,
                        chain: tuple = (), cwd: str = "") -> tuple:
-    """Return a resolved write label and an alias-resolution error.
+    """Return a resolved write label and an alias lookup error.
 
     A confirmed built-in returns no label and no recursive expansion. Git
     runs the built-in in place of the alias. A failed query or an empty
