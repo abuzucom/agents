@@ -623,13 +623,28 @@ def isolated_git_environment() -> dict:
     return environment
 
 
+def run_isolated_git(repository: Path, arguments: list) -> str:
+    """Run Git in `repository` with the isolated environment and return stdout.
+
+    A nonzero exit raises RuntimeError with Git's own error text.
+    """
+    result = subprocess.run(["git", *arguments], cwd=repository, check=False,
+                            capture_output=True, text=True, encoding="utf-8",
+                            env=isolated_git_environment())
+    if result.returncode:
+        raise RuntimeError(
+            f"scratch repository setup failed: git {' '.join(arguments)} exited "
+            f"{result.returncode}: {result.stderr.strip()}. Check the local Git "
+            "installation and run the test again.")
+    return result.stdout
+
+
 def run_scratch_git(repository: Path, empty_directory: Path, *arguments: str) -> None:
     """Run one Git command in `repository` with no ambient hooks or signing."""
-    subprocess.run(["git", "-c", "user.name=Test User", "-c", "user.email=test@example.com",
-                    "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={empty_directory}",
-                    "-c", f"init.templateDir={empty_directory}", *arguments],
-                   cwd=repository, check=True, capture_output=True,
-                   env=isolated_git_environment())
+    run_isolated_git(repository, [
+        "-c", "user.name=Test User", "-c", "user.email=test@example.com",
+        "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={empty_directory}",
+        "-c", f"init.templateDir={empty_directory}", *arguments])
 
 
 def create_scratch_repository(directory: str, gate_modules: tuple = ()) -> str:
@@ -637,8 +652,12 @@ def create_scratch_repository(directory: str, gate_modules: tuple = ()) -> str:
 
     A hard reset verifies the gate modules at its target. Each commit writes
     the matching text from `gate_modules` to hooks/_sample.py. Without texts,
-    both commits stay empty and no commit holds a gate file.
+    both commits stay empty and no commit holds a gate file. A text count
+    other than the commit count raises ValueError.
     """
+    if gate_modules and len(gate_modules) != len(SCRATCH_COMMIT_MESSAGES):
+        raise ValueError(f"gate_modules holds {len(gate_modules)} texts. Pass one text per "
+                         f"commit: {len(SCRATCH_COMMIT_MESSAGES)} texts.")
     root = Path(directory).resolve()
     empty_directory = root / "empty"
     repository = root / "repository"
@@ -659,13 +678,24 @@ def create_scratch_repository(directory: str, gate_modules: tuple = ()) -> str:
 def read_gate_history(repository: str) -> tuple:
     """Return the hooks/_sample.py text at HEAD~1 and at HEAD."""
     module_path = "/".join(SCRATCH_GATE_MODULE)
-    texts = []
-    for revision in ("HEAD~1", "HEAD"):
-        result = subprocess.run(["git", "show", f"{revision}:{module_path}"], cwd=repository,
-                                check=True, capture_output=True, text=True, encoding="utf-8",
-                                env=isolated_git_environment())
-        texts.append(result.stdout)
-    return tuple(texts)
+    return tuple(run_isolated_git(Path(repository), ["show", f"{revision}:{module_path}"])
+                 for revision in ("HEAD~1", "HEAD"))
+
+
+class ScratchRepositoryHelperTest(unittest.TestCase):
+    """The scratch repository helpers refuse a wrong setup and name Git errors."""
+
+    def test_mismatched_gate_texts_raise(self):
+        for texts in (VALID_GATE_MODULES[:1], (*VALID_GATE_MODULES, VALID_GATE_MODULES[0])):
+            with self.subTest(count=len(texts)), tempfile.TemporaryDirectory() as scratch:
+                with self.assertRaisesRegex(ValueError, "Pass one text per commit"):
+                    create_scratch_repository(scratch, texts)
+
+    def test_failed_git_reports_stderr(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            repository = create_scratch_repository(scratch)
+            with self.assertRaisesRegex(RuntimeError, r"git show HEAD:missing\.py exited \d+: fatal"):
+                run_isolated_git(Path(repository), ["show", "HEAD:missing.py"])
 
 
 class RepoExecutesOnReadTest(unittest.TestCase):
