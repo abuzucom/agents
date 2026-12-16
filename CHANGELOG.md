@@ -94,6 +94,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   compound that the hook docstring held.
 
 ### Added
+- `docs/review-read-check-coverage.md` lists the inputs that Claude Code,
+  Codex, Gemini, Antigravity, and Pi expose to a review read check (issue
+  #292). The record is documentation only and adds no enforcement. It
+  records that `main` holds no such check. It describes a proposed Pi
+  check on the extension `agent_before_settle` event. It names the Gemini
+  `AfterTool` and `BeforeAgent` fields.
 - `tests/test_git_builtin_query_errors.py` checks that each error the
   built-in query catches returns no list. A non-zero Git exit counts.
 - `tests/test_git_builtin_status.py` checks each `_builtin_status` outcome.
