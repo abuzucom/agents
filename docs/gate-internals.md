@@ -97,7 +97,9 @@ unless `.codex/config.toml` enables `default_mode_request_user_input`. Gemini
 and Antigravity expose neither to hooks.
 
 ## Pi
-Run pi through its extension with `broker/pi_broker.py`. The extension shows
+Run pi through its extension with `broker/pi_broker.py`. `broker/` ships in
+this repository but sits outside the shared file set. An adopter copies it
+with the pi integration. The extension shows
 a consent dialog for an ask. The bare `hooks/pi_client_gate.py` command has
 no consent channel. It turns every ask into a deny. That reason starts with
 the missing consent prompt and then quotes the gate reason. Branch recovery,
@@ -110,7 +112,11 @@ name denies and names both shapes.
 A GitHub MCP read passes without consent only on a verified read server.
 `READ_SERVERS` in `hooks/deny_mcp_github_writes.py` names `github` and
 `plugin_engineering_github`. Add another exact server name, one per line,
-to `hooks/mcp-read-servers.local.txt` through the gate transaction.
+to `hooks/mcp-read-servers.local.txt` through the gate transaction. The
+file is optional and absent from a fresh checkout. A missing file adds no
+server. A line that starts with `#` is a comment. A linked list, a list over
+16384 bytes, or a list with a non-ASCII byte anywhere adds no server. The
+read-server deny reason names these rules.
 
 The broker records every decision with its tool name and reason in
 `decisions.jsonl` below its state directory. The state directory is
@@ -120,8 +126,9 @@ elsewhere. `PI_BROKER_STATE` overrides it. Read the log to find the denial
 behind a stopped session.
 
 On Windows, `scripts/trusted_gh.py` reads `.comment-drafts/` files through
-handles that open a reparse point itself. The drafts directory stays open
-without delete sharing during the read.
+handles that open a reparse point itself. The drafts directory opens with
+list access and stays open without delete sharing during the read. Windows
+checks share modes only against a handle with data access.
 
 ## Cloud sessions
 A setup script running `pre-commit install --hook-type pre-push` restores the

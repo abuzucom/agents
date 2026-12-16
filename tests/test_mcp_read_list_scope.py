@@ -43,12 +43,28 @@ class ReadListScopeTest(unittest.TestCase):
 
     def test_every_write_class_keeps_verdict(self):
         self.write_list(f"{LISTED_SERVER}\n")
-        expected = [(action, ("ask", gate.ASK_REASON)) for action in gate.ASKED_ACTIONS]
-        expected += [(action, ("ask", gate.CONSENT_COMMENT_REASON))
-                     for action in gate.CONSENT_COMMENT_ACTIONS]
-        expected += [(action, ("deny", gate.COMMENT_REASON)) for action in gate.COMMENT_ACTIONS]
-        expected += [(action, ("deny", gate.DENIED_REASON)) for action in gate.DENIED_ACTIONS]
-        for action, verdict in sorted(expected):
+        # A literal table, so a move between the gate's own lists fails here.
+        ask_write = ("ask", gate.ASK_REASON)
+        ask_comment = ("ask", gate.CONSENT_COMMENT_REASON)
+        deny_comment = ("deny", gate.COMMENT_REASON)
+        deny_merge = ("deny", gate.DENIED_REASON)
+        expected = {
+            "push_files": ask_write, "create_or_update_file": ask_write,
+            "delete_file": ask_write, "fork_repository": ask_write,
+            "create_repository": ask_write, "create_branch": ask_write,
+            "issue_write": ask_write, "sub_issue_write": ask_write,
+            "resolve_review_thread": ask_write, "unresolve_review_thread": ask_write,
+            "request_copilot_review": ask_write, "assign_copilot_to_issue": ask_write,
+            "actions_run_trigger": ask_write, "update_pull_request_branch": ask_write,
+            "disable_pr_auto_merge": ask_write,
+            "add_issue_comment": ask_comment, "update_issue_comment": ask_comment,
+            "add_reply_to_pull_request_comment": deny_comment,
+            "pull_request_review_write": deny_comment,
+            "add_comment_to_pending_review": deny_comment,
+            "merge_pull_request": deny_merge, "enable_pr_auto_merge": deny_merge,
+            "create_pull_request_with_copilot": deny_merge,
+        }
+        for action, verdict in sorted(expected.items()):
             with self.subTest(action=action):
                 self.assertEqual(self.decide(LISTED_SERVER, action), verdict)
 

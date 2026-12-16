@@ -152,7 +152,9 @@ DESTRUCTIVE_REASON = "the MCP tool name marks a destructive action the gate neve
 UNLISTED_REASON = ("Repository workflow requires execution consent. The MCP tool is not on the "
                    "gate's verified read list")
 READ_SERVER_REASON = ("Repository workflow requires execution consent. A read passes without "
-                      "consent only on a GitHub MCP server")
+                      "consent only on a server in READ_SERVERS or in "
+                      "hooks/mcp-read-servers.local.txt. A linked list, a list over 16384 "
+                      "bytes, or a list with a non-ASCII byte adds no server.")
 NO_CONSENT_REASON = "This client offers the hook no consent prompt, so the gate denies."
 
 

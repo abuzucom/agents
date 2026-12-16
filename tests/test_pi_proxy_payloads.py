@@ -15,7 +15,7 @@ except ImportError:
 
 VERIFIED_SERVER = "github"
 CREATE_PULL_REQUEST = "create_pull_request"
-SHAPE_TEXTS = ("mcp__<server>__<tool>", "server", "tool", "args")
+SHAPE_TEXTS = ("mcp__<server>__<tool>", "server, tool, and args fields")
 
 
 class PiProxyPayloadTest(unittest.TestCase):

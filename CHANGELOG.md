@@ -14,7 +14,22 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.8] (2026-12-16)
+## [2.82.9] (2026-12-16)
+
+### Changed
+- The read-server deny reason in `hooks/deny_mcp_github_writes.py` names
+  `READ_SERVERS`, `hooks/mcp-read-servers.local.txt`, and the rules that void
+  a list. `docs/gate-internals.md` states that the list is optional, that
+  `broker/` sits outside the shared file set, and that the drafts directory
+  opens with list access.
+- The read list scope, parsing, proxy payload, and reason length tests pin
+  literal action names, full reason phrases, and the 512 character bound.
+  No expected value comes from the gate under test.
+
+### Added
+- `tests/test_mcp_read_list_guards.py` checks that a directory at the list
+  path adds no server, that a write to the list file routes to the staging
+  transaction, and that the read-server reason names the list.
 
 ### Fixed
 - `tests/test_mcp_read_list_scope.py` writes its lists with LF line endings

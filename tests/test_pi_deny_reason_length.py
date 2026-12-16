@@ -13,6 +13,9 @@ except ImportError:
     from test_pi_client_gate import adapter_worker, run_git
     from test_pi_command_ask_reason import EXISTING_TEST, load_adapter
 
+REASON_BOUND = 512
+# The Rule 3 consent reason runs to about 370 characters. 400 leaves margin
+# for a gate reason of that size behind the prefix.
 GATE_REASON_ROOM = 400
 RULE_THREE_ENDING = "Allow it only if you decided this test should change."
 
@@ -37,9 +40,9 @@ class PiDenyReasonLengthTest(unittest.TestCase):
         run_git(self.repository, "checkout", "-q", "-b", "feat/pi-reason-length")
 
     def test_prefix_leaves_reason_room(self):
-        room = (self.adapter.MAX_REASON_CHARACTERS
-                - len(self.adapter.COMMAND_NO_CONSENT_REASON) - 1)
-        self.assertGreaterEqual(room, GATE_REASON_ROOM)
+        self.assertEqual(self.adapter.MAX_REASON_CHARACTERS, REASON_BOUND)
+        prefix_length = len(self.adapter.COMMAND_NO_CONSENT_REASON) + 1
+        self.assertLessEqual(prefix_length + GATE_REASON_ROOM, REASON_BOUND)
 
     def test_rule_three_reason_whole(self):
         (self.repository / "tests").mkdir()
@@ -55,6 +58,7 @@ class PiDenyReasonLengthTest(unittest.TestCase):
         decision = json.loads(response.get("stdout", ""))
         self.assertEqual(decision["decision"], "deny")
         self.assertTrue(decision["reason"].endswith(RULE_THREE_ENDING), decision["reason"])
+        self.assertLessEqual(len(decision["reason"]), REASON_BOUND)
 
 
 if __name__ == "__main__":

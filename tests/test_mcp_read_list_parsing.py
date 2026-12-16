@@ -41,12 +41,12 @@ class ReadListParsingTest(unittest.TestCase):
                          ("ask", gate.READ_SERVER_REASON))
 
     def test_listed_comment_write_denied(self):
-        action = sorted(gate.COMMENT_ACTIONS)[0]
-        self.assertEqual(self.decide(LISTED_SERVER, action), ("deny", gate.COMMENT_REASON))
+        self.assertEqual(self.decide(LISTED_SERVER, "add_reply_to_pull_request_comment"),
+                         ("deny", gate.COMMENT_REASON))
 
     def test_listed_denied_action_denied(self):
-        action = sorted(gate.DENIED_ACTIONS)[0]
-        self.assertEqual(self.decide(LISTED_SERVER, action), ("deny", gate.DENIED_REASON))
+        self.assertEqual(self.decide(LISTED_SERVER, "merge_pull_request"),
+                         ("deny", gate.DENIED_REASON))
 
     def test_listed_destructive_action_denied(self):
         self.assertEqual(self.decide(LISTED_SERVER, "delete_repository"),
