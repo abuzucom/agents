@@ -14,9 +14,12 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.7] (2026-12-16)
+## [2.82.8] (2026-12-16)
 
 ### Fixed
+- `tests/test_mcp_read_list_scope.py` writes its lists with LF line endings
+  on every platform. Each size limit case then holds the exact byte count
+  on Windows.
 - `scripts/trusted_gh.py` opens the Windows drafts directory with list
   access. Windows checks share modes only against handles with data access.
   The held directory then blocks a rename or swap during the draft read.

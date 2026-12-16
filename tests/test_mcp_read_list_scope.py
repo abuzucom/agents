@@ -23,8 +23,12 @@ class ReadListScopeTest(unittest.TestCase):
         self.list_path = Path(directory.name) / "mcp-read-servers.local.txt"
 
     def write_list(self, text: str) -> None:
-        """Write the test list as ASCII or UTF-8 text."""
-        self.list_path.write_text(text, encoding="utf-8")
+        """Write the test list as UTF-8 text with LF line endings on every platform.
+
+        Windows text mode writes CRLF, which would shift the byte counts
+        that the size limit cases compute.
+        """
+        self.list_path.write_text(text, encoding="utf-8", newline="\n")
 
     def servers(self) -> frozenset:
         """Return the parsed list read from the test path."""
