@@ -46,9 +46,7 @@ class WindowsDraftFolderTest(unittest.TestCase):
 
     def test_open_folder_blocks_rename(self):
         kernel32 = trusted_gh._windows_draft_api()
-        handle, _info = trusted_gh._open_windows_handle(
-            kernel32, str(self.drafts), trusted_gh.WINDOWS_READ_ATTRIBUTES,
-            trusted_gh.WINDOWS_FLAG_BACKUP_SEMANTICS)
+        handle = trusted_gh._open_drafts_directory(kernel32, self.drafts)
         moved = self.root / "moved-drafts"
         try:
             with self.assertRaises(OSError):

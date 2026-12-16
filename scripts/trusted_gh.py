@@ -119,7 +119,11 @@ DRAFT_DIRECTORY_FLAGS = os.O_RDONLY | DRAFT_NO_FOLLOW | getattr(os, "O_DIRECTORY
 # Windows CreateFileW values for the handle-based draft reader.
 WINDOWS_GENERIC_READ = 0x80000000
 WINDOWS_READ_ATTRIBUTES = 0x0080
-# Read and write sharing only. Leaving out FILE_SHARE_DELETE blocks a rename.
+# FILE_LIST_DIRECTORY is data access on a directory. Windows checks share modes
+# only against handles that hold data access, so the drafts directory needs it.
+WINDOWS_LIST_DIRECTORY = 0x0001
+# Read and write sharing only. Leaving out FILE_SHARE_DELETE blocks a rename
+# while a handle with data access stays open.
 WINDOWS_SHARE_READ_WRITE = 0x0001 | 0x0002
 WINDOWS_OPEN_EXISTING = 3
 WINDOWS_FLAG_BACKUP_SEMANTICS = 0x02000000
@@ -787,8 +791,9 @@ def _windows_draft_api():
 def _open_windows_handle(kernel32, path: str, access: int, flags: int):
     """Open one path without following a reparse point and return its handle and info.
 
-    The share mode leaves out FILE_SHARE_DELETE. While the handle stays open,
-    no other process can rename, delete, or replace the opened entry.
+    The share mode leaves out FILE_SHARE_DELETE. While a handle with data
+    access stays open, no other process can rename, delete, or replace the
+    opened entry. A handle with attribute access alone blocks nothing.
     """
     handle = kernel32.CreateFileW(path, access, WINDOWS_SHARE_READ_WRITE, None,
                                   WINDOWS_OPEN_EXISTING,
@@ -805,6 +810,21 @@ def _open_windows_handle(kernel32, path: str, access: int, flags: int):
     return handle, info
 
 
+def _open_drafts_directory(kernel32, drafts: Path):
+    """Open the drafts directory with list access and return its handle.
+
+    List access is data access, so the share mode without FILE_SHARE_DELETE
+    blocks a rename or swap of the directory while the handle stays open.
+    """
+    handle, info = _open_windows_handle(
+        kernel32, str(drafts), WINDOWS_LIST_DIRECTORY | WINDOWS_READ_ATTRIBUTES,
+        WINDOWS_FLAG_BACKUP_SEMANTICS)
+    if not info.dwFileAttributes & WINDOWS_ATTRIBUTE_DIRECTORY:
+        kernel32.CloseHandle(handle)
+        raise ValueError("comment draft directory is not a directory")
+    return handle
+
+
 def _read_windows_draft_bytes(drafts: Path, name: str) -> bytes:
     """Read one Windows draft through handles that follow no link.
 
@@ -817,11 +837,8 @@ def _read_windows_draft_bytes(drafts: Path, name: str) -> bytes:
     kernel32 = _windows_draft_api()
     if kernel32 is None or ":" in name:
         raise ValueError("comment draft name or platform is not supported")
-    directory, directory_info = _open_windows_handle(
-        kernel32, str(drafts), WINDOWS_READ_ATTRIBUTES, WINDOWS_FLAG_BACKUP_SEMANTICS)
+    directory = _open_drafts_directory(kernel32, drafts)
     try:
-        if not directory_info.dwFileAttributes & WINDOWS_ATTRIBUTE_DIRECTORY:
-            raise ValueError("comment draft directory is not a directory")
         handle, info = _open_windows_handle(kernel32, str(drafts / name),
                                             WINDOWS_GENERIC_READ, 0)
         if (kernel32.GetFileType(handle) != WINDOWS_FILE_TYPE_DISK

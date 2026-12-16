@@ -14,9 +14,13 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.6] (2026-12-16)
+## [2.82.7] (2026-12-16)
 
 ### Fixed
+- `scripts/trusted_gh.py` opens the Windows drafts directory with list
+  access. Windows checks share modes only against handles with data access.
+  The held directory then blocks a rename or swap during the draft read.
+  `tests/test_draft_name_refusals.py` backs the rename block.
 - `hooks/pi_client_gate.py` uses a shorter pi command-path deny prefix. The
   512 character reason bound then keeps the whole Rule 3 gate reason.
   `tests/test_pi_deny_reason_length.py` backs the room and the full reason.
