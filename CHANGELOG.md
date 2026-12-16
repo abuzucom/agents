@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.4] (2026-12-16)
+## [2.82.5] (2026-12-16)
 
 ### Fixed
 - `hooks/deny_mcp_github_writes.py` opens the local read server list without
@@ -34,6 +34,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `tests/test_windows_draft_shapes.py` checks that the Windows reader refuses
   a directory draft, a missing draft, and a file as the drafts directory. It
   checks that an oversized draft read stops one byte past the limit.
+- `tests/test_mcp_read_list_scope.py` checks that a listed server keeps the
+  verdict of every write class and that near names keep asking. It pins the
+  list size limit, the whole-file ASCII rule, and duplicate names.
+- `tests/test_pi_proxy_payloads.py` checks that proxy `args` reach the MCP
+  gate and that a list or empty `args` denies. It checks that deny reasons
+  name both MCP call shapes and the gate cause in literal text.
+- `tests/test_draft_name_refusals.py` checks that a draft name cannot leave
+  the drafts directory. On Windows it checks that the reader refuses device
+  names and that a rename of the open drafts directory fails.
 
 ## [2.82.2] (2026-12-15)
 
