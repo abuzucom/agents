@@ -14,7 +14,33 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.11] (2026-12-16)
+## [2.82.12] (2026-12-16)
+
+### Fixed
+- Git built-ins resolve as built-ins in every gate path (issue #307).
+  `git_builtin_names` in `hooks/_gate_core.py` asks the trusted Git binary
+  for its built-in list once per hook process. Git ignores an alias that
+  shadows a built-in. The gates now skip alias lookup for a built-in.
+- The branch hook passes the read-only built-ins in `GIT_READ_BUILTINS`,
+  including `check-ignore`, `rev-list`, `ls-tree`, `show-ref`, and
+  `version`. The main gate gives each one the read verdict.
+  `PLAN_MODE_GIT_SUBCOMMANDS` stays unchanged.
+- Every other built-in outside the known set keeps a fail-closed verdict
+  with an accurate reason. The main gate asks. The branch hook denies
+  through the new `resolve_git_subcommand`. Both gates share one reason
+  for a name that is neither a built-in nor a declared alias.
+- A configured alias with a built-in name no longer decides the verdict.
+  An alias that expanded to a denied command now asks. A failed built-in
+  query with a configured alias asks in the main gate and denies in the
+  branch hook. An empty built-in list counts as a failed query.
+  `tests/test_git_builtin_query_edges.py` backs that case.
+- A built-in name in other letter case matches Git name lookup on every
+  file system. Git matches a built-in with exact case and an alias without
+  regard to case. The main gate returns the stronger of an ask and the
+  alias verdict. The branch hook denies. A write check keeps the alias
+  expansion. `tests/test_git_builtin_case_variants.py` backs the change.
+- `resolve_branch_alias` keeps its signature and results for existing
+  callers. `tests/test_git_command_resolution.py` backs the fix.
 
 ### Changed
 - `docs/gate-internals.md` names `abuzucom/pi-neapple-pizza` as the home of

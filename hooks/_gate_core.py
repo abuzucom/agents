@@ -824,7 +824,17 @@ READ_SUBCOMMANDS = frozenset({"status", "diff", "log", "show", "blame",
 # same config check as a read. Plan mode permits no object write. The set
 # stays out of READ_SUBCOMMANDS, so plan mode still refuses merge-tree.
 DRIVER_CHECKED_INSPECTIONS = frozenset({"merge-tree"})
-READ_VERDICT_SUBCOMMANDS = READ_SUBCOMMANDS | DRIVER_CHECKED_INSPECTIONS
+# Built-ins that only read and take no option that writes a file or runs a
+# program. git_read_verdict checks config and environment only, so a
+# member with such an option would escape it. ls-remote runs transport
+# helpers, help runs a viewer, verify-* run a signer, and range-diff,
+# cherry, and the diff-* plumbing run diff helpers. Each stays out.
+GIT_READ_BUILTINS = frozenset({
+    "check-ignore", "rev-list", "ls-tree", "show-ref", "for-each-ref",
+    "name-rev", "count-objects", "show-branch", "var", "check-ref-format",
+    "version",
+})
+READ_VERDICT_SUBCOMMANDS = READ_SUBCOMMANDS | DRIVER_CHECKED_INSPECTIONS | GIT_READ_BUILTINS
 PLAN_MODE = "plan"
 # Plan mode keeps these inspection-only subcommands open. Each one reads
 # objects, refs, or the index without writing any of them.
@@ -877,15 +887,72 @@ def expand_git_alias(subcommand: str, entries: dict, chain: tuple = ()) -> tuple
     return (entries or {}).get(f"alias.{name}", ""), ""
 
 
+BUILTIN_UNCLASSIFIED_REASON = "git {} is a Git built-in that the gate does not classify"
+BUILTIN_UNKNOWN_REASON = ("git {} has a configured alias, and the gate could not "
+                          "confirm whether Git runs a built-in of that name instead")
+UNKNOWN_SUBCOMMAND_REASON = ("git {}: not a git subcommand and not a declared alias, "
+                             "so the gate cannot tell what this runs")
+BUILTIN_CASE_REASON = ("git {} differs from a Git built-in only in letter case. On a "
+                       "case-insensitive file system Git can run that built-in")
+
+
+def _is_case_variant(name: str, builtins: "frozenset | None") -> bool:
+    """Return True when `name` matches a built-in only without regard to case.
+
+    Callers rule out an exact match first. Git built-in names are lowercase.
+    Git runs the alias on a case-sensitive file system and can run the
+    built-in on a case-insensitive one.
+    """
+    return bool(builtins) and name.lower() in builtins
+
+
+@lru_cache(maxsize=None)
+def git_builtin_names(cwd: str) -> "frozenset | None":
+    """Return the built-in command names the trusted Git binary reports.
+
+    Git ignores an alias that shadows a compiled-in built-in. Scripts such
+    as send-email may be absent, and Git then runs the alias, so only
+    `--list-cmds=builtins` counts. None means the query failed. A working
+    Git always lists built-ins, so an empty list also counts as a failure.
+    A caller must then treat a configured alias as unconfirmed, never as the
+    command Git runs. The cache holds this fact about the binary for one
+    hook process. It never holds a verdict.
+    """
+    try:
+        command = [_trusted_config_executable(cwd), "--list-cmds=builtins"]
+        output = _run_config_reader(command, _config_read_environment(dict(os.environ)))
+        names = frozenset(output.decode("utf-8").split())
+    except (OSError, UnicodeError, ValueError, subprocess.TimeoutExpired):
+        return None
+    return names or None
+
+
 def _git_alias_verdict(subcommand: str, rest: list, cwd: str,
                        alias_chain: tuple = ()) -> tuple:
-    """Return (decision, reason) for a subcommand git does not define.
+    """Return (decision, reason) for a subcommand outside the known set.
 
     `alias_chain` holds the aliases already expanded. git refuses to run a
     cyclic alias, so a cycle or an over-deep chain denies instead of asking.
+    An empty `cwd` skips the built-in query and reads the alias alone. A
+    case variant of a built-in gets the stronger of an ask and the alias
+    verdict, because the file system decides which one Git runs.
     """
+    builtins = git_builtin_names(cwd) if cwd else frozenset()
+    if builtins is not None and subcommand in builtins:
+        return "ask", BUILTIN_UNCLASSIFIED_REASON.format(sanitize(subcommand))
     expansion, problem = expand_git_alias(
         subcommand, parse_git_config(cwd), alias_chain)
+    if builtins is None and expansion:
+        return "ask", BUILTIN_UNKNOWN_REASON.format(sanitize(subcommand))
+    verdict = _alias_expansion_verdict(subcommand, rest, cwd, alias_chain, expansion, problem)
+    if _is_case_variant(subcommand, builtins):
+        return strongest(("ask", BUILTIN_CASE_REASON.format(sanitize(subcommand))), verdict)
+    return verdict
+
+
+def _alias_expansion_verdict(subcommand: str, rest: list, cwd: str, alias_chain: tuple,
+                             expansion: str, problem: str) -> tuple:
+    """Return (decision, reason) for what one alias lookup result runs."""
     if problem == ALIAS_CYCLE:
         return "deny", (f"git alias {sanitize(subcommand)} expands into a "
                         "cycle, which git refuses to run")
@@ -893,9 +960,7 @@ def _git_alias_verdict(subcommand: str, rest: list, cwd: str,
         return "deny", (f"git alias expansion exceeds the {MAX_GIT_ALIAS_DEPTH}"
                         "-alias inspection limit")
     if not expansion:
-        return "ask", (f"git {sanitize(subcommand)}: not a git subcommand "
-                       "and not a declared alias, so the gate cannot tell "
-                       "what this runs")
+        return "ask", UNKNOWN_SUBCOMMAND_REASON.format(sanitize(subcommand))
     if expansion.startswith("!"):
         # A shell alias. Classify the text; never expand or run it.
         return "ask", (f"git {sanitize(subcommand)} is a shell alias, "
@@ -2309,8 +2374,8 @@ def _git_operation_verdict(args: list, cwd: str, environment: list,
                            alias_chain: tuple) -> tuple:
     """Return (decision, reason) for what a git argument list runs."""
     subcommand, rest = git_subcommand(args)
-    # update-ref is not a known subcommand, so other forms keep the
-    # unresolved-subcommand ask. A tag ref operand denies outright.
+    # update-ref is a built-in outside the known set, so other forms keep
+    # the unclassified built-in ask. A tag ref operand denies outright.
     if subcommand == "update-ref" and any(
             token.casefold().startswith(TAG_REF_PREFIX) for token in rest):
         return "deny", TAG_WRITE_REASON
@@ -4607,7 +4672,13 @@ def git_read_verdict(args: list, cwd: str, assignments: list) -> tuple:
     return "ask", (f"a git read sets {found}, which names a program git runs")
 
 
-def _shell_alias_write_label(expansion: str, entries: dict, chain: tuple) -> tuple:
+def _is_confirmed_builtin(name: str, cwd: str) -> bool:
+    """Return True only when the built-in query under `cwd` succeeded and lists `name`."""
+    return bool(cwd) and name in (git_builtin_names(cwd) or frozenset())
+
+
+def _shell_alias_write_label(expansion: str, entries: dict, chain: tuple,
+                             cwd: str = "") -> tuple:
     """Return a write label found inside a Git shell alias."""
     try:
         shell_tokens = shlex.split(expansion[1:])
@@ -4617,7 +4688,7 @@ def _shell_alias_write_label(expansion: str, entries: dict, chain: tuple) -> tup
         if os.path.basename(token).lower().removesuffix(".exe") != "git":
             continue
         nested, nested_rest = git_subcommand(shell_tokens[index + 1:])
-        label, reason = _alias_write_label(nested, nested_rest, entries, chain)
+        label, reason = _alias_write_label(nested, nested_rest, entries, chain, cwd)
         if label or reason:
             return label, reason
         return "", "git shell alias may hide a Git write"
@@ -4625,8 +4696,13 @@ def _shell_alias_write_label(expansion: str, entries: dict, chain: tuple) -> tup
 
 
 def _alias_write_label(subcommand: str, rest: list, entries: dict,
-                       chain: tuple = ()) -> tuple:
-    """Return a resolved write label and an alias-resolution error."""
+                       chain: tuple = (), cwd: str = "") -> tuple:
+    """Return a resolved write label and an alias-resolution error.
+
+    Git runs a built-in in place of a shadowing alias, so a confirmed
+    built-in skips expansion. A failed query or an empty `cwd` keeps the
+    expansion. Expansion only adds write checks.
+    """
     if subcommand in ("commit", "push"):
         return f"git {subcommand}", ""
     expansion, problem = expand_git_alias(subcommand, entries, chain)
@@ -4634,17 +4710,17 @@ def _alias_write_label(subcommand: str, rest: list, entries: dict,
         return "", "git alias expansion contains a cycle"
     if problem == ALIAS_DEPTH:
         return "", "git alias expansion exceeds the inspection limit"
-    if not expansion:
+    if not expansion or _is_confirmed_builtin(subcommand, cwd):
         return "", ""
     next_chain = chain + (subcommand.lower(),)
     if expansion.startswith("!"):
-        return _shell_alias_write_label(expansion, entries, next_chain)
+        return _shell_alias_write_label(expansion, entries, next_chain, cwd)
     try:
         expanded = shlex.split(expansion)
     except ValueError:
         return "", "git alias could not be inspected"
     nested, nested_rest = git_subcommand(expanded + rest)
-    return _alias_write_label(nested, nested_rest, entries, next_chain)
+    return _alias_write_label(nested, nested_rest, entries, next_chain, cwd)
 
 
 def _git_write_context(state: dict, environment: dict, assignments: list,
@@ -4706,7 +4782,7 @@ def _resolve_git_write_context(state: dict, environment: dict,
         return _ambiguous_git_context(
             state, environment, assignments, subcommand,
             "git subcommand is nonliteral and cannot be resolved")
-    label, alias_error = _alias_write_label(subcommand, rest, entries)
+    label, alias_error = _alias_write_label(subcommand, rest, entries, cwd=state["cwd"])
     if not label and not alias_error:
         return {}
     return _git_write_context(
@@ -4820,7 +4896,28 @@ def resolve_alias(cwd: str, subcommand: str) -> str:
 
 
 def resolve_branch_alias(subcommand: str, arguments: list, entries: dict) -> tuple:
-    """Return literal Git arguments or an explicit alias inspection error."""
+    """Return literal Git arguments or an explicit alias inspection error.
+
+    This form runs no built-in query and keeps its original reasons for
+    existing callers. The branch hook calls resolve_git_subcommand.
+    """
+    return _resolve_branch_subcommand(subcommand, arguments, entries, "")
+
+
+def resolve_git_subcommand(subcommand: str, arguments: list, entries: dict,
+                           cwd: str) -> tuple:
+    """Return literal Git arguments or an explicit resolution error.
+
+    A Git built-in never goes through alias lookup, because Git ignores an
+    alias that shadows one. The trusted Git binary under `cwd` answers
+    which names are built-ins.
+    """
+    return _resolve_branch_subcommand(subcommand, arguments, entries, cwd)
+
+
+def _resolve_branch_subcommand(subcommand: str, arguments: list, entries: dict,
+                               cwd: str) -> tuple:
+    """Expand aliases to a literal subcommand. An empty `cwd` skips the query."""
     chain = ()
     while True:
         if not subcommand or is_ambiguous(subcommand):
@@ -4828,11 +4925,20 @@ def resolve_branch_alias(subcommand: str, arguments: list, entries: dict) -> tup
         if subcommand in KNOWN_SUBCOMMANDS or subcommand in ("symbolic-ref", "update-ref"):
             return subcommand, arguments, ""
         expansion, problem = expand_git_alias(subcommand, entries, chain)
+        builtins = git_builtin_names(cwd) if cwd else frozenset()
+        if builtins is not None and subcommand in builtins:
+            return subcommand, arguments, BUILTIN_UNCLASSIFIED_REASON.format(sanitize(subcommand))
+        if builtins is None and expansion:
+            return subcommand, arguments, BUILTIN_UNKNOWN_REASON.format(sanitize(subcommand))
+        if _is_case_variant(subcommand, builtins):
+            return subcommand, arguments, BUILTIN_CASE_REASON.format(sanitize(subcommand))
         if problem == ALIAS_CYCLE:
             return subcommand, arguments, "Git alias expansion contains a cycle"
         if problem == ALIAS_DEPTH:
             return subcommand, arguments, "Git alias expansion exceeds the inspection limit"
         if not expansion:
+            if cwd:
+                return subcommand, arguments, UNKNOWN_SUBCOMMAND_REASON.format(sanitize(subcommand))
             return subcommand, arguments, "Git alias is unresolved"
         chain += (subcommand.lower(),)
         if expansion.startswith("!"):
@@ -5035,7 +5141,8 @@ def git_branch_context(args: list, cwd: str, assignments: list) -> dict:
     except (OSError, UnicodeError, ValueError, subprocess.TimeoutExpired):
         return _ambiguous_git_context(state, environment, assignments, subcommand,
                                       "Git configuration inspection failed; restore readable bounded config")
-    subcommand, arguments, reason = resolve_branch_alias(subcommand, arguments, entries)
+    subcommand, arguments, reason = resolve_git_subcommand(
+        subcommand, arguments, entries, state["cwd"])
     context = _git_write_context(
         state, environment, assignments, settings, (f"git {sanitize(subcommand)}", reason))
     context["subcommand"] = subcommand
