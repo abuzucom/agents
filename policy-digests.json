@@ -25029,7 +25029,7 @@
       },
       "shared": {
         "docs/enforcement-matrix.md": "7f9840a3e5d8aaf621f0bfdd9a4ea554d36ea642d84eb212b0bca3e656efc65a",
-        "docs/gate-internals.md": "c660be491f0c2209da2363047524179f0718abecd192102fae6cd6b8d610d754",
+        "docs/gate-internals.md": "da1304fa9a8a2620769e599334daa93296e468d3e9dc1d29200e16a32a71be8a",
         "hooks/_bash_parser.py": "847feca9bcff3d473e28076ef3c95378a0feac4734f820cdd9739aee7b9ced3d",
         "hooks/_cmd_parser.py": "246febca4007230c77f0980bec98ee94e14e14b21d5dddf5567101a38c7d80b3",
         "hooks/_gate_core.py": "f851fc6c91040247bd156b857d65705116310bfccfb742a1e5c9a40a823bbf16",

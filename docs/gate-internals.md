@@ -96,9 +96,6 @@ prose choices as advice. Codex rejects `request_user_input` outside Plan mode
 unless `.codex/config.toml` enables `default_mode_request_user_input`. Gemini
 and Antigravity expose neither to hooks.
 
-`docs/review-read-check-coverage.md` lists the inputs each client exposes to
-a review read check.
-
 ## Pi
 Run pi through its extension with `broker/pi_broker.py`. The extension lives
 in `abuzucom/pi-neapple-pizza` under `integrations/pi/`.
