@@ -74,9 +74,8 @@ PROXY_SERVER_FIELD = "server"
 PROXY_TOOL_FIELD = "tool"
 PROXY_ARGUMENTS_FIELD = "args"
 COMMAND_NO_CONSENT_REASON = (
-    "The pi command path offers no consent prompt, so this act that needs consent "
-    "is denied. Run pi through its extension with broker/pi_broker.py to get the "
-    "consent prompt. Gate reason:")
+    "pi command path: no consent prompt. Run pi through its extension "
+    "with broker/pi_broker.py. Gate reason:")
 UNMAPPED_TOOL_REASON = (
     "the tool {} has no canonical inspection path. pi MCP calls reach the gates as "
     "mcp__<server>__<tool>, or as the mcp tool with server, tool, and args fields")

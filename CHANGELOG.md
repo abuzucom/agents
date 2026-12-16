@@ -14,9 +14,12 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.5] (2026-12-16)
+## [2.82.6] (2026-12-16)
 
 ### Fixed
+- `hooks/pi_client_gate.py` uses a shorter pi command-path deny prefix. The
+  512 character reason bound then keeps the whole Rule 3 gate reason.
+  `tests/test_pi_deny_reason_length.py` backs the room and the full reason.
 - `hooks/deny_mcp_github_writes.py` opens the local read server list without
   following a link on POSIX. The opened file must match the checked file on
   every platform. A link or a swapped file then adds no server.
