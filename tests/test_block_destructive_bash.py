@@ -598,20 +598,62 @@ def run_hook_in(command: str, cwd: str) -> tuple:
     return result.returncode, decision
 
 
-def create_gate_free_repository(directory: str) -> str:
-    """Create a repository with two empty commits and return its resolved path.
+SCRATCH_BRANCH = "feat/x"
+SCRATCH_GATE_MODULE = ("hooks", "_sample.py")
+SCRATCH_COMMIT_MESSAGES = ("base", "work")
+# Each text passes static verification. The two texts differ, so a reset
+# from the work commit to the base commit changes a gate file.
+VALID_GATE_MODULES = (
+    "VALUE = 1\n\n\ndef read_value():\n    return VALUE\n",
+    "VALUE = 2\n\n\ndef read_value():\n    return VALUE\n",
+)
+# The base text reads a name it never defines. Static verification rejects it.
+FAILING_GATE_MODULES = (
+    "RENAMED_VALUE = 1\n\n\ndef read_value():\n    return VALUE\n",
+    VALID_GATE_MODULES[1],
+)
 
-    A hard reset verifies the gate modules at its target. Neither commit
-    holds a gate file. The verdict then stays the same in every checkout.
+
+def isolated_git_environment() -> dict:
+    """Return the process environment without inherited Git variables or config."""
+    environment = {key: value for key, value in os.environ.items()
+                   if not key.startswith("GIT_")}
+    environment["GIT_CONFIG_GLOBAL"] = os.devnull
+    environment["GIT_CONFIG_NOSYSTEM"] = "1"
+    return environment
+
+
+def run_scratch_git(repository: Path, empty_directory: Path, *arguments: str) -> None:
+    """Run one Git command in `repository` with no ambient hooks or signing."""
+    subprocess.run(["git", "-c", "user.name=Test User", "-c", "user.email=test@example.com",
+                    "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={empty_directory}",
+                    "-c", f"init.templateDir={empty_directory}", *arguments],
+                   cwd=repository, check=True, capture_output=True,
+                   env=isolated_git_environment())
+
+
+def create_scratch_repository(directory: str, gate_modules: tuple = ()) -> str:
+    """Create a repository on a feature branch with two commits and return its path.
+
+    A hard reset verifies the gate modules at its target. Each commit writes
+    the matching text from `gate_modules` to hooks/_sample.py. Without texts,
+    both commits stay empty and no commit holds a gate file.
     """
-    repository = str(Path(directory).resolve())
-    for arguments in (["init", "-q", "-b", "feat/x"],
-                      ["commit", "-q", "--allow-empty", "-m", "base"],
-                      ["commit", "-q", "--allow-empty", "-m", "work"]):
-        subprocess.run(["git", "-c", "user.name=Test User",
-                        "-c", "user.email=test@example.com", *arguments],
-                       cwd=repository, check=True, capture_output=True)
-    return repository
+    root = Path(directory).resolve()
+    empty_directory = root / "empty"
+    repository = root / "repository"
+    empty_directory.mkdir()
+    repository.mkdir()
+    run_scratch_git(repository, empty_directory, "init", "-q", "-b", SCRATCH_BRANCH)
+    texts = gate_modules or ("",) * len(SCRATCH_COMMIT_MESSAGES)
+    for message, text in zip(SCRATCH_COMMIT_MESSAGES, texts):
+        if text:
+            module = repository.joinpath(*SCRATCH_GATE_MODULE)
+            module.parent.mkdir(exist_ok=True)
+            module.write_text(text, encoding="utf-8", newline="\n")
+            run_scratch_git(repository, empty_directory, "add", "-A")
+        run_scratch_git(repository, empty_directory, "commit", "-q", "--allow-empty", "-m", message)
+    return str(repository)
 
 
 class RepoExecutesOnReadTest(unittest.TestCase):
@@ -1432,11 +1474,23 @@ class ScheduledAndFilesystemTest(unittest.TestCase):
 
     def test_git_reset_hard_asks(self):
         with tempfile.TemporaryDirectory() as scratch:
-            repository = create_gate_free_repository(scratch)
+            repository = create_scratch_repository(scratch)
             for command in ("git reset --hard", "git reset --hard HEAD~1"):
                 with self.subTest(command=command):
                     _, decision = run_hook_in(command, repository)
                     self.assertEqual(decision, "ask")
+
+    def test_reset_to_valid_gates_asks(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            repository = create_scratch_repository(scratch, VALID_GATE_MODULES)
+            _, decision = run_hook_in("git reset --hard HEAD~1", repository)
+            self.assertEqual(decision, "ask")
+
+    def test_reset_to_failing_gates_denies(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            repository = create_scratch_repository(scratch, FAILING_GATE_MODULES)
+            _, decision = run_hook_in("git reset --hard HEAD~1", repository)
+            self.assertEqual(decision, "deny")
 
 
 class ForgeAndBranchTest(unittest.TestCase):
@@ -1551,7 +1605,7 @@ class CorpusTest(unittest.TestCase):
 
     def test_scratch_repository_verdicts(self):
         with tempfile.TemporaryDirectory() as scratch:
-            repository = create_gate_free_repository(scratch)
+            repository = create_scratch_repository(scratch)
             for command, expected, why in gate_corpus.SCRATCH_REPOSITORY_BASH_CASES:
                 with self.subTest(command=command, why=why):
                     _, decision = run_hook_in(command, repository)

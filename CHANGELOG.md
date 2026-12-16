@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.16] (2026-12-16)
+## [2.82.17] (2026-12-16)
 
 ### Fixed
 - The `git reset --hard HEAD~1` corpus row runs in a scratch repository
@@ -27,6 +27,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `test_git_reset_hard_asks` in a scratch repository. No commit there holds
   a gate file. `tests/test_staged_gate_edits.py` keeps the deny case for a
   reset onto failing gate modules.
+- `create_scratch_repository` in `tests/test_block_destructive_bash.py`
+  runs Git without inherited `GIT_` variables, global or system config,
+  hooks, templates, or commit signing. Ambient Git setup no longer changes
+  the scratch history.
+- `test_reset_to_valid_gates_asks` resets onto a base commit with a valid
+  gate module and expects ask. `test_reset_to_failing_gates_denies` resets
+  onto a failing gate module and expects deny. Both cover the verified
+  reset path that the corpus row reached in this repository.
 - Git built-ins resolve as built-ins in every gate path (issue #307).
   `git_builtin_names` in `hooks/_gate_core.py` asks the trusted Git binary
   for its built-in list once per hook process. Git ignores an alias that
