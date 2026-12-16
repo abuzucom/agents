@@ -97,11 +97,14 @@ unless `.codex/config.toml` enables `default_mode_request_user_input`. Gemini
 and Antigravity expose neither to hooks.
 
 ## Pi
-Run pi through its extension with `broker/pi_broker.py`. `broker/` ships in
-this repository but sits outside the shared file set. The pi integration
-lives outside this repository. An adopter supplies it and copies `broker/`
-alongside it. The extension shows
-a consent dialog for an ask. The bare `hooks/pi_client_gate.py` command has
+Run pi through its extension with `broker/pi_broker.py`. The extension lives
+in `abuzucom/pi-neapple-pizza` under `integrations/pi/`.
+`hooks/pi_client_gate.py` follows the request and response format of that
+chain at commit `65f441a5f3f872fddaee7dd72d06fe15bdcfc17b`. A change to that
+format needs a matching change here. `broker/` ships in this repository but
+sits outside the shared file set. An adopter copies `broker/` with the
+extension. The broker pin in this repository covers no extension file. The
+extension shows a consent dialog for an ask. The bare `hooks/pi_client_gate.py` command has
 no consent channel. It turns every ask into a deny. That reason starts with
 the missing consent prompt and then quotes the gate reason. Branch recovery,
 pull request creation, comments, and other consent acts then stop.

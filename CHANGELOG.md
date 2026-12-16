@@ -14,9 +14,13 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.10] (2026-12-16)
+## [2.82.11] (2026-12-16)
 
 ### Changed
+- `docs/gate-internals.md` names `abuzucom/pi-neapple-pizza` as the home of
+  the pi extension. It names the harness commit that sets the request and
+  response format for `hooks/pi_client_gate.py`. It states that the broker
+  pin in this repository covers no extension file.
 - `test_draft_reads_supported` checks the support rule for the running
   platform. A new case checks that a platform with no no-follow draft read
   reports no support. The `_read_list_bytes` docstring names the OSError a
