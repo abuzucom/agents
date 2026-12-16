@@ -144,8 +144,14 @@ class CommentBodyTest(unittest.TestCase):
                         trusted_gh.read_comment_draft(self.repository.root, ".comment-drafts/reply.md")
 
     def test_fallback_refuses_without_dir_fd(self):
+        """A platform with no no-follow draft read refuses on every OS.
+
+        Windows reads drafts through its handle reader, so that reader is off
+        here as well as dir_fd.
+        """
         self.repository.draft("reply.md", b"Approved text.\n")
-        with patch.object(trusted_gh.os, "supports_dir_fd", set()):
+        with patch.object(trusted_gh.os, "supports_dir_fd", set()), \
+                patch.object(trusted_gh, "_windows_draft_api", return_value=None):
             with self.assertRaisesRegex(ValueError, "dir_fd"):
                 trusted_gh.read_comment_draft(self.repository.root, ".comment-drafts/reply.md")
 
@@ -240,7 +246,8 @@ class CommentCommandTest(unittest.TestCase):
 
     def test_post_without_dir_fd(self):
         self.repository.draft("reply.md", b"Thanks.\n")
-        with patch.object(trusted_gh.os, "supports_dir_fd", set()):
+        with patch.object(trusted_gh.os, "supports_dir_fd", set()), \
+                patch.object(trusted_gh, "_windows_draft_api", return_value=None):
             code, _stdout, stderr = self.run_main(
                 ["comment", "pr", "9", "--body-file", ".comment-drafts/reply.md"])
         self.assertEqual(code, USAGE_EXIT_CODE)

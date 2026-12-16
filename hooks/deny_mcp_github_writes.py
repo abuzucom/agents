@@ -5,9 +5,10 @@ Review comment and reply tools deny. `add_issue_comment` and
 `update_issue_comment` ask for consent at each call. Merges, auto-merge, a
 pull request that is not a draft, and any label field deny under Rules 5
 and 23. Every other known write asks. A verified read passes only on a
-server in `READ_SERVERS`. Every
-action outside those lists gets an explicit verdict: a destructive name
-denies and anything else asks. `core.decide` turns an ask into a deny in
+server in `READ_SERVERS`. Every action outside those lists gets an explicit
+verdict: a destructive name denies and anything else asks.
+`hooks/mcp-read-servers.local.txt` adds exact server names to
+`READ_SERVERS` for reads only. `core.decide` turns an ask into a deny in
 unattended modes.
 
 The gate applies to every MCP server, because a server's name comes from
@@ -43,6 +44,7 @@ sys.path[:] = [entry for entry in sys.path
 sys.path.append(_HOOKS_DIRECTORY)
 
 import json
+import stat
 
 import _gate_core as core
 
@@ -105,6 +107,14 @@ READ_ACTIONS = frozenset({
 # names each server, so a hostile server cannot pick a name from this list.
 # A tool name alone binds nothing, since the server chooses it.
 READ_SERVERS = frozenset({"github", "plugin_engineering_github"})
+# An adopter names its own GitHub MCP server here, one exact name per line.
+# The file sits under hooks/, so only the gate transaction changes it.
+LOCAL_READ_SERVERS_PATH = os.path.join(_HOOKS_DIRECTORY, "mcp-read-servers.local.txt")
+MAX_LOCAL_READ_SERVERS_BYTES = 16384
+LIST_COMMENT_PREFIX = "#"
+# POSIX refuses a link at open time. Windows has no such flag, so the
+# identity check after the open covers it there.
+LIST_NO_FOLLOW = getattr(os, "O_NOFOLLOW", 0)
 CREATE_PULL_REQUEST = "create_pull_request"
 UPDATE_PULL_REQUEST = "update_pull_request"
 KNOWN_ACTIONS = (COMMENT_ACTIONS | CONSENT_COMMENT_ACTIONS | DENIED_ACTIONS | ASKED_ACTIONS
@@ -142,7 +152,9 @@ DESTRUCTIVE_REASON = "the MCP tool name marks a destructive action the gate neve
 UNLISTED_REASON = ("Repository workflow requires execution consent. The MCP tool is not on the "
                    "gate's verified read list")
 READ_SERVER_REASON = ("Repository workflow requires execution consent. A read passes without "
-                      "consent only on a GitHub MCP server")
+                      "consent only on a server in READ_SERVERS or in "
+                      "hooks/mcp-read-servers.local.txt. A linked list, a list over 16384 "
+                      "bytes, or a list with a non-ASCII byte adds no server.")
 NO_CONSENT_REASON = "This client offers the hook no consent prompt, so the gate denies."
 
 
@@ -225,10 +237,53 @@ def _pull_request_decision(action: str, tool_input: dict) -> tuple:
     return "ask", ASK_REASON
 
 
+def _open_list_no_follow(path: str, flags: int) -> int:
+    """Open the list descriptor without following a final link."""
+    return os.open(path, flags | LIST_NO_FOLLOW)
+
+
+def _read_list_bytes(path: str) -> bytes:
+    """Return the list bytes, or empty bytes for a list that is not safe.
+
+    The checked file and the opened file must be the same plain file. A link
+    or a file swapped in between the check and the open then adds no name.
+    A missing or unreadable path raises OSError. `local_read_servers` turns
+    that error into an empty set.
+    """
+    checked = os.lstat(path)
+    if not stat.S_ISREG(checked.st_mode) or checked.st_size > MAX_LOCAL_READ_SERVERS_BYTES:
+        return b""
+    with open(path, "rb", opener=_open_list_no_follow) as handle:
+        opened = os.fstat(handle.fileno())
+        same_file = (opened.st_dev, opened.st_ino) == (checked.st_dev, checked.st_ino)
+        if not same_file or not stat.S_ISREG(opened.st_mode):
+            return b""
+        raw = handle.read(MAX_LOCAL_READ_SERVERS_BYTES + 1)
+    return b"" if len(raw) > MAX_LOCAL_READ_SERVERS_BYTES else raw
+
+
+def local_read_servers() -> frozenset:
+    """Return the server names from the local read server list, or none.
+
+    A missing list adds no name. A link, an oversized file, or text that is
+    not ASCII adds no name either, so a bad list never widens the reads.
+    """
+    try:
+        raw = _read_list_bytes(LOCAL_READ_SERVERS_PATH)
+    except OSError:
+        # An unreadable list adds no server. Reads there keep asking.
+        return frozenset()
+    if not raw.isascii():
+        return frozenset()
+    lines = (line.strip() for line in raw.decode("ascii").splitlines())
+    return frozenset(line for line in lines if line and not line.startswith(LIST_COMMENT_PREFIX))
+
+
 def _known_decision(server: str, action: str, tool_input: dict) -> tuple:
     """Return (decision, reason) for one action on the gate's known lists."""
     if action in READ_ACTIONS:
-        return ("", "") if server in READ_SERVERS else ("ask", READ_SERVER_REASON)
+        verified = server in READ_SERVERS or server in local_read_servers()
+        return ("", "") if verified else ("ask", READ_SERVER_REASON)
     if action in COMMENT_ACTIONS:
         return "deny", COMMENT_REASON
     if action in CONSENT_COMMENT_ACTIONS:

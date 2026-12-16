@@ -311,8 +311,8 @@ credentials, or GitHub authentication state. Never run `gh auth setup-git`
 or use a browser for login, refresh, or token recovery. Only an active human
 handles authentication recovery.
 
-Allow read-only GitHub MCP tools to fetch issues, PRs, and comments when the
-wrapper reports no authenticated account. Deny high-risk deletions, API
+Allow read-only GitHub MCP tools on a verified read server to fetch issues,
+PRs, and comments, whatever the `gh` login state. Deny high-risk deletions, API
 mutations, public visibility changes, token output, authentication changes,
 and shared GitHub CLI denylist commands, including documented GitHub CLI
 aliases. Unconditionally deny `gh release`, `gh repo clone`, `gh repo fork`,
@@ -1210,8 +1210,8 @@ gate denies posting on detached HEAD. The wrapper accepts only a regular
 ASCII draft file directly in the git-ignored `.comment-drafts/` directory.
 Use real newlines for line breaks.
 
-Posting requires `os.open` support for both `dir_fd` and `O_NOFOLLOW`. Windows
-lacks both. Posting exits 2 on Windows. Reads still work.
+POSIX reads drafts with `dir_fd` and `O_NOFOLLOW`. Windows uses no-follow
+handles. Other platforms exit 2. Reads still work.
 
 Comments have no Git equivalent or fallback. After a failed comment operation,
 report the blocker to the active human and stop.
@@ -1231,8 +1231,8 @@ Sessions without GraphQL run these wrapper forms over REST. Each asks:
 - `run pr create --draft --title <text> --body-file <draft> [--base <b>]`
 - `run pr edit <n> --body-file <draft> [--title <text>]`
 `<draft>` names `.comment-drafts/<file>`. Other options reach `gh`
-unchanged only with stdin or an absolute `<draft>` on a system with
-`O_NOFOLLOW`. Other bodies and refused drafts exit 2. The PR base defaults
+unchanged only with stdin or an absolute `<draft>` on a system with a
+no-follow draft read. Other bodies and refused drafts exit 2. The PR base defaults
 to the primary branch.
 
 ## Git fallback

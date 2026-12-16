@@ -96,6 +96,44 @@ prose choices as advice. Codex rejects `request_user_input` outside Plan mode
 unless `.codex/config.toml` enables `default_mode_request_user_input`. Gemini
 and Antigravity expose neither to hooks.
 
+## Pi
+Run pi through its extension with `broker/pi_broker.py`. The extension lives
+in `abuzucom/pi-neapple-pizza` under `integrations/pi/`.
+`hooks/pi_client_gate.py` follows the request and response format of that
+chain at commit `65f441a5f3f872fddaee7dd72d06fe15bdcfc17b`. A change to that
+format needs a matching change here. `broker/` ships in this repository but
+sits outside the shared file set. An adopter copies `broker/` with the
+extension. The broker pin in this repository covers no extension file. The
+extension shows a consent dialog for an ask. The bare `hooks/pi_client_gate.py` command has
+no consent channel. It turns every ask into a deny. That reason starts with
+the missing consent prompt and then quotes the gate reason. Branch recovery,
+pull request creation, comments, and other consent acts then stop.
+
+pi MCP calls reach the MCP gate as `mcp__<server>__<tool>` or through the
+`mcp` proxy tool with `server`, `tool`, and `args` fields. Any other tool
+name denies and names both shapes.
+
+A GitHub MCP read passes without consent only on a verified read server.
+`READ_SERVERS` in `hooks/deny_mcp_github_writes.py` names `github` and
+`plugin_engineering_github`. Add another exact server name, one per line,
+to `hooks/mcp-read-servers.local.txt` through the gate transaction. The
+file is optional and absent from a fresh checkout. A missing file adds no
+server. A line that starts with `#` is a comment. A linked list, a list over
+16384 bytes, or a list with a non-ASCII byte anywhere adds no server. The
+read-server deny reason names these rules.
+
+The broker records every decision with its tool name and reason in
+`decisions.jsonl` below its state directory. The state directory is
+`%LOCALAPPDATA%\agents-pi-broker` on Windows and
+`$XDG_STATE_HOME/agents-pi-broker` or `~/.local/state/agents-pi-broker`
+elsewhere. `PI_BROKER_STATE` overrides it. Read the log to find the denial
+behind a stopped session.
+
+On Windows, `scripts/trusted_gh.py` reads `.comment-drafts/` files through
+handles that open a reparse point itself. The drafts directory opens with
+list access and stays open without delete sharing during the read. Windows
+checks share modes only against a handle with data access.
+
 ## Cloud sessions
 A setup script running `pre-commit install --hook-type pre-push` restores the
 pre-push check. Start each cloud session inside one repository. Its hooks

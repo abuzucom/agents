@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Resolve GitHub CLI outside the repository and return bounded account data."""
+import ctypes
 import json
 import os
 import re
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.parse
+from ctypes import wintypes
 from pathlib import Path
 
 # The proxy constants stay importable from this module for existing callers.
@@ -114,6 +116,35 @@ DRAFT_NO_FOLLOW = getattr(os, "O_NOFOLLOW", 0)
 DRAFT_READ_FLAGS = (os.O_RDONLY | DRAFT_NO_FOLLOW | getattr(os, "O_NONBLOCK", 0)
                     | getattr(os, "O_BINARY", 0))
 DRAFT_DIRECTORY_FLAGS = os.O_RDONLY | DRAFT_NO_FOLLOW | getattr(os, "O_DIRECTORY", 0)
+# Windows CreateFileW values for the handle-based draft reader.
+WINDOWS_GENERIC_READ = 0x80000000
+WINDOWS_READ_ATTRIBUTES = 0x0080
+# FILE_LIST_DIRECTORY is data access on a directory. Windows checks share modes
+# only against handles that hold data access, so the drafts directory needs it.
+WINDOWS_LIST_DIRECTORY = 0x0001
+# Read and write sharing only. Leaving out FILE_SHARE_DELETE blocks a rename
+# while a handle with data access stays open.
+WINDOWS_SHARE_READ_WRITE = 0x0001 | 0x0002
+WINDOWS_OPEN_EXISTING = 3
+WINDOWS_FLAG_BACKUP_SEMANTICS = 0x02000000
+WINDOWS_FLAG_OPEN_REPARSE_POINT = 0x00200000
+WINDOWS_ATTRIBUTE_DIRECTORY = 0x0010
+WINDOWS_ATTRIBUTE_REPARSE_POINT = 0x0400
+WINDOWS_FILE_TYPE_DISK = 1
+# INVALID_HANDLE_VALUE is the pointer-sized -1 that ctypes returns as an int.
+WINDOWS_INVALID_HANDLE = ctypes.c_void_p(-1).value
+
+
+class WindowsFileInformation(ctypes.Structure):
+    """The BY_HANDLE_FILE_INFORMATION layout that GetFileInformationByHandle fills."""
+
+    _fields_ = [
+        ("dwFileAttributes", wintypes.DWORD), ("ftCreationTime", wintypes.FILETIME),
+        ("ftLastAccessTime", wintypes.FILETIME), ("ftLastWriteTime", wintypes.FILETIME),
+        ("dwVolumeSerialNumber", wintypes.DWORD), ("nFileSizeHigh", wintypes.DWORD),
+        ("nFileSizeLow", wintypes.DWORD), ("nNumberOfLinks", wintypes.DWORD),
+        ("nFileIndexHigh", wintypes.DWORD), ("nFileIndexLow", wintypes.DWORD),
+    ]
 THREAD_NUMBER = re.compile(r"\A[1-9][0-9]{0,9}\Z")
 COMMENTS_ARGUMENT_COUNT = 2
 COMMENT_ARGUMENT_COUNT = 4
@@ -728,21 +759,113 @@ def _draft_name(raw: str) -> str:
 
 
 def _safe_draft_open_supported() -> bool:
-    """Return whether this platform can open a draft relative to a no-follow directory.
+    """Return whether this platform can read a draft without following a link.
 
-    Windows lacks dir_fd and O_NOFOLLOW. A path-based check there cannot stop
-    a junction or link swapped in for the drafts directory, so posting fails
-    closed instead.
+    POSIX opens the draft relative to a no-follow directory descriptor.
+    Windows lacks dir_fd and O_NOFOLLOW. There the handle reader in
+    `_read_windows_draft_bytes` gives the same guarantee.
     """
+    if os.name == "nt":
+        return _windows_draft_api() is not None
     return os.open in os.supports_dir_fd and bool(DRAFT_NO_FOLLOW)
+
+
+def _windows_draft_api():
+    """Return kernel32 with the signatures the Windows draft reader needs, or None."""
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    except (AttributeError, OSError):
+        # No Windows API here. Draft reads then stay refused.
+        return None
+    handle = wintypes.HANDLE
+    kernel32.CreateFileW.restype = handle
+    kernel32.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                     wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, handle)
+    kernel32.GetFileInformationByHandle.argtypes = (
+        handle, ctypes.POINTER(WindowsFileInformation))
+    kernel32.GetFileType.argtypes = (handle,)
+    kernel32.CloseHandle.argtypes = (handle,)
+    return kernel32
+
+
+def _open_windows_handle(kernel32, path: str, access: int, flags: int):
+    """Open one path without following a reparse point and return its handle and info.
+
+    The share mode leaves out FILE_SHARE_DELETE. While a handle with data
+    access stays open, no other process can rename, delete, or replace the
+    opened entry. A handle with attribute access alone blocks nothing.
+    """
+    handle = kernel32.CreateFileW(path, access, WINDOWS_SHARE_READ_WRITE, None,
+                                  WINDOWS_OPEN_EXISTING,
+                                  flags | WINDOWS_FLAG_OPEN_REPARSE_POINT, None)
+    if handle in (None, WINDOWS_INVALID_HANDLE):
+        raise OSError(ctypes.get_last_error(), "the draft path cannot be opened")
+    info = WindowsFileInformation()
+    if not kernel32.GetFileInformationByHandle(handle, ctypes.byref(info)):
+        kernel32.CloseHandle(handle)
+        raise OSError(ctypes.get_last_error(), "the draft path cannot be inspected")
+    if info.dwFileAttributes & WINDOWS_ATTRIBUTE_REPARSE_POINT:
+        kernel32.CloseHandle(handle)
+        raise ValueError("comment draft path is a link or junction")
+    return handle, info
+
+
+def _open_drafts_directory(kernel32, drafts: Path):
+    """Open the drafts directory with list access and return its handle.
+
+    List access is data access, so the share mode without FILE_SHARE_DELETE
+    blocks a rename or swap of the directory while the handle stays open.
+    """
+    handle, info = _open_windows_handle(
+        kernel32, str(drafts), WINDOWS_LIST_DIRECTORY | WINDOWS_READ_ATTRIBUTES,
+        WINDOWS_FLAG_BACKUP_SEMANTICS)
+    if not info.dwFileAttributes & WINDOWS_ATTRIBUTE_DIRECTORY:
+        kernel32.CloseHandle(handle)
+        raise ValueError("comment draft directory is not a directory")
+    return handle
+
+
+def _read_windows_draft_bytes(drafts: Path, name: str) -> bytes:
+    """Read one Windows draft through handles that follow no link.
+
+    The drafts directory opens first and stays open without delete sharing,
+    so it cannot be swapped for a junction before the draft opens. The draft
+    must be a disk file with one link. A stream name or a device name is
+    refused, because both name something other than a plain file.
+    """
+    import msvcrt
+    kernel32 = _windows_draft_api()
+    if kernel32 is None or ":" in name:
+        raise ValueError("comment draft name or platform is not supported")
+    directory = _open_drafts_directory(kernel32, drafts)
+    try:
+        handle, info = _open_windows_handle(kernel32, str(drafts / name),
+                                            WINDOWS_GENERIC_READ, 0)
+        if (kernel32.GetFileType(handle) != WINDOWS_FILE_TYPE_DISK
+                or info.dwFileAttributes & WINDOWS_ATTRIBUTE_DIRECTORY
+                or info.nNumberOfLinks != 1):
+            kernel32.CloseHandle(handle)
+            raise ValueError("comment draft is not a regular file with one link")
+        try:
+            descriptor = msvcrt.open_osfhandle(handle, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+        except OSError:
+            kernel32.CloseHandle(handle)
+            raise
+        # The descriptor owns the handle from here, so closing the stream closes it.
+        with os.fdopen(descriptor, "rb") as stream:
+            return stream.read(MAX_COMMENT_BYTES + 1)
+    finally:
+        kernel32.CloseHandle(directory)
 
 
 def _read_draft_bytes(drafts: Path, name: str) -> bytes:
     """Read one draft through a descriptor that no later path swap can redirect.
 
     The drafts directory and the draft both open with O_NOFOLLOW, the draft
-    relative to the directory descriptor.
+    relative to the directory descriptor. Windows uses the handle reader.
     """
+    if os.name == "nt":
+        return _read_windows_draft_bytes(drafts, name)
     directory = os.open(drafts, DRAFT_DIRECTORY_FLAGS)
     try:
         descriptor = os.open(name, DRAFT_READ_FLAGS, dir_fd=directory)
