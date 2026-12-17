@@ -6,10 +6,14 @@ extension carries the ask to a person through the pi dialog, which a tool
 call cannot answer. The broker runs as the same user as the agent, so no
 check inside the broker can prove that a person approved an act.
 
-The pin records one committed revision of the gate root. `pin` extracts that
-revision into the state directory as a snapshot and records the digest of
-every snapshot file. Decisions load the adapter and run every gate from the
-snapshot. An edit to a working tree gate after the pin changes no decision.
+The pin records one committed revision of the gate root. `pin` extracts the
+gate closure of that revision into the state directory as a snapshot and
+records the digest of every snapshot file. The closure holds `GATE_PATHS`,
+the paths that `shared-files.json` lists, and the other files that the
+adoption checker reads. Other tracked files never reach a gate. A manifest
+that is absent, oversized, malformed, or empty stops the pin. A manifest
+path that is unsafe or absent from the commit also stops the pin.
+Decisions load the adapter and run every gate from the snapshot. An edit to a working tree gate after the pin changes no decision.
 A snapshot file edit that leaves the recorded digests in place fails every
 decision. `pin` refuses while gate paths in the working tree hold
 uncommitted changes. A fresh snapshot therefore matches a reviewable commit.
@@ -47,6 +51,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -87,6 +92,28 @@ HEX_DIGITS = frozenset("0123456789abcdef")
 # the commit a reviewer reads.
 GATE_PATHS = ("hooks", "scripts", "broker", "integrations/pi", ".claude",
               ".codex", ".gemini", ".agents", "AGENTS.md", "shared-files.json")
+SHARED_MANIFEST = "shared-files.json"
+# scripts/check_gate_adoption.py reads these from the snapshot during every
+# decision, beside GATE_PATHS and the paths that SHARED_MANIFEST lists.
+CHECKER_READ_PATHS = (".local-path-allowlist", "skills")
+# Each pathspec reaches Git as one argument. These bounds keep the argument
+# list below the Windows command-line limit of 32767 characters.
+MAX_SHARED_ENTRIES = 1024
+MAX_PATHSPEC_CHARACTERS = 16384
+# The current manifest is about 14 KiB. The bound stops a huge manifest
+# before the JSON parser reads it.
+MAX_MANIFEST_BYTES = 262144
+# A manifest path segment holds only characters that every supported file
+# system and Git pathspec read the same way. The class excludes `~`,
+# whitespace, `:`, `\`, the characters Windows forbids, and control
+# characters. A single character class has no backtracking.
+MANIFEST_SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
+# Windows maps these names to devices in every directory and with any
+# extension.
+WINDOWS_DEVICE_NAMES = frozenset(
+    ["CON", "PRN", "AUX", "NUL"]
+    + [f"COM{number}" for number in range(1, 10)]
+    + [f"LPT{number}" for number in range(1, 10)])
 PYTHON_SUFFIX = ".py"
 
 
@@ -373,11 +400,127 @@ def read_pin(directory: Path) -> dict:
     return document if isinstance(document, dict) else {}
 
 
+def is_safe_segment(segment: str) -> bool:
+    """Return whether one path segment is portable and names no device."""
+    if segment in (".", "..") or not MANIFEST_SEGMENT.fullmatch(segment):
+        return False
+    return segment.split(".", 1)[0].upper() not in WINDOWS_DEVICE_NAMES
+
+
+def is_safe_relative(path: object) -> bool:
+    """Return whether one manifest entry is a plain portable path inside the gate root.
+
+    Each `/`-separated segment holds only letters, digits, `.`, `_`, and
+    `-`. The check rejects an absolute path, an empty segment, a `.` or
+    `..` segment, and a Windows device name with any extension.
+    """
+    if not isinstance(path, str) or not path:
+        return False
+    return all(is_safe_segment(segment) for segment in path.split("/"))
+
+
+def manifest_failure(detail: str) -> OSError:
+    """Return the pin failure for one manifest defect."""
+    return OSError(f"the committed {SHARED_MANIFEST} {detail}, so the broker cannot pin "
+                   "it. Fix the manifest, then run pin again")
+
+
+def quoted_entry(entry: object) -> str:
+    """Return one manifest entry as bounded printable text for a reason."""
+    return bounded_reason(repr(entry))
+
+
+def shared_manifest_paths(commit: str) -> list:
+    """Return the paths that the committed shared manifest lists.
+
+    The adoption checker requires every listed path, so a manifest that is
+    absent, oversized, malformed, empty, or unsafe stops the pin. The byte
+    bound applies before the JSON parser reads the manifest.
+    """
+    result = _git(["show", f"{commit}:{SHARED_MANIFEST}"])
+    if result.returncode != 0:
+        raise manifest_failure("is absent or unreadable")
+    if len(result.stdout.encode("utf-8")) > MAX_MANIFEST_BYTES:
+        raise manifest_failure(f"exceeds {MAX_MANIFEST_BYTES} bytes")
+    try:
+        document = json.loads(result.stdout)
+    except ValueError as error:
+        raise manifest_failure("is not valid JSON") from error
+    shared = document.get("shared") if isinstance(document, dict) else None
+    if not isinstance(shared, dict) or not shared:
+        raise manifest_failure("lists no shared gate files")
+    if len(shared) > MAX_SHARED_ENTRIES:
+        raise manifest_failure(f"lists more than {MAX_SHARED_ENTRIES} shared files")
+    unsafe = [entry for entry in sorted(shared) if not is_safe_relative(entry)]
+    if unsafe:
+        raise manifest_failure(f"lists the unsafe path {quoted_entry(unsafe[0])}")
+    return sorted(shared)
+
+
+def collapse_pathspecs(paths: set) -> list:
+    """Return the sorted paths that have no ancestor in the same set."""
+    return [path for path in sorted(paths)
+            if not any("/".join(path.split("/")[:depth]) in paths
+                       for depth in range(1, path.count("/") + 1))]
+
+
+def snapshot_pathspecs(commit: str) -> list:
+    """Return the gate closure paths that exist in one commit.
+
+    A decision reads only these paths from the snapshot. A tracked file
+    elsewhere never reaches a gate, so the archive and the digests skip it.
+    A path below another wanted path adds nothing to the archive and drops
+    out. A recursive listing names files only. A wanted directory counts as
+    present when it is an ancestor of a listed file. A manifest entry must
+    name a file in the commit. An absent entry or a directory entry stops
+    the pin.
+    A `GATE_PATHS` or `CHECKER_READ_PATHS` entry may be absent, because not
+    every adopter carries every client. `git archive` fails on a pathspec
+    that matches nothing, so only present paths remain.
+    """
+    shared = shared_manifest_paths(commit)
+    wanted = collapse_pathspecs(set(GATE_PATHS) | set(CHECKER_READ_PATHS) | set(shared))
+    if sum(len(path) + 1 for path in wanted) > MAX_PATHSPEC_CHARACTERS:
+        raise OSError(f"the gate closure paths exceed {MAX_PATHSPEC_CHARACTERS} characters, "
+                      "so the broker cannot pin it. Shorten the shared manifest, then run "
+                      "pin again")
+    result = _git(["--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", commit,
+                   "--", *wanted])
+    if result.returncode != 0:
+        raise OSError("Git could not list the gate root commit, so the broker cannot pin it")
+    files = set(filter(None, result.stdout.split("\0")))
+    present = set()
+    for name in files:
+        parts = name.split("/")
+        present.update("/".join(parts[:depth]) for depth in range(1, len(parts) + 1))
+    require_manifest_files(shared, files, present)
+    return [path for path in wanted if path in present]
+
+
+def require_manifest_files(shared: list, files: set, present: set) -> None:
+    """Raise OSError unless every manifest entry names a file in the commit.
+
+    A directory entry would pin every tracked file below it and defeat the
+    closure bound, so it stops the pin like an absent entry.
+    """
+    for entry in shared:
+        if entry not in present:
+            raise manifest_failure(f"lists the path {quoted_entry(entry)}, which the commit "
+                                   "does not hold")
+        if entry not in files:
+            raise manifest_failure(f"lists the path {quoted_entry(entry)}, which names a "
+                                   "directory, not a file")
+
+
 def build_pin(directory: Path) -> dict:
-    """Extract the committed gate root as a snapshot and return its pin document."""
+    """Extract the gate closure of the committed gate root and return its pin document."""
     require_clean_gate_paths()
     commit = gate_root_commit()
-    archive = _git(["archive", "--format=tar", commit], binary=True)
+    pathspecs = snapshot_pathspecs(commit)
+    if not pathspecs:
+        raise OSError("the gate root commit holds no gate files, so the broker cannot pin it")
+    archive = _git(["--literal-pathspecs", "archive", "--format=tar", commit, "--", *pathspecs],
+                   binary=True)
     if archive.returncode != 0:
         raise OSError("Git could not archive the gate root commit")
     if len(archive.stdout) > MAX_SNAPSHOT_BYTES:
