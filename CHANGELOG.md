@@ -14,6 +14,14 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.82.20] (2026-12-17)
+
+### Fixed
+- `isolated_git_environment` in `tests/test_block_destructive_bash.py`
+  sets `LC_ALL=C`. Git translates its messages. The fixed locale keeps the
+  Git error text that `test_failed_git_reports_stderr` checks the same on
+  every machine (issue #305).
+
 ## [2.82.19] (2026-12-16)
 
 ### Fixed

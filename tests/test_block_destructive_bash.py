@@ -620,6 +620,8 @@ def isolated_git_environment() -> dict:
                    if not key.startswith("GIT_")}
     environment["GIT_CONFIG_GLOBAL"] = os.devnull
     environment["GIT_CONFIG_NOSYSTEM"] = "1"
+    # Git translates its messages. The C locale keeps error text fixed for assertions.
+    environment["LC_ALL"] = "C"
     return environment
 
 
