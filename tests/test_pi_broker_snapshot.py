@@ -81,14 +81,14 @@ def gate_closure_paths() -> tuple:
                         | set(manifest["shared"])))
 
 
-def copy_gate_closure(target: Path) -> None:
+def copy_gate_closure(target: Path, extra_paths: tuple = ()) -> None:
     """Copy only the tracked gate closure into a new repository.
 
-    A class that pins and decides reads no other file. The scope tests keep
-    copy_gate_root, because they prove that files outside the closure stay
-    out of the snapshot.
+    A class that pins and decides reads no other file. A scope test passes
+    tracked files outside the closure in extra_paths to prove that the pin
+    leaves them out.
     """
-    copy_tracked_files(target, gate_closure_paths())
+    copy_tracked_files(target, gate_closure_paths() + tuple(extra_paths))
 
 
 class SnapshotFixture(unittest.TestCase):
