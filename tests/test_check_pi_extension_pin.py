@@ -94,6 +94,14 @@ class PinFixtureTest(unittest.TestCase):
         result = run_checker(self.root)
         self.assertEqual(result.returncode, 1)
 
+    def test_other_repository_fails(self) -> None:
+        document = build_manifest(FIXTURE_FILES)
+        document["source"]["repository"] = "example/other-extension"
+        self.write_manifest(document)
+        result = run_checker(self.root)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("example/other-extension", result.stdout + result.stderr)
+
     def test_malformed_manifest_fails(self) -> None:
         (self.directory / MANIFEST_NAME).write_text("{", encoding="utf-8")
         result = run_checker(self.root)

@@ -5,7 +5,8 @@
 commit, and the SHA-256 digest of every extension file. The check hashes
 each regular file below `integrations/pi/` except the manifest. The
 manifest stays out because a file cannot hold its own digest. An extra,
-missing, changed, or linked file fails the check.
+missing, changed, or symlinked file fails the check. A manifest that names
+another source repository fails too.
 
 Exit 0 when the copy matches. Exit 1 on any finding. Exit 2 on a usage
 error.
@@ -19,6 +20,9 @@ from pathlib import Path
 
 EXTENSION_DIRECTORY = Path("integrations") / "pi"
 MANIFEST_NAME = "pin.json"
+# The extension lives in this repository and in its source repository. A
+# pin may name only that source.
+SOURCE_REPOSITORY = "abuzucom/pi-neapple-pizza"
 # A full Git commit ID. A short ID can name a different commit later.
 COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}")
 DIGEST_PATTERN = re.compile(r"[0-9a-f]{64}")
@@ -51,6 +55,10 @@ def validate_manifest(document: dict, path: Path) -> tuple:
     """Return (file digests, problems) for one parsed manifest."""
     problems = []
     source = document.get("source")
+    repository = source.get("repository") if isinstance(source, dict) else None
+    if repository != SOURCE_REPOSITORY:
+        problems.append(f"{path.as_posix()} names source repository {repository!r}. "
+                        f"Pin a commit of {SOURCE_REPOSITORY}")
     commit = source.get("commit") if isinstance(source, dict) else None
     if not isinstance(commit, str) or not COMMIT_PATTERN.fullmatch(commit):
         problems.append(f"{path.as_posix()} names no full 40-digit source commit")
@@ -70,7 +78,7 @@ def list_copy(directory: Path) -> tuple:
     for path in sorted(directory.rglob("*")):
         relative = path.relative_to(directory).as_posix()
         if path.is_symlink():
-            problems.append(f"{relative} is a link. Replace it with the pinned file")
+            problems.append(f"{relative} is a symlink. Replace it with the pinned file")
         elif path.is_file() and relative != MANIFEST_NAME:
             names.add(relative)
     return names, problems

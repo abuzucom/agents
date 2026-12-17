@@ -24,7 +24,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `65f441a5f3f872fddaee7dd72d06fe15bdcfc17b`. `integrations/pi/pin.json`
   names that commit and the SHA-256 digest of each file.
   `scripts/check_pi_extension_pin.py` fails on an extra, missing, changed,
-  or linked file. `tests/test_check_pi_extension_pin.py` backs it.
+  or symlinked file. It also fails when the manifest names a source other
+  than `abuzucom/pi-neapple-pizza`. `tests/test_check_pi_extension_pin.py`
+  backs it.
   `.pi/settings.json` lists `../integrations/pi/agents-gate.ts`. pi
   resolves that path from `.pi/`. The `pi-extension` job in
   `.github/workflows/sync-check.yml` runs the pin check and
