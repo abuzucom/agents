@@ -73,7 +73,7 @@ human request.
 ## REST write forms
 Sessions without GraphQL run these wrapper forms over REST. Each asks:
 - `run issue edit <n> --body-file <draft> [--title <text>]`
-- `run issue create --title <text> --body-file <draft> [--repo <core>]`
+- `run issue create --title <text> --body-file <draft> [--repo <core repository>]`
 - `run issue close <n> [--reason completed|not_planned]`
 - `run issue reopen <n>`
 - `run pr create --draft --title <text> --body-file <draft> [--base <b>]`
@@ -82,9 +82,6 @@ Sessions without GraphQL run these wrapper forms over REST. Each asks:
 unchanged only with stdin or an absolute `<draft>` on a system with a
 no-follow draft read. Other bodies and refused drafts exit 2. The PR base defaults
 to the primary branch.
-`<core>` names one upstream core repository: `abuzucom/agents`,
-`abuzucom/agents-personas`, `abuzucom/pi-neapple-pizza`, or
-`abuzucom/portableops`. Without `--repo` an issue targets `origin`.
 
 ## Git fallback
 After a failed wrapper operation, one semantically equivalent Git fallback may
