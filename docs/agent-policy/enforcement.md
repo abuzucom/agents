@@ -237,7 +237,7 @@ The protected inventory covers:
 - Denylist configuration:
   `scripts/banned_models.txt`.
 - Pi gate chain:
-  `hooks/pi_client_gate.py`, the `broker/` directory, and the `pi/`
+  `hooks/pi_client_gate.py`, the root `broker/` directory, and the `pi/`
   directory below `integrations/`.
 - Gate transaction:
   `scripts/check_gate_adoption.py`, `scripts/complete_gate_adoption.py`, and
