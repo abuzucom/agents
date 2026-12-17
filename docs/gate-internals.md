@@ -97,14 +97,43 @@ unless `.codex/config.toml` enables `default_mode_request_user_input`. Gemini
 and Antigravity expose neither to hooks.
 
 ## Pi
-Run pi through its extension with `broker/pi_broker.py`. The extension lives
-in `abuzucom/pi-neapple-pizza` under `integrations/pi/`.
-`hooks/pi_client_gate.py` follows the request and response format of that
-chain at commit `65f441a5f3f872fddaee7dd72d06fe15bdcfc17b`. A change to that
-format needs a matching change here. `broker/` ships in this repository but
-sits outside the shared file set. An adopter copies `broker/` with the
-extension. The broker pin in this repository covers no extension file. The
-extension shows a consent dialog for an ask. The bare `hooks/pi_client_gate.py` command has
+Run pi through its extension with `broker/pi_broker.py`. This repository
+ships a pinned copy of the extension under `integrations/pi/`. The copy
+comes from `abuzucom/pi-neapple-pizza` at commit
+`65f441a5f3f872fddaee7dd72d06fe15bdcfc17b`. `integrations/pi/pin.json` names
+that commit and the SHA-256 digest of each extension file.
+`scripts/check_pi_extension_pin.py` fails when a file below
+`integrations/pi/` is extra, missing, or changed. CI runs it and runs
+`node --test integrations/pi/agents-gate.test.ts` on Linux, macOS, and
+Windows. The pinned files keep the source text byte for byte. The pinned
+README and docstring still say that the repository adopts no `.pi`
+directory. That text predates `.pi/settings.json`.
+
+The extension lives in both repositories. A change to it lands in both. A
+change made here goes to `abuzucom/pi-neapple-pizza`. A change made there
+comes back here. Each side then pins the commit that holds the change. The
+pin check proves only that the copy here matches `pin.json`. No check
+proves that the named commit holds the same change in
+`abuzucom/pi-neapple-pizza`. Review covers that step.
+
+`.pi/settings.json` lists `../integrations/pi/agents-gate.ts`. pi resolves
+project settings paths from the `.pi` directory. pi loads project settings
+only after project trust. `defaultProjectTrust` defaults to `ask`. The
+first session in a checkout prompts for trust. A trusted checkout then loads the
+gates without `-e`. `--no-approve` skips trust-gated project resources.
+That session and an untrusted project load no project extension and run no
+pi gate. `--no-extensions` turns discovered extensions off. Git hooks, CI,
+and the `AGENTS.md` context file still apply in those sessions. A broker
+deny at session start shows a notice and does not end the session. Every
+broker failure on a tool call denies that call.
+
+`hooks/pi_client_gate.py` follows the request and response format of the
+pinned chain. A change to that format needs a matching change in both
+repositories. `broker/` ships in this repository but sits outside the
+shared file set. An adopter copies `broker/` with the extension. The broker
+pin covers the gate closure, and `GATE_PATHS` includes `integrations/pi`.
+The broker snapshot therefore holds the extension files. The extension
+shows a consent dialog for an ask. The bare `hooks/pi_client_gate.py` command has
 no consent channel. It turns every ask into a deny. That reason starts with
 the missing consent prompt and then quotes the gate reason. Branch recovery,
 pull request creation, comments, and other consent acts then stop.
