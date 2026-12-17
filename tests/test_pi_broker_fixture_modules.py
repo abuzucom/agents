@@ -57,7 +57,7 @@ class FixtureModuleTest(unittest.TestCase):
         pinned = self.answer("pin")
         self.assertIn("commit", pinned, pinned)
         snapshot = self.state / "snapshot" / pinned["commit"]
-        self.assertTrue((snapshot / FIXTURE_PATH).is_file())
+        self.assertFalse((snapshot / FIXTURE_PATH).exists())
 
     def test_fragment_fixture_decides(self):
         self.answer("pin")

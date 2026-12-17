@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.83.0] (2026-12-17)
+## [2.83.1] (2026-12-17)
 
 ### Added
 - The command gate allows `npm view`, `npm info`, and `npm show` without a
@@ -38,6 +38,30 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   pi adapter.
 
 ### Fixed
+- The Pi broker pin archives only the gate closure (issue #304). The
+  closure holds `GATE_PATHS`, the paths in `shared-files.json`,
+  `.local-path-allowlist`, and `skills`. Other tracked files no longer
+  enter the snapshot or its digests. Pin and decision time no longer grow
+  with the adopter tree. `snapshot_pathspecs` lists the commit
+  recursively and counts a directory as present through its files. The
+  closure drops any path below another closure path. Its pathspec list
+  stays under 16384 characters.
+- The Pi broker pin stops on a `shared-files.json` that is absent,
+  malformed, empty, larger than 262144 bytes, or larger than 1024
+  entries. Each manifest path segment holds only letters, digits, `.`,
+  `_`, and `-`. A Windows device name such as `CON` or `nul.txt` stops
+  the pin. A manifest entry must name a file in the commit. An absent
+  entry or a directory entry stops the pin. Each refusal names the first
+  offending path.
+- `tests/test_pi_broker_snapshot_scope.py`,
+  `tests/test_pi_broker_manifest_scope.py`,
+  `tests/test_pi_broker_manifest_rules.py`, and
+  `tests/test_pi_broker_path_rules.py` back the closure, each refusal
+  reason, each bound, and the adoption checker against a pinned snapshot.
+- `scripts/check_hook_coverage.py` gives the resource timeout to the
+  four Pi broker test classes that copy a gate root and run a full pin.
+  A loaded Windows runner pushed `FixtureModuleTest` past the default
+  limit while the other pin shards ran beside it.
 - `isolated_git_environment` in `tests/test_block_destructive_bash.py`
   sets `LC_ALL=C`. Git translates its messages. The fixed locale keeps the
   Git error text that `test_failed_git_reports_stderr` checks the same on
