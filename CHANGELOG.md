@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.83.1] (2026-12-17)
+## [2.83.2] (2026-12-17)
 
 ### Added
 - The command gate allows `npm view`, `npm info`, and `npm show` without a
@@ -36,6 +36,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the field allowlist, the program file names, and the denial reason as
   literals. It runs every command table through each hook client and the
   pi adapter.
+
+### Changed
+- The `tests-windows` job in `sync-check.yml` runs eight test shards at
+  once through `AGENTS_TEST_WORKERS`. The Windows suite took about 600
+  seconds with four workers. Shards there wait on process starts and
+  small file writes more than on the CPU. The Linux and macOS jobs keep
+  four workers. `tests/test_windows_test_workers.py` checks the setting.
 
 ### Fixed
 - The Pi broker pin archives only the gate closure (issue #304). The
