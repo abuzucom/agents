@@ -62,6 +62,20 @@ include the following actions:
   missing lockfile, a missing `test` script, a missing or linked go or
   cargo manifest, and a runner PATH resolves inside the repository deny
   or stay unmatched.
+- A standalone `npm view`, `npm info`, or `npm show` allows without a
+  prompt for every owner. It reads registry metadata and runs no package
+  script. Only one registry package name and fields from `NPM_VIEW_FIELDS`
+  pass. Free text field output would reach the agent without a prompt.
+  Those fields stay denied. `--json` may appear in any position and more
+  than once. npm reads it as a flag wherever it sits. A `.npmrc` in the
+  shell directory or any ancestor up to the file system root denies. That
+  includes a `.npmrc` above the home directory. The home `.npmrc` alone
+  passes. An npm program file in the shell directory and a repository npm
+  on PATH also deny. A chain or pipeline keeps the opaque denial. A nested
+  shell directory asks. The package name still reaches the registry without
+  a prompt. The allowed fields `repository`, `repository.url`, `license`,
+  `bin`, `main`, `exports`, and `dist.tarball` carry text the package
+  author writes.
 - `hooks/workflow-scripts.local.txt` adds adopter script entries. It stays
   out of the shared set. An entry that repeats a shared entry, a malformed
   line, or an oversized file denies every repository script call.

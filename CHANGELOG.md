@@ -14,7 +14,28 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.20] (2026-12-17)
+## [2.83.0] (2026-12-17)
+
+### Added
+- The command gate allows `npm view`, `npm info`, and `npm show` without a
+  prompt for registry metadata (issue #308). The command must stand alone.
+  It takes one registry package name with an optional version or tag. The
+  version starts with a letter or digit. npm reads a version that starts
+  with `.` as a file spec. The command also takes fields from
+  `NPM_VIEW_FIELDS` and an optional `--json`. A path, URL, git, file, or
+  alias spec denies. Every other option and a free text field such as
+  `readme` deny. A `.npmrc` in the shell directory or any ancestor up to
+  the file system root denies. The home `.npmrc` alone passes. An npm
+  program file in the shell directory denies. An npm that PATH resolves
+  inside the repository denies. A nested shell directory asks.
+  `tests/test_npm_view_gate.py` and `tests/test_npm_view_npmrc_walk.py`
+  back the form. `tests/test_npm_view_hook_ask.py` checks that the
+  Claude Code, Gemini, and Codex hooks carry the nested directory ask.
+  `tests/test_npm_view_edges.py` pins the spec, field, `.npmrc`, home,
+  symlink, and chain boundaries. `tests/test_npm_view_contract.py` states
+  the field allowlist, the program file names, and the denial reason as
+  literals. It runs every command table through each hook client and the
+  pi adapter.
 
 ### Fixed
 - `isolated_git_environment` in `tests/test_block_destructive_bash.py`
