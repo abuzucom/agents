@@ -203,6 +203,25 @@ TYPE_READER_TOOLS = frozenset({"CMD", "Cmd", "CommandPrompt", "PowerShell"})
 WORKFLOW_CONSENT = "Repository workflow requires execution consent"
 NPM_MANIFEST = "package.json"
 NPM_CONFIG = ".npmrc"
+# `npm view` and its aliases read registry metadata. They run no package script.
+NPM_VIEW_VERBS = frozenset({"view", "info", "show"})
+NPM_JSON_FLAG = "--json"
+NPM_NAME_MAX_LENGTH = 214
+# cmd.exe runs these names from the shell working directory before PATH.
+NPM_PROGRAM_FILES = ("npm", "npm.cmd", "npm.bat", "npm.exe", "npm.ps1")
+# Structured fields only. Free text such as `readme` would reach the agent without a prompt.
+NPM_VIEW_FIELDS = frozenset({
+    "name", "version", "versions", "dist-tags", "repository", "repository.url", "license",
+    "dependencies", "peerDependencies", "engines", "bin", "main", "exports", "type",
+    "dist.tarball", "dist.integrity",
+})
+# A registry name with an optional exact version or tag. The classes exclude path, URL, git,
+# file, and alias specs, and every character cmd.exe reparses inside an argument. npm reads a
+# version that starts with `.` as a file spec, so the version starts with a letter or digit.
+NPM_PACKAGE_SPEC_PATTERN = re.compile(
+    r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*(?:@[A-Za-z0-9][A-Za-z0-9._+-]*)?")
+NPM_VIEW_SHAPE = ("npm view <package>[@<version>] <field>... [--json] accepts these fields: "
+                  + ", ".join(sorted(NPM_VIEW_FIELDS)))
 NPM_RUN_SCRIPTS = frozenset({"lint", "typecheck", "build"})
 NPM_LOCKFILES = ("package-lock.json", "npm-shrinkwrap.json")
 # Root package scripts that npm ci runs around the dependency install.
@@ -1420,6 +1439,58 @@ def _npm_decision(tokens: list, project_dir: str) -> tuple:
     return "ask", f"{WORKFLOW_CONSENT}. {UNTRUSTED_SCRIPTS_LABEL}: {listed}. {UNSHOWN_CODE_NOTE}"
 
 
+def _npm_view_form(tokens: list) -> bool:
+    """Return whether tokens name the npm registry metadata query."""
+    return tokens[0] == "npm" and tokens[1] in NPM_VIEW_VERBS
+
+
+def _npm_view_operands_valid(arguments: list) -> bool:
+    """Return whether the operands hold one registry package spec and allowlisted fields."""
+    spec, *fields = [argument for argument in arguments if argument != NPM_JSON_FLAG] or [""]
+    return (len(spec) <= NPM_NAME_MAX_LENGTH and bool(NPM_PACKAGE_SPEC_PATTERN.fullmatch(spec))
+            and bool(fields) and NPM_VIEW_FIELDS.issuperset(fields))
+
+
+def _npm_config_path(read_base: str) -> str:
+    """Return the first .npmrc in the shell directory or any ancestor, or "".
+
+    npm reads a project .npmrc from an ancestor that can sit above the
+    repository root. Only the home .npmrc passes. The user configures it and
+    npm reads it on every run.
+    """
+    home = os.path.realpath(os.path.expanduser("~"))
+    directory, parent = read_base, ""
+    # dirname returns its own input at the file system root. The walk ends there.
+    while directory != parent:
+        candidate = os.path.join(directory, NPM_CONFIG)
+        if directory != home and os.path.lexists(candidate):
+            return candidate
+        directory, parent = os.path.dirname(directory), directory
+    return ""
+
+
+def _npm_view_verdict(tokens: list, read_base: str, project_dir: str) -> tuple:
+    """Return (decision, reason, read-only) for one standalone npm view command."""
+    if not _npm_view_operands_valid(tokens[SUBCOMMAND_ARGUMENTS_INDEX:]):
+        return "deny", f"{NPM_VIEW_SHAPE}. Pass one registry package name and listed fields.", False
+    # Without a shell cwd read_base is the unresolved root. Both sides need one spelling for the walk.
+    root, read_base = os.path.realpath(project_dir), os.path.realpath(read_base)
+    npm_config = _npm_config_path(read_base)
+    if npm_config:
+        return "deny", (f"`{core.sanitize(npm_config)}` can redirect the registry and its token. "
+                        f"Remove {NPM_CONFIG}."), False
+    planted = [name for name in NPM_PROGRAM_FILES if os.path.lexists(os.path.join(read_base, name))]
+    if planted:
+        return "deny", (f"`{core.sanitize(planted[0])}` in the shell directory can replace npm. "
+                        "Run the command from a directory without it."), False
+    error = _npm_lookup_error(root)
+    if error:
+        return "deny", error, False
+    if read_base != root:
+        return ASK, NESTED_CWD_REASON, False
+    return ALLOW, "", False
+
+
 def _search_stays_in_repository(arguments: list) -> bool:
     """Return whether no search operand can name a path outside the repository."""
     return not any(argument.startswith(("/", "~")) or PARENT_DIRECTORY in argument.split("/")
@@ -2119,6 +2190,9 @@ def _workflow_verdict(command: str, project_dir: str, session_id: str = "",
     read_base = _read_base(project_dir, cwd)
     if read_base is None:
         return _outside_cwd_verdict(pipelines, project_dir, session_id, posix)
+    # Only a standalone query qualifies. An earlier chain part could write .npmrc after this check.
+    if len(pipelines) == 1 and len(pipelines[0]) == 1 and _npm_view_form(pipelines[0][0]):
+        return _npm_view_verdict(pipelines[0][0], read_base, project_dir)
     verdicts = [_pipeline_verdict(stages, project_dir, session_id, posix, read_base)
                 for stages in pipelines]
     return _combined_verdict(verdicts)
