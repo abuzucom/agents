@@ -56,9 +56,12 @@ class GateClosureFixtureTest(unittest.TestCase):
         cls.directory.cleanup()
 
     def test_copy_matches_tracked_closure(self):
-        expected = tracked_files(ROOT, gate_closure_paths())
+        manifest = json.loads((ROOT / "shared-files.json").read_text(encoding="utf-8"))
+        pathspecs = load_broker_paths() + tuple(manifest["shared"])
+        expected = tracked_files(ROOT, pathspecs)
         self.assertTrue(expected)
         self.assertEqual(tracked_files(self.copy), expected)
+        self.assertEqual(set(gate_closure_paths()), set(pathspecs))
 
     def test_copy_holds_manifest_files(self):
         manifest = json.loads((ROOT / "shared-files.json").read_text(encoding="utf-8"))
@@ -69,8 +72,12 @@ class GateClosureFixtureTest(unittest.TestCase):
 
     def test_copy_holds_broker_paths(self):
         for path in load_broker_paths():
+            source_files = tracked_files(ROOT, (path,))
             with self.subTest(path=path):
-                self.assertEqual(tracked_files(self.copy, (path,)), tracked_files(ROOT, (path,)))
+                self.assertEqual(tracked_files(self.copy, (path,)), source_files)
+            for name in sorted(source_files):
+                with self.subTest(path=path, name=name):
+                    self.assertEqual((self.copy / name).read_bytes(), (ROOT / name).read_bytes())
 
     def test_copy_skips_other_files(self):
         for name in OUTSIDE_CLOSURE:
