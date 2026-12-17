@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.85.2] (2026-12-17)
+## [2.85.3] (2026-12-17)
 
 ### Added
 - The pi extension ships in this repository and loads by default in a
@@ -76,6 +76,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   that restates an unchanged ask verdict. `test_configured_entry_scopes`
   in `tests/test_prose_policy.py` lists the new entry with human sign-off
   under Rule 3.
+- The `npm view` operand denial names the first rejected operand before
+  the accepted shape and field list. The message names a disallowed
+  option, a missing package, an overlong or invalid package spec, a
+  missing field, or an unlisted field. An echoed operand passes through
+  `sanitize`. An operand longer than 214 characters is not echoed. The
+  allow and deny set stays the same.
 
 ### Fixed
 - `broker/` receives the binary merge driver (issue #316).
