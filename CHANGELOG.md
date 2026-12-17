@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.86.1] (2026-12-17)
+## [2.86.2] (2026-12-17)
 
 ### Added
 - `scripts/trusted_gh.py run issue create` accepts `--repo <core>` or
@@ -88,11 +88,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 - `scripts/sync.py` names the failing path and the reason when a sync
-  fails. A policy over the size limit used to print only
-  `error: sync copy failed`. It now prints the size reason, the stale
+  fails. A policy over the size limit prints the size reason, the stale
   copies, and a pointer to `python scripts/check_policy_size.py`. Path
   and copy failures name the path and the error reason. An OSError
-  reports only its error text, so no absolute path reaches the output.
+  reports only its error text. No absolute path reaches the output.
   `tests/test_sync_error_reason.py` backs the messages.
 - `broker/` receives the binary merge driver (issue #316).
   `.gitattributes` named only `integrations/broker/**`. A plain merge
