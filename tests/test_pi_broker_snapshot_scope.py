@@ -13,7 +13,8 @@ from tests.test_pi_broker_snapshot import copy_gate_closure, make_session, run_g
 TIMEOUT_SECONDS = 120
 # Tracked files outside the gate closure and outside the shared manifest.
 # The fixture copy holds each one. The pin leaves each one out.
-TRACKED_OUTSIDE = ("README.md", "CHANGELOG.md", "tests/test_pi_broker_snapshot_scope.py")
+TRACKED_OUTSIDE = ("README.md", "CHANGELOG.md", "docs/agent-policy/adoption.md",
+                   "tests/test_pi_broker_snapshot_scope.py")
 OUTSIDE_PATH = Path("cases") / "large" / "data.bin"
 OUTSIDE_BYTES = 4096
 OUTSIDE_BYTE = b"x"

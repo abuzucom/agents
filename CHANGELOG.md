@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.85.2] (2026-12-17)
+## [2.85.3] (2026-12-17)
 
 ### Added
 - The pi extension ships in this repository and loads by default in a
@@ -91,6 +91,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   asserts a zero exit status first. `gate_closure_paths` loads the broker
   module once per test process. A manifest without a `shared` object
   stops it with an error that names the manifest.
+- The snapshot scope test and the manifest fixture classes copy the gate
+  closure in place of every tracked file. `SnapshotScopeTest` adds
+  `README.md`, `CHANGELOG.md`, `docs/agent-policy/adoption.md`, and one
+  unlisted test module through the new `extra_paths` argument of
+  `copy_gate_closure`. The test now checks that each of those files
+  reaches the copy and stays out of the pin. Each `ManifestFixture` reset
+  touches only the closure files.
 
 ### Fixed
 - `broker/` receives the binary merge driver (issue #316).
