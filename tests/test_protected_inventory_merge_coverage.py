@@ -22,9 +22,11 @@ BINARY_DRIVER = "binary"
 DIRECTORY_SAMPLE = "sample.txt"
 # Git keeps .git/ outside the attribute system.
 GIT_ADMIN_PREFIX = ".git/"
-# The Pi entry names its directories relative to integrations/.
+# The Pi entry names pi/ relative to integrations/. The broker sits at the
+# top-level broker/ directory.
 NESTED_PARENT = "integrations/"
-NESTED_DIRECTORIES = frozenset({"broker/", "pi/"})
+NESTED_DIRECTORIES = frozenset({"pi/"})
+LEGACY_BROKER_SAMPLE = NESTED_PARENT + "broker/" + DIRECTORY_SAMPLE
 # The gate-adoption hook reads these files on every tool call.
 GATE_PATH_FILES = (
     "shared-files.json",
@@ -89,12 +91,17 @@ class ProtectedInventoryCoverageTest(unittest.TestCase):
         self.assertGreaterEqual(len(paths), MIN_INVENTORY_PATHS, paths)
         self.assertIn("scripts/banned_models.txt", paths)
         self.assertIn("integrations/pi/" + DIRECTORY_SAMPLE, paths)
+        self.assertIn("broker/" + DIRECTORY_SAMPLE, paths)
 
     def test_inventory_uses_binary_driver(self) -> None:
         self.assertEqual(missing_binary_paths(REPOSITORY_ROOT, self.inventory_paths()), [])
 
     def test_gate_files_use_binary_driver(self) -> None:
         self.assertEqual(missing_binary_paths(REPOSITORY_ROOT, list(GATE_PATH_FILES)), [])
+
+    def test_legacy_broker_path_stays_binary(self) -> None:
+        # Rule 18 keeps the integrations/broker/ rule beside the root broker/ rule.
+        self.assertEqual(missing_binary_paths(REPOSITORY_ROOT, [LEGACY_BROKER_SAMPLE]), [])
 
     def test_missing_rule_is_reported(self) -> None:
         scratch = Path(tempfile.mkdtemp())
