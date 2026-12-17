@@ -36,6 +36,9 @@ PROTECTED_PREFIXES = (
     # The pi decision broker and the pi extension gate every pi tool call.
     "broker/",
     "integrations/pi/",
+    # pi loads project extensions from .pi/ after project trust. A write
+    # there decides whether the pi gates load at all.
+    ".pi/",
 )
 PROTECTED_FILES = frozenset({
     ".compliance-tree-exemptions.json",
