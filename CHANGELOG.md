@@ -96,8 +96,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `README.md`, `CHANGELOG.md`, `docs/agent-policy/adoption.md`, and one
   unlisted test module through the new `extra_paths` argument of
   `copy_gate_closure`. The test now checks that each of those files
-  reaches the copy and stays out of the pin. Each `ManifestFixture` reset
-  touches only the closure files.
+  reaches the copy and stays out of the pin. `copy_gate_closure` refuses
+  an extra path that sits inside the closure or names no tracked file.
+  Each `ManifestFixture` reset touches only the closure files.
 
 ### Fixed
 - `broker/` receives the binary merge driver (issue #316).

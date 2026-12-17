@@ -87,14 +87,30 @@ def gate_closure_paths() -> tuple:
     return tuple(sorted(set(broker.GATE_PATHS) | set(broker.CHECKER_READ_PATHS) | set(shared)))
 
 
+def require_outside_closure(path: str, closure: tuple) -> None:
+    """Raise ValueError unless path names one tracked file outside the closure."""
+    if any(path == entry or path.startswith(entry + "/") for entry in closure):
+        raise ValueError(f"extra path {path} sits inside the gate closure. "
+                         "Pass only tracked files outside the closure")
+    listing = subprocess.run(["git", "ls-files", "-z", "--", path], cwd=ROOT,
+                             check=True, capture_output=True).stdout.decode("utf-8")
+    if listing.split("\0")[0] != path:
+        raise ValueError(f"extra path {path} is not one tracked file. "
+                         "Pass only tracked files outside the closure")
+
+
 def copy_gate_closure(target: Path, extra_paths: tuple = ()) -> None:
     """Copy only the tracked gate closure into a new repository.
 
     A class that pins and decides reads no other file. A scope test passes
     tracked files outside the closure in extra_paths to prove that the pin
-    leaves them out.
+    leaves them out. Each extra path must name one tracked file outside the
+    closure. A path inside the closure would make that proof vacuous.
     """
-    copy_tracked_files(target, gate_closure_paths() + tuple(extra_paths))
+    closure = gate_closure_paths()
+    for path in extra_paths:
+        require_outside_closure(path, closure)
+    copy_tracked_files(target, closure + tuple(extra_paths))
 
 
 class SnapshotFixture(unittest.TestCase):

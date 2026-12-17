@@ -21,6 +21,9 @@ COMMIT_LENGTH = 40
 # Tracked files outside every closure path and outside the shared manifest.
 OUTSIDE_CLOSURE = ("README.md", "CHANGELOG.md")
 BROKER = ROOT / "broker" / "pi_broker.py"
+# A tracked gate file inside the closure and a path that no commit holds.
+INSIDE_CLOSURE = "hooks/_gate_core.py"
+UNTRACKED_PATH = "cases/absent-extra.txt"
 
 
 def tracked_files(repository: Path, pathspecs=()) -> set:
@@ -102,6 +105,25 @@ class GateClosureFixtureTest(unittest.TestCase):
         answer = json.loads(result.stdout)
         self.assertEqual(answer.get("commit"), run_git(self.copy, "rev-parse", "HEAD"), answer)
         self.assertGreater(answer["pinned"], 0)
+
+
+class ExtraPathGuardTest(unittest.TestCase):
+    """An extra path must name one tracked file outside the closure."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.target = Path(directory.name).resolve()
+
+    def test_closure_extra_path_refused(self):
+        with self.assertRaisesRegex(ValueError, "hooks/_gate_core.py"):
+            copy_gate_closure(self.target, (INSIDE_CLOSURE,))
+        self.assertEqual(list(self.target.iterdir()), [])
+
+    def test_untracked_extra_path_refused(self):
+        with self.assertRaisesRegex(ValueError, UNTRACKED_PATH):
+            copy_gate_closure(self.target, (UNTRACKED_PATH,))
+        self.assertEqual(list(self.target.iterdir()), [])
 
 
 if __name__ == "__main__":
