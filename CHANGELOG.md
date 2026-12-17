@@ -14,9 +14,19 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.83.4] (2026-12-17)
+## [2.84.0] (2026-12-17)
 
 ### Added
+- `scripts/run_tests.py` prints a timing summary after the shards stop. The
+  first line states the shard count, the summed shard seconds, the wall
+  seconds, and the average busy workers. The next lines list the 25
+  slowest shards, slowest first. A run with failing shards prints the
+  summary too. A discovery error stops the run before any shard starts
+  and prints no summary. `run_suite` and `run_test_shards` in
+  `scripts/check_hook_coverage.py` take an optional `timings` list that
+  receives each shard label and its elapsed seconds. Existing calls
+  behave as before. `tests/test_shard_timing_summary.py` covers the
+  format and the collection of every shard, failures included.
 - The command gate allows `npm view`, `npm info`, and `npm show` without a
   prompt for registry metadata (issue #308). The command must stand alone.
   It takes one registry package name with an optional version or tag. The
