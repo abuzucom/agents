@@ -29,6 +29,7 @@ scripts/banned_models.txt merge=binary
 integrations/pi/** merge=binary
 integrations/broker/** merge=binary
 broker/** merge=binary
+.pi/** merge=binary
 .gitattributes merge=binary
 scripts/complete_gate_adoption.py merge=binary
 scripts/verify_gate_modules.py merge=binary

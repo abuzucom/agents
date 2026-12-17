@@ -14,9 +14,23 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.83.4] (2026-12-17)
+## [2.84.0] (2026-12-17)
 
 ### Added
+- The project `.pi/` directory joins the protected gate inventory (issue
+  #309). pi loads `.pi/settings.json` and `.pi/extensions/` after project
+  trust. A write there decides whether the pi gates load.
+  `GATE_INVENTORY` names `.pi/`, `.pi/settings.json`, and the pinned
+  extension files below `integrations/pi/`. The staging transaction then
+  creates those files in a later change. `PROTECTED_PATH_PARTS` and
+  `PROTECTED_PARTS` add `.pi`. `scripts/check_gate_pr_integrity.py` adds
+  `.pi/` to `PROTECTED_PREFIXES`. `.gitattributes` gives `.pi/**` the
+  binary merge driver. The protected inventory in
+  `docs/agent-policy/enforcement.md` names the `.pi/` directory. The
+  single route text there now states the adoption root for both
+  transaction steps. `tests/test_pi_settings_path_protection.py` checks
+  the label gate, the consent hook, the staged edit gate, the Bash gate,
+  and the pi chain.
 - The command gate allows `npm view`, `npm info`, and `npm show` without a
   prompt for registry metadata (issue #308). The command must stand alone.
   It takes one registry package name with an optional version or tag. The
