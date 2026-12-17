@@ -14,9 +14,18 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.85.1] (2026-12-17)
+## [2.86.0] (2026-12-17)
 
 ### Added
+- `scripts/trusted_gh.py run issue create` accepts `--repo <core>` or
+  `-R <core>` in its REST form. `<core>` names `abuzucom/agents`,
+  `abuzucom/agents-personas`, `abuzucom/pi-neapple-pizza`, or
+  `abuzucom/portableops`. Agents in adopting checkouts can now file issues
+  upstream from sessions that block GraphQL. Before this change the target
+  option left the REST form and the wrapper refused the draft body. Other
+  targets keep the unmapped `gh` path. The command gate still routes each
+  upstream issue to consent. `tests/test_trusted_gh_upstream_issue.py`
+  backs the form.
 - The pi extension ships in this repository and loads by default in a
   trusted checkout (issue #309). `integrations/pi/` holds a byte-exact copy
   of `agents-gate.ts`, `agents-gate.test.ts`, and the README from
