@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.83.1] (2026-12-17)
+## [2.83.4] (2026-12-17)
 
 ### Added
 - The command gate allows `npm view`, `npm info`, and `npm show` without a
@@ -38,6 +38,21 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   pi adapter.
 
 ### Fixed
+- `broker/` receives the binary merge driver (issue #316).
+  `.gitattributes` named only `integrations/broker/**`. A plain merge
+  could then write conflict markers into `broker/pi_broker.py`. The protected
+  inventory now names the root `broker/` directory.
+  `tests/test_protected_inventory_merge_coverage.py` checks
+  `broker/sample.txt` instead of a path below `integrations/`.
+- `docs/project-orientation.md` checks out with LF line endings. It feeds
+  the assembled policy. A CRLF checkout on Windows added three bytes and
+  pushed the policy over its byte limit.
+  `tests/test_policy_input_line_endings.py` checks every policy input. It
+  also checks that no rule marks an input binary and that no checked-out
+  input holds a CRLF.
+- `tests/test_protected_inventory_merge_coverage.py` checks that
+  `integrations/broker/` keeps the binary merge driver beside the root
+  `broker/` rule.
 - The Pi broker pin archives only the gate closure (issue #304). The
   closure holds `GATE_PATHS`, the paths in `shared-files.json`,
   `.local-path-allowlist`, and `skills`. Other tracked files no longer

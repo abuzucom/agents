@@ -12,6 +12,7 @@ CONVENTIONS.md text eol=lf
 .copilot-instructions text eol=lf
 .github/copilot-instructions.md text eol=lf
 docs/agent-policy/*.md text eol=lf
+docs/project-orientation.md text eol=lf
 
 # Protected gate files never receive conflict markers. A marker makes a hook
 # fail to parse. The client then locks every tool or runs without the gate.
@@ -27,6 +28,7 @@ hooks/** merge=binary
 scripts/banned_models.txt merge=binary
 integrations/pi/** merge=binary
 integrations/broker/** merge=binary
+broker/** merge=binary
 .gitattributes merge=binary
 scripts/complete_gate_adoption.py merge=binary
 scripts/verify_gate_modules.py merge=binary
