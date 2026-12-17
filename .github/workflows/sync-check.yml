@@ -39,9 +39,12 @@ jobs:
       # A Windows runner starts processes and writes files far slower than
       # Linux. Shards that take about one second on Linux took 30 to 32
       # seconds here. The Linux and macOS jobs keep the 30 second default.
+      # Shards here wait on process starts and small file writes more than
+      # on the CPU. Eight workers fill that wait. The other jobs keep four.
       - name: Run tests
         env:
           AGENTS_TEST_SHARD_TIMEOUT_SECONDS: '90'
+          AGENTS_TEST_WORKERS: '8'
         run: python scripts/run_tests.py
 
   tests-macos:
