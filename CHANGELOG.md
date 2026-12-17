@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.85.1] (2026-12-17)
+## [2.85.2] (2026-12-17)
 
 ### Added
 - The pi extension ships in this repository and loads by default in a
@@ -121,6 +121,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   sets `LC_ALL=C`. Git translates its messages. The fixed locale keeps the
   Git error text that `test_failed_git_reports_stderr` checks the same on
   every machine (issue #305).
+- Every write to a `.npmrc` asks first. The npm view gate exempts the home
+  `.npmrc` from its ancestor walk. A write to that file could otherwise
+  redirect the registry for a later `npm view` with no prompt.
+  `profile_verdict` in `hooks/_gate_core.py` asks for Bash and PowerShell
+  writes and redirects that name a `.npmrc`. `hooks/require_consent.py`
+  asks for a file tool write to any `.npmrc`, inside or outside the
+  repository. `tests/test_npmrc_write_gate.py` backs both.
+- Writes to shell startup files and `.npmrc` ask through every gate. The
+  CMD gate in `hooks/block_destructive_cmd.py` now runs `profile_verdict`.
+  `profile_verdict` also reads the target operand of PowerShell write
+  cmdlets such as `Set-Content` and CMD `copy`, `move`, and `xcopy`.
+  `hooks/require_consent.py` asks for a file tool write to a shell startup
+  file such as `~/.bashrc`. `tests/test_startup_file_write_gates.py`
+  backs the change.
 
 ## [2.82.19] (2026-12-16)
 
