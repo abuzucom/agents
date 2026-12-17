@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.85.1] (2026-12-17)
+## [2.85.2] (2026-12-17)
 
 ### Added
 - The pi extension ships in this repository and loads by default in a
@@ -72,6 +72,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   pi adapter.
 
 ### Changed
+- `scripts/prose_bans.txt` adds one global entry. The entry bans a phrase
+  that restates an unchanged ask verdict. `test_configured_entry_scopes`
+  in `tests/test_prose_policy.py` lists the new entry with human sign-off
+  under Rule 3.
 - Five Pi broker test modules copy only the gate closure into the
   fixture repository. The closure holds `GATE_PATHS`,
   `CHECKER_READ_PATHS`, and the `shared-files.json` entries. The full copy
