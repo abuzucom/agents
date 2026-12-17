@@ -141,18 +141,40 @@ class NonCoreTargetRefusalTest(UpstreamIssueHarness):
         self.assertEqual(self.calls, [])
         for repository in CORE_REPOSITORIES:
             self.assertIn(repository, stderr)
+        self.assertIn("error: --repo must name a core repository", stderr)
+        self.assertIn(trusted_gh.COMMENT_DRAFT_DIRECTORY, stderr)
+
+    def test_short_non_core_target_named(self):
+        code, _stdout, stderr = self.run_wrapper(issue_create("-R", NON_CORE_REPOSITORY))
+        self.assertEqual(code, USAGE_EXIT_CODE)
+        self.assertEqual(self.calls, [])
+        self.assertIn("error: -R must name a core repository", stderr)
 
     def test_repeated_target_refused(self):
         argv = issue_create("--repo", UPSTREAM, "--repo", "abuzucom/portableops")
-        code, _stdout, _stderr = self.run_wrapper(argv)
+        code, _stdout, stderr = self.run_wrapper(argv)
         self.assertEqual(code, USAGE_EXIT_CODE)
         self.assertEqual(self.calls, [])
+        self.assertIn("error: an option repeats or lacks a value", stderr)
 
     def test_edit_target_stays_unmapped(self):
         argv = ["issue", "edit", "5", "--repo", UPSTREAM, "--body-file", DRAFT_ARGUMENT]
-        code, _stdout, _stderr = self.run_wrapper(argv)
+        code, _stdout, stderr = self.run_wrapper(argv)
         self.assertEqual(code, USAGE_EXIT_CODE)
         self.assertEqual(self.calls, [])
+        self.assertIn("error: --repo is outside the REST form", stderr)
+        self.assertIn("issue edit <n> --body-file", stderr)
+
+    def test_option_value_is_not_target(self):
+        # `--repo` here is the title value, so the refusal must name the
+        # option that really falls outside the REST form.
+        argv = ["issue", "create", "--title", "--repo", "--body-file", DRAFT_ARGUMENT,
+                "--assignee", "someone"]
+        code, _stdout, stderr = self.run_wrapper(argv)
+        self.assertEqual(code, USAGE_EXIT_CODE)
+        self.assertEqual(self.calls, [])
+        self.assertIn("error: --assignee is outside the REST form", stderr)
+        self.assertNotIn("must name a core repository", stderr)
 
 
 class UpstreamIssueGateVerdictTest(unittest.TestCase):

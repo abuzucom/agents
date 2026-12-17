@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.86.2] (2026-12-17)
+## [2.86.3] (2026-12-17)
 
 ### Added
 - `scripts/trusted_gh.py run issue create` accepts `--repo <core>` or
@@ -87,6 +87,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   under Rule 3.
 
 ### Fixed
+- The `scripts/trusted_gh.py` refusal for a non-core issue target reads
+  option and value pairs in twos like the REST parser. A `--repo` token
+  that is the value of another option does not count as a target.
+  `tests/test_trusted_gh_upstream_issue.py` covers the case. Its refusal
+  tests also check the error text.
 - `scripts/sync.py` names the failing path and the reason when a sync
   fails. A policy over the size limit prints the size reason, the stale
   copies, and a pointer to `python scripts/check_policy_size.py`. Path

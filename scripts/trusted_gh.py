@@ -1199,8 +1199,11 @@ def _non_core_target_refusal(command: tuple, options: list[str]) -> str | None:
     """
     if command != ("issue", "create"):
         return None
-    pairs = [(name, value) for name, value in zip(options, options[1:])
-             if name in ISSUE_REPOSITORY_OPTIONS]
+    # Pair tokens in twos like _issue_rest_options. A `--repo` token that is
+    # another option's value then never counts as a target.
+    pairs = [(options[index], options[index + 1])
+             for index in range(0, len(options), 2)
+             if index + 1 < len(options) and options[index] in ISSUE_REPOSITORY_OPTIONS]
     if len(pairs) != 1 or pairs[0][1].lower() in UPSTREAM_ISSUE_TARGETS:
         return None
     return (f"{pairs[0][0]} must name a core repository with a {COMMENT_DRAFT_DIRECTORY}/ "
