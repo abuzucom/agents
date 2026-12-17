@@ -12,6 +12,7 @@ CONVENTIONS.md text eol=lf
 .copilot-instructions text eol=lf
 .github/copilot-instructions.md text eol=lf
 docs/agent-policy/*.md text eol=lf
+docs/project-orientation.md text eol=lf
 
 # Protected gate files never receive conflict markers. A marker makes a hook
 # fail to parse. The client then locks every tool or runs without the gate.
