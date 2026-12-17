@@ -137,7 +137,6 @@ BASH_CASES = (
     ("git rebase -i HEAD~3", DENY, "an interactive rebase has no conflict preview"),
 
     # Asked, because each is legitimate with consent and forbidden without it.
-    ("git reset --hard HEAD~1", ASK, "Rule 2 consent names the branch and target revision"),
     ("rm -rf build", ASK, "rule 2 carries no scope qualifier"),
     ("rm -rf /tmp/scratch-this-session", ASK,
      "a directory the session created itself is gated like any other"),
@@ -165,6 +164,16 @@ BASH_CASES = (
     ("tar -czf x.tgz {src,doc}", ALLOW, "the same expansion as an operand"),
     ("git commit -m 'fix: a {brace} here'", ALLOW, "a brace inside a quoted argument"),
     ('echo "a `date` b"', ALLOW, "a backtick inside quotes stays inside them"),
+)
+
+# Each row's verdict depends on the history of the current repository.
+# A tree-replacing reset verifies the gate modules at its target commit. An
+# adopter's gate update commit has the previous gate set at HEAD~1. The
+# verdict there is deny. Suites run these rows in a scratch repository. No
+# commit in it holds a gate file.
+# (command, expected verdict, why this row exists)
+SCRATCH_REPOSITORY_BASH_CASES = (
+    ("git reset --hard HEAD~1", ASK, "Rule 2 consent names the branch and target revision"),
 )
 
 # (command, expected verdict, why this row exists)

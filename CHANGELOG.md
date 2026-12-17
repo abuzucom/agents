@@ -14,9 +14,43 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.82.16] (2026-12-16)
+## [2.82.20] (2026-12-17)
 
 ### Fixed
+- `isolated_git_environment` in `tests/test_block_destructive_bash.py`
+  sets `LC_ALL=C`. Git translates its messages. The fixed locale keeps the
+  Git error text that `test_failed_git_reports_stderr` checks the same on
+  every machine (issue #305).
+
+## [2.82.19] (2026-12-16)
+
+### Fixed
+- The `git reset --hard HEAD~1` corpus row runs in a scratch repository
+  (issue #305). A hard reset verifies the gate modules at its target. An
+  adopter's gate update commit has the previous gate set at `HEAD~1`. The
+  row then reached deny and failed `check-sync` on the update pull request.
+  The row moves from `BASH_CASES` to `SCRATCH_REPOSITORY_BASH_CASES` in
+  `tests/gate_corpus.py` with the same ask verdict.
+  `tests/test_block_destructive_bash.py` runs that tuple and
+  `test_git_reset_hard_asks` in a scratch repository. No commit there holds
+  a gate file. `tests/test_staged_gate_edits.py` keeps the deny case for a
+  reset onto failing gate modules.
+- `create_scratch_repository` in `tests/test_block_destructive_bash.py`
+  runs Git without inherited `GIT_` variables, global or system config,
+  hooks, templates, or commit signing. Ambient Git setup no longer changes
+  the scratch history.
+- `test_reset_to_valid_gates_asks` resets onto a base commit with a valid
+  gate module and expects ask. `test_reset_to_failing_gates_denies` resets
+  onto a failing gate module and expects deny. Both cover the verified
+  reset path that the corpus row reached in this repository.
+- Both reset tests read `hooks/_sample.py` at `HEAD~1` and `HEAD` before
+  the hook runs. Each test then checks the gate module history that its
+  verdict depends on. `test_scratch_repository_verdicts` fails on an empty
+  `SCRATCH_REPOSITORY_BASH_CASES`.
+- `create_scratch_repository` raises ValueError when the gate module text
+  count differs from the commit count. A failed scratch Git command raises
+  RuntimeError with the Git error text. `ScratchRepositoryHelperTest`
+  covers both failures.
 - Git built-ins resolve as built-ins in every gate path (issue #307).
   `git_builtin_names` in `hooks/_gate_core.py` asks the trusted Git binary
   for its built-in list once per hook process. Git ignores an alias that
