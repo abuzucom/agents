@@ -91,6 +91,7 @@ class GateClosureFixtureTest(unittest.TestCase):
             [sys.executable, str(self.copy / "broker" / "pi_broker.py"), "pin"],
             capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_SECONDS,
             env=environment, cwd=str(self.copy), check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
         answer = json.loads(result.stdout)
         self.assertEqual(answer.get("commit"), run_git(self.copy, "rev-parse", "HEAD"), answer)
         self.assertGreater(answer["pinned"], 0)

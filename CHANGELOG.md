@@ -87,7 +87,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_gate_closure_fixture.py` checks that the copy holds the
   tracked closure and nothing else and that a pin runs from it. It also
   compares each broker path against the broker constants directly and
-  checks that every manifest file matches its source bytes.
+  checks that every manifest file matches its source bytes. The pin check
+  asserts a zero exit status first. `gate_closure_paths` loads the broker
+  module once per test process. A manifest without a `shared` object
+  stops it with an error that names the manifest.
 
 ### Fixed
 - `broker/` receives the binary merge driver (issue #316).

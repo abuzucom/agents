@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The pi broker decides from a pinned snapshot and never grants consent."""
+import functools
 import importlib.util
 import io
 import json
@@ -67,18 +68,23 @@ def copy_gate_root(target: Path) -> None:
     copy_tracked_files(target)
 
 
+@functools.cache
 def gate_closure_paths() -> tuple:
     """Return the tracked paths that a Pi broker pin and decision read.
 
     The broker module names the gate and checker paths. The shared manifest
-    names the files that the pin requires.
+    names the files that the pin requires. The cache loads the broker module
+    once per test process.
     """
     spec = importlib.util.spec_from_file_location("pi_broker_closure", ROOT / "broker" / "pi_broker.py")
     broker = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(broker)
     manifest = json.loads((ROOT / broker.SHARED_MANIFEST).read_text(encoding="utf-8"))
-    return tuple(sorted(set(broker.GATE_PATHS) | set(broker.CHECKER_READ_PATHS)
-                        | set(manifest["shared"])))
+    shared = manifest.get("shared") if isinstance(manifest, dict) else None
+    if not isinstance(shared, dict) or not shared:
+        raise ValueError(f"{broker.SHARED_MANIFEST} holds no 'shared' object of gate file paths. "
+                         "Repair the manifest, then run the tests again")
+    return tuple(sorted(set(broker.GATE_PATHS) | set(broker.CHECKER_READ_PATHS) | set(shared)))
 
 
 def copy_gate_closure(target: Path) -> None:
