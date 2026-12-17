@@ -108,6 +108,13 @@ PRIORITY_TEST_SHARDS = (
     "test_pi_broker_snapshot.py::SnapshotTest",
     "test_pi_broker_snapshot.py::ConsentTest",
     "test_pi_broker_request_audit.py::ValidationFailureAuditTest",
+    # These classes also copy a gate root and run a full pin. On a loaded
+    # Windows runner FixtureModuleTest exceeded the default limit at 90
+    # seconds while the other pin shards ran beside it.
+    "test_pi_broker_fixture_modules.py::FixtureModuleTest",
+    "test_pi_broker_snapshot_scope.py::SnapshotScopeTest",
+    "test_pi_broker_path_rules.py::SnapshotCheckerTest",
+    "test_pi_broker_manifest_rules.py::OptionalGatePathTest",
     # Each case runs a complete chain of real gate processes.
     "test_pi_client_gate.py::PiClientGateTest",
     # Each case builds fixture repositories and runs real commit hooks. A

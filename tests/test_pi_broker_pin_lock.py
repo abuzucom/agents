@@ -77,6 +77,7 @@ class LockedPinWriteTest(unittest.TestCase):
                     mock.patch.object(broker, "require_clean_gate_paths"), \
                     mock.patch.object(broker, "gate_root_commit", return_value=CAPTURED_COMMIT), \
                     mock.patch.object(broker, "_git", return_value=archive), \
+                    mock.patch.object(broker, "snapshot_pathspecs", return_value=["hooks"]), \
                     mock.patch.object(broker, "extract_snapshot"), \
                     mock.patch.object(broker, "precompile_snapshot"), \
                     mock.patch.object(broker, "snapshot_digests",
@@ -117,6 +118,7 @@ class SerialPinTest(unittest.TestCase):
                 mock.patch.object(broker, "require_clean_gate_paths"), \
                 mock.patch.object(broker, "gate_root_commit", return_value=CAPTURED_COMMIT), \
                 mock.patch.object(broker, "_git", return_value=archive), \
+                mock.patch.object(broker, "snapshot_pathspecs", return_value=["hooks"]), \
                 mock.patch.object(broker, "extract_snapshot", step("extract")), \
                 mock.patch.object(broker, "precompile_snapshot", step("precompile")), \
                 mock.patch.object(broker, "snapshot_digests", step("digests")), \
