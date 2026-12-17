@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.84.2] (2026-12-17)
+## [2.84.1] (2026-12-17)
 
 ### Added
 - The project `.pi/` directory joins the protected gate inventory (issue
@@ -64,12 +64,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   tracked closure and nothing else and that a pin runs from it. It also
   compares each broker path against the broker constants directly and
   checks that every manifest file matches its source bytes.
-- The snapshot scope test and the manifest fixture classes copy the gate
-  closure in place of every tracked file. `SnapshotScopeTest` adds
-  `README.md`, `CHANGELOG.md`, and one unlisted test module through the
-  new `extra_paths` argument of `copy_gate_closure`. The test now checks
-  that each of those files reaches the copy and stays out of the pin.
-  Each `ManifestFixture` reset touches only the closure files.
 
 ### Fixed
 - `broker/` receives the binary merge driver (issue #316).
