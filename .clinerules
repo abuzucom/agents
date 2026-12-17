@@ -903,9 +903,6 @@ Treat these outcomes as transaction failures:
   conceal an omission.
 - A candidate replaces the last verified working set before full verification.
 
-Run `python scripts/complete_gate_adoption.py --candidate
-.gate-staging/<candidate>` from the adoption root.
-
 Protected gate changes require the `gate-change-approved` label from a
 person after the latest push. Case variants of protected paths also count.
 Adopters list extra protected paths in `hooks/protected-paths.local.txt` on
@@ -1107,6 +1104,8 @@ The protected inventory covers:
 - Pi gate chain:
   `hooks/pi_client_gate.py`, the root `broker/` directory, and the `pi/`
   directory below `integrations/`.
+- Pi project resources:
+  the `.pi/` directory.
 - Gate transaction:
   `scripts/check_gate_adoption.py`, `scripts/complete_gate_adoption.py`, and
   `scripts/verify_gate_modules.py`.
@@ -1124,8 +1123,9 @@ adopt one gate without the other.
 ## Single route for gate files
 `hooks/enforce_staged_gate_edits.py` denies file tool writes to the gate
 inventory. `hooks/_gate_core.py` denies shell and Git writes to it. Each
-denial names the only route. Run `scripts/complete_gate_adoption.py` with
-`--prepare .gate-staging/<name>`. Change files there only. Run it again with
+denial names the only route. Run `scripts/complete_gate_adoption.py` from the
+adoption root with `--prepare .gate-staging/<name>`. Change files there only.
+Run it again with
 `--candidate .gate-staging/<name>`. The transaction snapshots the candidate
 without links, installs only live inventory paths, verifies with live
 checkers, and rolls back on failure. Codex, Gemini, and unattended sessions
