@@ -1187,19 +1187,24 @@ def _relative_draft_detail(command: tuple, options: list[str]) -> str:
     for name in required:
         if name not in options:
             return f"{name} is missing"
-    if command == ("issue", "create"):
-        target = _single_repository_value(options)
-        if target is not None and target.lower() not in UPSTREAM_ISSUE_TARGETS:
-            return (f"{ISSUE_REPOSITORY_OPTION} must name one core repository: "
-                    f"{', '.join(UPSTREAM_ISSUE_REPOSITORIES)}")
     return "an option repeats or lacks a value"
 
 
-def _single_repository_value(options: list[str]) -> str | None:
-    """Return the value of the only repository option pair, else None."""
-    values = [value for name, value in zip(options, options[1:])
-              if name in ISSUE_REPOSITORY_OPTIONS]
-    return values[0] if len(values) == 1 else None
+def _non_core_target_refusal(command: tuple, options: list[str]) -> str | None:
+    """Return the refusal for an issue create that names one non-core target, else None.
+
+    The wrapper bounds error text at MAX_REPORTED_PATH characters. This
+    message stands alone so the option, the drafts directory, and every
+    core repository fit inside that bound.
+    """
+    if command != ("issue", "create"):
+        return None
+    pairs = [(name, value) for name, value in zip(options, options[1:])
+             if name in ISSUE_REPOSITORY_OPTIONS]
+    if len(pairs) != 1 or pairs[0][1].lower() in UPSTREAM_ISSUE_TARGETS:
+        return None
+    return (f"{pairs[0][0]} must name a core repository with a {COMMENT_DRAFT_DIRECTORY}/ "
+            f"body: {', '.join(UPSTREAM_ISSUE_REPOSITORIES)}")
 
 
 def _is_draft_file(repo_root, value: str) -> bool:
@@ -1297,6 +1302,9 @@ def refuse_relative_draft_passthrough(repo_root, arguments: list[str]) -> None:
     command, options = shape
     values = [value for value in _body_file_values(options) if value != ISSUE_STDIN_BODY]
     if any(_is_relative_body(value) for value in values):
+        refusal = _non_core_target_refusal(command, options)
+        if refusal is not None:
+            raise RestWriteError(refusal)
         detail = _relative_draft_detail(command, options)
         raise RestWriteError(f"{detail}; a relative body runs only as "
                              f"`{RELATIVE_DRAFT_FORMS[command]}`. Use that form or an absolute path")
