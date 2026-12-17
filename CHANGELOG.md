@@ -61,7 +61,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   module and the manifest. The scope, manifest scope, and gate adoption
   tests keep `copy_gate_root`. Every assertion stays the same.
   `tests/test_gate_closure_fixture.py` checks that the copy holds the
-  tracked closure and nothing else and that a pin runs from it.
+  tracked closure and nothing else and that a pin runs from it. It also
+  compares each broker path against the broker constants directly and
+  checks that every manifest file matches its source bytes.
 
 ### Fixed
 - `broker/` receives the binary merge driver (issue #316).

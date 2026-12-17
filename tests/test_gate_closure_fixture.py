@@ -5,6 +5,7 @@ The Pi broker pin archives only the gate closure. A fixture that copies
 every tracked file spends most of its time on files no pin or decision
 reads. On a Windows runner that copy dominates the slowest test classes.
 """
+import importlib.util
 import json
 import os
 import subprocess
@@ -19,6 +20,7 @@ TIMEOUT_SECONDS = 120
 COMMIT_LENGTH = 40
 # Tracked files outside every closure path and outside the shared manifest.
 OUTSIDE_CLOSURE = ("README.md", "CHANGELOG.md")
+BROKER = ROOT / "broker" / "pi_broker.py"
 
 
 def tracked_files(repository: Path, pathspecs=()) -> set:
@@ -26,6 +28,18 @@ def tracked_files(repository: Path, pathspecs=()) -> set:
     listing = subprocess.run(["git", "ls-files", "-z", "--", *pathspecs], cwd=repository,
                              check=True, capture_output=True).stdout.decode("utf-8")
     return set(filter(None, listing.split("\0")))
+
+
+def load_broker_paths() -> tuple:
+    """Return the gate and checker paths straight from the broker module.
+
+    The test reads the constants itself, so a defect in gate_closure_paths
+    cannot change both sides of the comparison.
+    """
+    spec = importlib.util.spec_from_file_location("pi_broker_closure_check", BROKER)
+    broker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(broker)
+    return tuple(broker.GATE_PATHS) + tuple(broker.CHECKER_READ_PATHS)
 
 
 class GateClosureFixtureTest(unittest.TestCase):
@@ -51,6 +65,12 @@ class GateClosureFixtureTest(unittest.TestCase):
         for entry in manifest["shared"]:
             with self.subTest(entry=entry):
                 self.assertTrue((self.copy / entry).is_file())
+                self.assertEqual((self.copy / entry).read_bytes(), (ROOT / entry).read_bytes())
+
+    def test_copy_holds_broker_paths(self):
+        for path in load_broker_paths():
+            with self.subTest(path=path):
+                self.assertEqual(tracked_files(self.copy, (path,)), tracked_files(ROOT, (path,)))
 
     def test_copy_skips_other_files(self):
         for name in OUTSIDE_CLOSURE:
