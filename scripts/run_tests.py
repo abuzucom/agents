@@ -87,12 +87,15 @@ def format_timing_summary(timings: list[tuple[str, float]], wall_seconds: float,
                           limit: int = TIMING_SUMMARY_LIMIT) -> list[str]:
     """Return summary lines for shard times, slowest shard first.
 
-    Average busy workers divides the shard seconds by the wall seconds. A
-    run with no measured wall time omits that figure.
+    Measured shards are the shards that reported a result. Shard wall
+    seconds cover the shard run and exclude discovery. Average busy workers
+    divides the shard seconds by the shard wall seconds. A run with no
+    measured wall time omits that figure.
     """
     worker_seconds = sum(elapsed for _label, elapsed in timings)
-    header = (f"{TIMING_SUMMARY_PREFIX} {len(timings)} shards, "
-              f"{worker_seconds:.1f} worker-seconds, {wall_seconds:.1f} wall seconds")
+    header = (f"{TIMING_SUMMARY_PREFIX} {len(timings)} measured shards, "
+              f"{worker_seconds:.1f} worker-seconds, "
+              f"{wall_seconds:.1f} shard wall seconds")
     if wall_seconds > 0:
         header += f", {worker_seconds / wall_seconds:.2f} average busy workers"
     slowest = sorted(timings, key=lambda timing: (-timing[1], timing[0]))[:limit]
