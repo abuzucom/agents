@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.84.0] (2026-12-17)
+## [2.84.1] (2026-12-17)
 
 ### Added
 - The project `.pi/` directory joins the protected gate inventory (issue
@@ -50,6 +50,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the field allowlist, the program file names, and the denial reason as
   literals. It runs every command table through each hook client and the
   pi adapter.
+
+### Changed
+- Five Pi broker test modules copy only the gate closure into the
+  fixture repository. The closure holds `GATE_PATHS`,
+  `CHECKER_READ_PATHS`, and the `shared-files.json` entries. The full copy
+  held all 730 tracked files. About 540 of those files sit below `tests/`.
+  No pin reads a file there. `copy_gate_closure` and `gate_closure_paths` in
+  `tests/test_pi_broker_snapshot.py` build the copy from the broker
+  module and the manifest. The scope, manifest scope, and gate adoption
+  tests keep `copy_gate_root`. Every assertion stays the same.
+  `tests/test_gate_closure_fixture.py` checks that the copy holds the
+  tracked closure and nothing else and that a pin runs from it.
 
 ### Fixed
 - `broker/` receives the binary merge driver (issue #316).
