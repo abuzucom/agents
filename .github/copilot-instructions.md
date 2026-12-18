@@ -1225,7 +1225,7 @@ human request.
 ## REST write forms
 Sessions without GraphQL run these wrapper forms over REST. Each asks:
 - `run issue edit <n> --body-file <draft> [--title <text>]`
-- `run issue create --title <text> --body-file <draft>`
+- `run issue create --title <text> --body-file <draft> [--repo <core repository>]`
 - `run issue close <n> [--reason completed|not_planned]`
 - `run issue reopen <n>`
 - `run pr create --draft --title <text> --body-file <draft> [--base <b>]`

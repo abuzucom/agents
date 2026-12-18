@@ -14,9 +14,18 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.85.1] (2026-12-17)
+## [2.86.4] (2026-12-17)
 
 ### Added
+- `scripts/trusted_gh.py run issue create` accepts `--repo <core>` or
+  `-R <core>` in its REST form. `<core>` names `abuzucom/agents`,
+  `abuzucom/agents-personas`, `abuzucom/pi-neapple-pizza`, or
+  `abuzucom/portableops`. Agents in adopting checkouts can now file issues
+  upstream from sessions that block GraphQL. Before this change the target
+  option left the REST form and the wrapper refused the draft body. Other
+  targets keep the unmapped `gh` path. The command gate still routes each
+  upstream issue to consent. `tests/test_trusted_gh_upstream_issue.py`
+  backs the form.
 - The pi extension ships in this repository and loads by default in a
   trusted checkout (issue #309). `integrations/pi/` holds a byte-exact copy
   of `agents-gate.ts`, `agents-gate.test.ts`, and the README from
@@ -78,6 +87,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   under Rule 3.
 
 ### Fixed
+- The `scripts/trusted_gh.py` refusal for a non-core issue target reads
+  option and value pairs in twos like the REST parser. A `--repo` token
+  that is the value of another option does not count as a target.
+  `tests/test_trusted_gh_upstream_issue.py` covers the case. Its refusal
+  tests also check the error text. The non-core refusal test pins the
+  full message and checks that it fits the wrapper's 200 character
+  error bound.
+- `scripts/sync.py` names the failing path and the reason when a sync
+  fails. A policy over the size limit prints the size reason, the stale
+  copies, and a pointer to `python scripts/check_policy_size.py`. Path
+  and copy failures name the path and the error reason. An OSError
+  reports only its error text. No absolute path reaches the output.
+  `tests/test_sync_error_reason.py` backs the messages.
 - `broker/` receives the binary merge driver (issue #316).
   `.gitattributes` named only `integrations/broker/**`. A plain merge
   could then write conflict markers into `broker/pi_broker.py`. The protected
