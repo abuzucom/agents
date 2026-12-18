@@ -28,6 +28,11 @@ CORE_REPOSITORIES = (
 )
 UPSTREAM = "abuzucom/agents"
 NON_CORE_REPOSITORY = "example-owner/example-repo"
+NON_CORE_REFUSAL = (
+    "error: --repo must name a core repository with a .comment-drafts/ body: "
+    "abuzucom/agents, abuzucom/agents-personas, abuzucom/pi-neapple-pizza, "
+    "abuzucom/portableops\n"
+)
 HEAD_BRANCH = "fix/example-change"
 DRAFT_ARGUMENT = ".comment-drafts/body.md"
 DRAFT_TEXT = "Summary line.\nDetail line.\n"
@@ -143,6 +148,11 @@ class NonCoreTargetRefusalTest(UpstreamIssueHarness):
             self.assertIn(repository, stderr)
         self.assertIn("error: --repo must name a core repository", stderr)
         self.assertIn(trusted_gh.COMMENT_DRAFT_DIRECTORY, stderr)
+        self.assertEqual(stderr, NON_CORE_REFUSAL)
+        # The wrapper cuts error text at MAX_REPORTED_PATH characters. The
+        # whole refusal must fit, or the agent loses part of the core list.
+        refusal = stderr.removeprefix("error: ").rstrip("\n")
+        self.assertLessEqual(len(refusal), trusted_gh.MAX_REPORTED_PATH)
 
     def test_short_non_core_target_named(self):
         code, _stdout, stderr = self.run_wrapper(issue_create("-R", NON_CORE_REPOSITORY))
