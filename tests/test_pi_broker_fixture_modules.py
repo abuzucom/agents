@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.test_pi_broker_snapshot import copy_gate_root, make_session, run_git
+from tests.test_pi_broker_snapshot import copy_gate_closure, make_session, run_git
 
 TIMEOUT_SECONDS = 120
 FIXTURE_PATH = Path("cases") / "piece" / "input.py"
@@ -23,7 +23,7 @@ class FixtureModuleTest(unittest.TestCase):
     def setUpClass(cls):
         cls.gate_directory = tempfile.TemporaryDirectory()
         cls.gate_root = Path(cls.gate_directory.name).resolve()
-        copy_gate_root(cls.gate_root)
+        copy_gate_closure(cls.gate_root)
         fixture = cls.gate_root / FIXTURE_PATH
         fixture.parent.mkdir(parents=True)
         fixture.write_text(FRAGMENT, encoding="utf-8")

@@ -17,9 +17,9 @@ from pathlib import Path
 from unittest import mock
 
 try:
-    from tests.test_pi_broker_snapshot import copy_gate_root
+    from tests.test_pi_broker_snapshot import copy_gate_closure
 except ImportError:
-    from test_pi_broker_snapshot import copy_gate_root
+    from test_pi_broker_snapshot import copy_gate_closure
 
 ROOT = Path(__file__).resolve().parent.parent
 ADAPTER = ROOT / "hooks" / "pi_client_gate.py"
@@ -215,7 +215,7 @@ class BrokerSessionDirectoryTest(unittest.TestCase):
         # uncommitted edits in this checkout.
         cls.gate_directory = tempfile.TemporaryDirectory()
         cls.gate_root = Path(cls.gate_directory.name).resolve()
-        copy_gate_root(cls.gate_root)
+        copy_gate_closure(cls.gate_root)
 
     @classmethod
     def tearDownClass(cls):

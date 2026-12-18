@@ -8,9 +8,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.test_pi_broker_snapshot import copy_gate_root, make_session, run_git
+from tests.test_pi_broker_snapshot import copy_gate_closure, make_session, run_git
 
 TIMEOUT_SECONDS = 120
+# Tracked files outside the gate closure and outside the shared manifest.
+# The fixture copy holds each one. The pin leaves each one out.
+TRACKED_OUTSIDE = ("README.md", "CHANGELOG.md", "docs/agent-policy/adoption.md",
+                   "tests/test_pi_broker_snapshot_scope.py")
 OUTSIDE_PATH = Path("cases") / "large" / "data.bin"
 OUTSIDE_BYTES = 4096
 OUTSIDE_BYTE = b"x"
@@ -47,7 +51,7 @@ class SnapshotScopeTest(unittest.TestCase):
     def setUpClass(cls):
         cls.gate_directory = tempfile.TemporaryDirectory()
         cls.gate_root = Path(cls.gate_directory.name).resolve()
-        copy_gate_root(cls.gate_root)
+        copy_gate_closure(cls.gate_root, TRACKED_OUTSIDE)
         outside = cls.gate_root / OUTSIDE_PATH
         outside.parent.mkdir(parents=True)
         outside.write_bytes(OUTSIDE_BYTE * OUTSIDE_BYTES)
@@ -95,6 +99,10 @@ class SnapshotScopeTest(unittest.TestCase):
         stray = sorted(name for name in beyond_roots if not under_roots(name, MANIFEST_ONLY_ROOTS))
         self.assertEqual(stray, [])
         self.assertNotIn(OUTSIDE_PATH.as_posix(), digests)
+        for name in TRACKED_OUTSIDE:
+            with self.subTest(name=name):
+                self.assertTrue((self.gate_root / name).is_file())
+                self.assertNotIn(name, digests)
         manifest = json.loads((self.gate_root / "shared-files.json").read_text(encoding="utf-8"))
         declared = {name for name in manifest["shared"] if not under_roots(name, CLOSURE_ROOTS)}
         self.assertEqual(beyond_roots, declared)
