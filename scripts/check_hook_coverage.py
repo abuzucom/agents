@@ -838,8 +838,13 @@ def submit_available_shards(
 def collect_completed_results(
     completed_futures: set,
     active_futures: dict,
+    timings: list | None = None,
 ) -> str:
-    """Record completed futures and return the first actionable failure."""
+    """Record completed futures and return the first actionable failure.
+
+    Each shard that reports a result appends (label, elapsed seconds) to
+    `timings` when the caller passes a list.
+    """
     for completed_future in completed_futures:
         details = active_futures.pop(completed_future)
         label, _import_name, _is_exclusive, shard_timeout = details
@@ -849,6 +854,8 @@ def collect_completed_results(
         # MemoryError. Each one becomes a reported shard failure.
         except Exception as error:
             return f"{label} worker failed before reporting a result: {error}"
+        if timings is not None:
+            timings.append((label, shard_result.elapsed))
         problem = record_result(shard_result, shard_timeout)
         if problem:
             return problem
@@ -858,8 +865,13 @@ def collect_completed_results(
 def run_test_shards(root: str, environment: dict,
                     workers: int = DEFAULT_WORKERS,
                     timeout: float = TEST_SHARD_TIMEOUT_SECONDS,
-                    test_shards: list[tuple[str, str]] | None = None) -> list[str]:
-    """Run traced test classes concurrently and return worker problems."""
+                    test_shards: list[tuple[str, str]] | None = None,
+                    timings: list | None = None) -> list[str]:
+    """Run traced test classes concurrently and return worker problems.
+
+    A `timings` list receives (label, elapsed seconds) for every shard that
+    reports a result.
+    """
     test_shards = _validated_test_shards(root, workers, timeout, test_shards)
     exclusive_shards = deque(
         shard for shard in test_shards
@@ -876,7 +888,7 @@ def run_test_shards(root: str, environment: dict,
     try:
         return _drive_test_shards(
             executor, ordinary_shards, exclusive_shards, worker_count,
-            shard_arguments)
+            shard_arguments, timings)
     finally:
         # Every result is collected before this point. Waiting here would let one stuck
         # worker thread hang the run after its process was terminated.
@@ -909,7 +921,8 @@ def _coverage_environment(root: str, environment: dict) -> dict:
 
 def _drive_test_shards(executor: concurrent.futures.Executor,
                        ordinary_shards: deque, exclusive_shards: deque,
-                       worker_count: int, shard_arguments: tuple) -> list[str]:
+                       worker_count: int, shard_arguments: tuple,
+                       timings: list | None = None) -> list[str]:
     """Submit and collect shards until all finish or one reports a problem."""
     process_registry = shard_arguments[-1]
     active_futures = {}
@@ -926,7 +939,7 @@ def _drive_test_shards(executor: concurrent.futures.Executor,
             print("hook coverage: %d test shards remain" % remaining_count,
                   file=sys.stderr, flush=True)
             continue
-        problem = collect_completed_results(completed_futures, active_futures)
+        problem = collect_completed_results(completed_futures, active_futures, timings)
         if problem:
             process_registry.terminate_all_processes()
             for active_future in active_futures:
