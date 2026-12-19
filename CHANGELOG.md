@@ -14,6 +14,14 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.85.4] (2026-12-19)
+
+### Fixed
+- `tests/test_npm_view_overlong_operand.py` checks that an overlong
+  `npm view` option or field denies and that the reason names it without
+  its text. The hook coverage check reported the overlong branch of
+  `_quoted_operand` in `hooks/_command_execution_gate.py` as unreached.
+
 ## [2.85.3] (2026-12-17)
 
 ### Added
