@@ -14,9 +14,29 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.84.0] (2026-12-17)
+## [2.85.1] (2026-12-17)
 
 ### Added
+- The pi extension ships in this repository and loads by default in a
+  trusted checkout (issue #309). `integrations/pi/` holds a byte-exact copy
+  of `agents-gate.ts`, `agents-gate.test.ts`, and the README from
+  `abuzucom/pi-neapple-pizza` commit
+  `65f441a5f3f872fddaee7dd72d06fe15bdcfc17b`. `integrations/pi/pin.json`
+  names that commit and the SHA-256 digest of each file.
+  `scripts/check_pi_extension_pin.py` fails on an extra, missing, changed,
+  or symlinked file. It also fails when the manifest names a source other
+  than `abuzucom/pi-neapple-pizza`. `tests/test_check_pi_extension_pin.py`
+  backs it.
+  `.pi/settings.json` lists `../integrations/pi/agents-gate.ts`. pi
+  resolves that path from `.pi/`. The `pi-extension` job in
+  `.github/workflows/sync-check.yml` runs the pin check and
+  `node --test integrations/pi/agents-gate.test.ts` on Linux, macOS, and
+  Windows with `actions/setup-node` v5.0.0 pinned by SHA. The `check-sync`
+  job also runs the pin check. `.gitattributes` keeps LF endings below
+  `integrations/pi/` and `.pi/`. `hooks/workflow-scripts.txt` lists the
+  pin check as `consent-read`. `docs/gate-internals.md` covers the trust
+  prompt, `--no-approve`, `--no-extensions`, the session start notice,
+  and the rule that an extension change lands in both repositories.
 - The project `.pi/` directory joins the protected gate inventory (issue
   #309). pi loads `.pi/settings.json` and `.pi/extensions/` after project
   trust. A write there decides whether the pi gates load.
@@ -50,6 +70,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the field allowlist, the program file names, and the denial reason as
   literals. It runs every command table through each hook client and the
   pi adapter.
+
+### Changed
+- `scripts/prose_bans.txt` adds one global entry. The entry bans a phrase
+  that restates an unchanged ask verdict. `test_configured_entry_scopes`
+  in `tests/test_prose_policy.py` lists the new entry with human sign-off
+  under Rule 3.
 
 ### Fixed
 - `broker/` receives the binary merge driver (issue #316).
