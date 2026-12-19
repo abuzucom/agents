@@ -14,20 +14,9 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.85.0] (2026-12-17)
+## [2.84.0] (2026-12-17)
 
 ### Added
-- `scripts/run_tests.py` prints a timing summary after the shards stop. The
-  first line states the measured shard count, the summed shard seconds,
-  the shard wall seconds, and the average busy workers. A measured shard
-  reported a result. Shard wall seconds exclude discovery. The next lines
-  list the 25 slowest shards, slowest first. A run with failing shards
-  prints the summary too. A discovery error stops the run before any
-  shard starts and prints no summary. `run_suite` and `run_test_shards`
-  in `scripts/check_hook_coverage.py` take an optional `timings` list that
-  receives each shard label and its elapsed seconds. Existing calls
-  behave as before. `tests/test_shard_timing_summary.py` covers the
-  format and the collection of every shard, failures included.
 - The project `.pi/` directory joins the protected gate inventory (issue
   #309). pi loads `.pi/settings.json` and `.pi/extensions/` after project
   trust. A write there decides whether the pi gates load.
