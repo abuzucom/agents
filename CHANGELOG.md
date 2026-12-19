@@ -14,7 +14,15 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.85.1] (2026-12-17)
+## [2.85.4] (2026-12-19)
+
+### Fixed
+- `tests/test_npm_view_overlong_operand.py` checks that an overlong
+  `npm view` option or field denies and that the reason names it without
+  its text. The hook coverage check reported the overlong branch of
+  `_quoted_operand` in `hooks/_command_execution_gate.py` as unreached.
+
+## [2.85.3] (2026-12-17)
 
 ### Added
 - The pi extension ships in this repository and loads by default in a
@@ -76,6 +84,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   that restates an unchanged ask verdict. `test_configured_entry_scopes`
   in `tests/test_prose_policy.py` lists the new entry with human sign-off
   under Rule 3.
+- The `npm view` operand denial names the first rejected operand before
+  the accepted shape and field list. The message names a disallowed
+  option, a missing package, an overlong or invalid package spec, a
+  missing field, or an unlisted field. An echoed operand passes through
+  `sanitize`. An operand longer than 214 characters is not echoed. The
+  allow and deny set stays the same.
 
 ### Fixed
 - `broker/` receives the binary merge driver (issue #316).
@@ -121,6 +135,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   sets `LC_ALL=C`. Git translates its messages. The fixed locale keeps the
   Git error text that `test_failed_git_reports_stderr` checks the same on
   every machine (issue #305).
+- Every write to a `.npmrc` asks first. The npm view gate exempts the home
+  `.npmrc` from its ancestor walk. A write to that file could otherwise
+  redirect the registry for a later `npm view` with no prompt.
+  `profile_verdict` in `hooks/_gate_core.py` asks for Bash and PowerShell
+  writes and redirects that name a `.npmrc`. `hooks/require_consent.py`
+  asks for a file tool write to any `.npmrc`, inside or outside the
+  repository. `tests/test_npmrc_write_gate.py` backs both.
+- Writes to shell startup files and `.npmrc` ask through every gate. The
+  CMD gate in `hooks/block_destructive_cmd.py` now runs `profile_verdict`.
+  `profile_verdict` also reads the target operand of PowerShell write
+  cmdlets such as `Set-Content` and CMD `copy`, `move`, and `xcopy`.
+  `hooks/require_consent.py` asks for a file tool write to a shell startup
+  file such as `~/.bashrc`. `tests/test_startup_file_write_gates.py`
+  backs the change.
 
 ## [2.82.19] (2026-12-16)
 
