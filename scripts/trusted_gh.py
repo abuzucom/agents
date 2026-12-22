@@ -163,6 +163,20 @@ ISSUE_REST_OPTIONS = frozenset((COMMENT_BODY_OPTION, ISSUE_TITLE_OPTION))
 ISSUE_STDIN_BODY = "-"
 ISSUE_EDIT_PREFIX_LENGTH = 3
 ISSUE_CREATE_PREFIX_LENGTH = 2
+# Agents in adopting checkouts file issues upstream in these core
+# repositories. gh sends `issue create --repo` over GraphQL, so the REST
+# create shape also accepts one target from this list. Matching ignores case
+# like GitHub does. Other targets keep the unmapped gh path.
+UPSTREAM_ISSUE_REPOSITORIES = (
+    "abuzucom/agents",
+    "abuzucom/agents-personas",
+    "abuzucom/pi-neapple-pizza",
+    "abuzucom/portableops",
+)
+UPSTREAM_ISSUE_TARGETS = {name.lower(): name for name in UPSTREAM_ISSUE_REPOSITORIES}
+ISSUE_REPOSITORY_OPTION = "--repo"
+ISSUE_REPOSITORY_OPTIONS = frozenset((ISSUE_REPOSITORY_OPTION, "-R"))
+ISSUE_CREATE_OPTIONS = ISSUE_REST_OPTIONS | ISSUE_REPOSITORY_OPTIONS
 # `gh pr create`, `gh pr edit`, `gh issue close`, and `gh issue reopen` also
 # call GraphQL. Their exact shapes below run over REST. Rule 5 allows only
 # draft pull requests, so the create shape requires `--draft`.
@@ -180,13 +194,14 @@ BODY_FILE_INLINE_PREFIX = COMMENT_BODY_OPTION + "="
 # path. A write shape with a relative body that leaves the REST mapping
 # fails closed. Each rule holds the accepted options and the required ones.
 RELATIVE_DRAFT_FORMS = {
-    ("issue", "create"): "issue create --title <text> --body-file .comment-drafts/<file>",
+    ("issue", "create"): ("issue create --title <text> --body-file .comment-drafts/<file> "
+                          "[--repo <core repository>]"),
     ("issue", "edit"): "issue edit <n> --body-file .comment-drafts/<file> [--title <text>]",
     ("pr", "create"): "pr create --draft --title <text> --body-file .comment-drafts/<file>",
     ("pr", "edit"): "pr edit <n> --body-file .comment-drafts/<file> [--title <text>]",
 }
 RELATIVE_DRAFT_RULES = {
-    ("issue", "create"): (ISSUE_REST_OPTIONS, (ISSUE_TITLE_OPTION,)),
+    ("issue", "create"): (ISSUE_CREATE_OPTIONS, (ISSUE_TITLE_OPTION,)),
     ("issue", "edit"): (ISSUE_REST_OPTIONS, ()),
     ("pr", "create"): (PR_CREATE_OPTIONS | {PR_DRAFT_FLAG}, (PR_DRAFT_FLAG, ISSUE_TITLE_OPTION)),
     ("pr", "edit"): (ISSUE_REST_OPTIONS, ()),
@@ -934,14 +949,21 @@ class IssueBodyError(RestWriteError):
     """A mapped issue command named a body file that the draft rules refuse."""
 
 
-def _issue_rest_options(options: list[str]) -> dict | None:
-    """Return option values when every token is one approved option pair, else None."""
+def _issue_rest_options(options: list[str], accepted: frozenset = ISSUE_REST_OPTIONS) -> dict | None:
+    """Return option values when every token is one accepted option pair, else None.
+
+    `-R` and `--repo` share one key, so naming the target twice in either
+    spelling counts as a repeat.
+    """
     values = {}
     for index in range(0, len(options), 2):
         name = options[index]
-        if name not in ISSUE_REST_OPTIONS or name in values or index + 1 >= len(options):
+        if name not in accepted or index + 1 >= len(options):
             return None
-        values[name] = options[index + 1]
+        key = ISSUE_REPOSITORY_OPTION if name in ISSUE_REPOSITORY_OPTIONS else name
+        if key in values:
+            return None
+        values[key] = options[index + 1]
     if values.get(COMMENT_BODY_OPTION, ISSUE_STDIN_BODY) == ISSUE_STDIN_BODY:
         return None
     return values
@@ -956,11 +978,21 @@ def _issue_rest_shape(arguments: list[str]) -> tuple[str, str, dict] | None:
             return None
         return "PATCH", f"/{int(number)}", options
     if arguments[:2] == ["issue", "create"]:
-        options = _issue_rest_options(arguments[ISSUE_CREATE_PREFIX_LENGTH:])
+        options = _issue_rest_options(arguments[ISSUE_CREATE_PREFIX_LENGTH:], ISSUE_CREATE_OPTIONS)
         if options is None or ISSUE_TITLE_OPTION not in options:
+            return None
+        if ISSUE_REPOSITORY_OPTION in options and _upstream_issue_target(options) is None:
             return None
         return "POST", "", options
     return None
+
+
+def _upstream_issue_target(options: dict) -> str | None:
+    """Return the canonical core repository the options name, else None."""
+    target = options.get(ISSUE_REPOSITORY_OPTION)
+    if target is None:
+        return None
+    return UPSTREAM_ISSUE_TARGETS.get(target.lower())
 
 
 def issue_rest_request(repo_root, arguments: list[str]) -> tuple[list[str], str] | None:
@@ -977,7 +1009,7 @@ def issue_rest_request(repo_root, arguments: list[str]) -> tuple[list[str], str]
     payload = {"body": _read_rest_body(repo_root, options[COMMENT_BODY_OPTION])}
     if ISSUE_TITLE_OPTION in options:
         payload["title"] = options[ISSUE_TITLE_OPTION]
-    return _rest_call(repo_root, method, f"issues{suffix}", payload)
+    return _rest_call(repo_root, method, f"issues{suffix}", payload, _upstream_issue_target(options))
 
 
 def _read_rest_body(repo_root, raw: str) -> str:
@@ -989,15 +1021,24 @@ def _read_rest_body(repo_root, raw: str) -> str:
     return body
 
 
-def _rest_call(repo_root, method: str, path: str, payload: dict) -> tuple[list[str], str]:
-    """Return REST CLI arguments for one origin repository path and its JSON body."""
+def _rest_call(repo_root, method: str, path: str, payload: dict,
+               repository: str | None = None) -> tuple[list[str], str]:
+    """Return REST CLI arguments for one repository path and its JSON body.
+
+    The request targets `origin` unless `repository` names a validated core
+    repository.
+    """
     title = payload.get("title")
     if isinstance(title, str):
         try:
             refuse_ci_label_mention(title, _find_git_entry(Path(repo_root)).parent)
         except ValueError as error:
             raise RestWriteError(str(error)) from error
-    endpoint =f"repos/{repository_target(Path(repo_root))}/{path}"
+    if repository is not None and repository not in UPSTREAM_ISSUE_REPOSITORIES:
+        raise RestWriteError(f"a REST target other than origin must be one core repository: "
+                             f"{', '.join(UPSTREAM_ISSUE_REPOSITORIES)}")
+    target = repository or repository_target(Path(repo_root))
+    endpoint = f"repos/{target}/{path}"
     return ["api", "-X", method, endpoint, "--input", "-"], json.dumps(payload)
 
 
@@ -1152,6 +1193,26 @@ def _relative_draft_detail(command: tuple, options: list[str]) -> str:
     return "an option repeats or lacks a value"
 
 
+def _non_core_target_refusal(command: tuple, options: list[str]) -> str | None:
+    """Return the refusal for an issue create that names one non-core target, else None.
+
+    The wrapper bounds error text at MAX_REPORTED_PATH characters. This
+    message stands alone so the option, the drafts directory, and every
+    core repository fit inside that bound.
+    """
+    if command != ("issue", "create"):
+        return None
+    # Pair tokens in twos like _issue_rest_options. A `--repo` token that is
+    # another option's value then never counts as a target.
+    pairs = [(options[index], options[index + 1])
+             for index in range(0, len(options), 2)
+             if index + 1 < len(options) and options[index] in ISSUE_REPOSITORY_OPTIONS]
+    if len(pairs) != 1 or pairs[0][1].lower() in UPSTREAM_ISSUE_TARGETS:
+        return None
+    return (f"{pairs[0][0]} must name a core repository with a {COMMENT_DRAFT_DIRECTORY}/ "
+            f"body: {', '.join(UPSTREAM_ISSUE_REPOSITORIES)}")
+
+
 def _is_draft_file(repo_root, value: str) -> bool:
     """Return whether one absolute body path names a regular file directly in the drafts directory.
 
@@ -1247,6 +1308,9 @@ def refuse_relative_draft_passthrough(repo_root, arguments: list[str]) -> None:
     command, options = shape
     values = [value for value in _body_file_values(options) if value != ISSUE_STDIN_BODY]
     if any(_is_relative_body(value) for value in values):
+        refusal = _non_core_target_refusal(command, options)
+        if refusal is not None:
+            raise RestWriteError(refusal)
         detail = _relative_draft_detail(command, options)
         raise RestWriteError(f"{detail}; a relative body runs only as "
                              f"`{RELATIVE_DRAFT_FORMS[command]}`. Use that form or an absolute path")
