@@ -14,6 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.85.5] (2026-12-22)
+
+### Fixed
+- A shell write to a target with an unresolved expansion asks first.
+  `profile_verdict` in `hooks/_gate_core.py` matched only literal target
+  text. A Bash write such as `cp x ~/$NPMRC` or `echo a > $RC` named no
+  startup file or `.npmrc` before expansion and passed. The check now asks
+  when any write target holds `$` or a backtick. An expansion in a source
+  operand still passes. `tests/test_unresolved_write_targets.py` backs the
+  change.
+
 ## [2.85.4] (2026-12-19)
 
 ### Fixed

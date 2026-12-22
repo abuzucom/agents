@@ -5660,6 +5660,10 @@ SHELL_PROFILES = ("/.bashrc", "/.bash_profile", "/.bash_login",
 # A .npmrc sets the registry and token for every later npm command. The npm view
 # gate exempts the home copy, so every write to any copy asks first.
 NPM_CONFIG_FILES = ("/.npmrc",)
+# A write target that holds an expansion names no file until the shell runs.
+# The startup file check cannot rule out a shell profile or a .npmrc there.
+UNRESOLVED_WRITE_REASON = ("a write to an unresolved path, which may name a shell "
+                           "startup file or a .npmrc")
 SCHEDULE_PROGRAMS = frozenset({"crontab", "schtasks", "at"})
 FILESYSTEM_REPAIR = frozenset({"fsck", "e2fsck", "xfs_repair", "ntfsfix",
                                "chkdsk", "resize2fs", "tune2fs"})
@@ -5698,6 +5702,10 @@ def profile_verdict(program: str, args: list, redirects: list) -> tuple:
     if named:
         return "ask", (f"a write to {sanitize(named)}, which sets the npm registry and its "
                        "token for later npm commands")
+    # Only write targets count. An expansion in a source operand does not
+    # decide where the write lands.
+    if any(is_ambiguous(target) for target in _known_write_targets(program, args, redirects)):
+        return "ask", UNRESOLVED_WRITE_REASON
     return "", ""
 
 
