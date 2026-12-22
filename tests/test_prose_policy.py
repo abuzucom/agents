@@ -333,6 +333,7 @@ class VocabularyTest(unittest.TestCase):
                 "non-force",
                 "non-security",
                 "alias-resolution",
+                "ask as an ask",
                 "this session",
                 "a round",
                 "could not carry",

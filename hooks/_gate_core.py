@@ -5657,6 +5657,9 @@ SHELL_PROFILES = ("/.bashrc", "/.bash_profile", "/.bash_login",
                   "/.zshrc", "/.zshenv", "/.zprofile", "/.zlogin",
                   "/.zlogout", "/.cshrc", "/.kshrc", "/.inputrc",
                   "/.config/fish/config.fish")
+# A .npmrc sets the registry and token for every later npm command. The npm view
+# gate exempts the home copy, so every write to any copy asks first.
+NPM_CONFIG_FILES = ("/.npmrc",)
 SCHEDULE_PROGRAMS = frozenset({"crontab", "schtasks", "at"})
 FILESYSTEM_REPAIR = frozenset({"fsck", "e2fsck", "xfs_repair", "ntfsfix",
                                "chkdsk", "resize2fs", "tune2fs"})
@@ -5668,26 +5671,34 @@ MODE_PROGRAMS = frozenset({"chmod", "chown", "chgrp", "icacls", "takeown"})
 TRUNCATION_SOURCES = ("/dev/null", "nul")
 
 
-def _names_shell_profile(tokens: list) -> str:
-    """Return the shell profile a token names, or an empty string."""
+def _names_shell_profile(tokens: list, profiles: tuple = SHELL_PROFILES) -> str:
+    """Return the listed startup file a token names, or an empty string."""
     for token in tokens:
         candidate = token.strip().strip('"').strip("'").replace("\\", "/")
         lowered = candidate.lower()
         if any(lowered.endswith(profile) or lowered == profile.lstrip("/")
-               for profile in SHELL_PROFILES):
+               for profile in profiles):
             return candidate
     return ""
 
 
 def profile_verdict(program: str, args: list, redirects: list) -> tuple:
-    """Return (decision, reason) for a write to a shell startup file."""
+    """Return (decision, reason) for a write to a shell startup file or a .npmrc."""
     name = os.path.basename(program).lower()
     writes = name in ("tee", "sed", "cp", "mv", "install", "truncate", "dd")
-    named = _names_shell_profile(list(redirects) + (args if writes else []))
-    if not named:
-        return "", ""
-    return "ask", (f"a write to {sanitize(named)}, which runs at the start of "
-                   "every future shell session")
+    # PowerShell write cmdlets and CMD copy programs name their target in an
+    # operand the POSIX list above does not read.
+    targets = (list(redirects) + (args if writes else [])
+               + _known_write_targets(program, args, []))
+    named = _names_shell_profile(targets)
+    if named:
+        return "ask", (f"a write to {sanitize(named)}, which runs at the start of "
+                       "every future shell session")
+    named = _names_shell_profile(targets, NPM_CONFIG_FILES)
+    if named:
+        return "ask", (f"a write to {sanitize(named)}, which sets the npm registry and its "
+                       "token for later npm commands")
+    return "", ""
 
 
 def process_verdict(program: str, args: list) -> tuple:

@@ -70,7 +70,9 @@ include the following actions:
   than once. npm reads it as a flag wherever it sits. A `.npmrc` in the
   shell directory or any ancestor up to the file system root denies. That
   includes a `.npmrc` above the home directory. The home `.npmrc` alone
-  passes. An npm program file in the shell directory and a repository npm
+  passes. Every Bash, PowerShell, CMD, or file tool write to any `.npmrc`
+  asks first, including the home copy. The same holds for shell startup
+  files such as `~/.bashrc`. An npm program file in the shell directory and a repository npm
   on PATH also deny. A chain or pipeline keeps the opaque denial. A nested
   shell directory asks. The package name still reaches the registry without
   a prompt. The allowed fields `repository`, `repository.url`, `license`,

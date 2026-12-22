@@ -1444,11 +1444,39 @@ def _npm_view_form(tokens: list) -> bool:
     return tokens[0] == "npm" and tokens[1] in NPM_VIEW_VERBS
 
 
-def _npm_view_operands_valid(arguments: list) -> bool:
-    """Return whether the operands hold one registry package spec and allowlisted fields."""
-    spec, *fields = [argument for argument in arguments if argument != NPM_JSON_FLAG] or [""]
-    return (len(spec) <= NPM_NAME_MAX_LENGTH and bool(NPM_PACKAGE_SPEC_PATTERN.fullmatch(spec))
-            and bool(fields) and NPM_VIEW_FIELDS.issuperset(fields))
+def _quoted_operand(operand: str) -> str:
+    """Return a sanitized operand in backticks, or a generic name for an overlong one.
+
+    The bound keeps a pasted blob out of the deny message.
+    """
+    if len(operand) > NPM_NAME_MAX_LENGTH:
+        return f"An operand longer than {NPM_NAME_MAX_LENGTH} characters"
+    return f"`{core.sanitize(operand)}`"
+
+
+def _npm_view_operand_problem(arguments: list) -> str:
+    """Return a sentence naming the first rejected operand, or "" when every operand passes.
+
+    The spec pattern and the field list already reject every dash token. The
+    option check names it first and leaves the deny set unchanged.
+    """
+    operands = [argument for argument in arguments if argument != NPM_JSON_FLAG]
+    for operand in operands:
+        if operand.startswith("-"):
+            return f"{_quoted_operand(operand)} is not an allowed option. Only {NPM_JSON_FLAG} passes."
+    if not operands:
+        return "The command names no package."
+    spec, *fields = operands
+    if len(spec) > NPM_NAME_MAX_LENGTH:
+        return f"The package name is longer than {NPM_NAME_MAX_LENGTH} characters."
+    if not NPM_PACKAGE_SPEC_PATTERN.fullmatch(spec):
+        return f"{_quoted_operand(spec)} is not a registry package name with an optional version or tag."
+    if not fields:
+        return "The command names no field."
+    for field in fields:
+        if field not in NPM_VIEW_FIELDS:
+            return f"{_quoted_operand(field)} is not an allowed field."
+    return ""
 
 
 def _npm_config_path(read_base: str) -> str:
@@ -1471,8 +1499,9 @@ def _npm_config_path(read_base: str) -> str:
 
 def _npm_view_verdict(tokens: list, read_base: str, project_dir: str) -> tuple:
     """Return (decision, reason, read-only) for one standalone npm view command."""
-    if not _npm_view_operands_valid(tokens[SUBCOMMAND_ARGUMENTS_INDEX:]):
-        return "deny", f"{NPM_VIEW_SHAPE}. Pass one registry package name and listed fields.", False
+    problem = _npm_view_operand_problem(tokens[SUBCOMMAND_ARGUMENTS_INDEX:])
+    if problem:
+        return "deny", f"{problem} {NPM_VIEW_SHAPE}. Pass one registry package name and listed fields.", False
     # Without a shell cwd read_base is the unresolved root. Both sides need one spelling for the walk.
     root, read_base = os.path.realpath(project_dir), os.path.realpath(read_base)
     npm_config = _npm_config_path(read_base)

@@ -29,16 +29,18 @@ EXPECTED_FIELDS = frozenset({
     "dist.tarball", "dist.integrity",
 })
 EXPECTED_PROGRAM_FILES = ("npm", "npm.cmd", "npm.bat", "npm.exe", "npm.ps1")
-SHAPE_REASON = (
+SHAPE_TAIL = (
     "npm view <package>[@<version>] <field>... [--json] accepts these fields: bin, dependencies, "
     "dist-tags, dist.integrity, dist.tarball, engines, exports, license, main, name, peerDependencies, "
     "repository, repository.url, type, version, versions. Pass one registry package name and listed fields."
 )
-MIXED_FIELD_COMMANDS = (
-    "npm view left-pad version readme",
-    "npm view left-pad --json version description",
-    "npm view left-pad version --json readme",
-)
+# Each mixed command denies on its first unlisted field.
+MIXED_FIELD_REASONS = {
+    "npm view left-pad version readme": "`readme` is not an allowed field. " + SHAPE_TAIL,
+    "npm view left-pad --json version description": "`description` is not an allowed field. " + SHAPE_TAIL,
+    "npm view left-pad version --json readme": "`readme` is not an allowed field. " + SHAPE_TAIL,
+}
+MIXED_FIELD_COMMANDS = tuple(MIXED_FIELD_REASONS)
 DENIED_COMMANDS = INVALID_SPEC_COMMANDS + INVALID_OPTION_COMMANDS + INVALID_FIELD_COMMANDS + MIXED_FIELD_COMMANDS
 # Each client sends its own event and shell tool name to the registered command gate hook.
 HOOK_CLIENTS = (("claude", "PreToolUse", "Bash"), ("codex", "PreToolUse", "Bash"),
@@ -55,9 +57,9 @@ class NpmViewLiteralContractTest(NpmFixture):
         self.assertEqual(self.gate.NPM_PROGRAM_FILES, EXPECTED_PROGRAM_FILES)
 
     def test_mixed_fields_deny_literal_reason(self) -> None:
-        for command in MIXED_FIELD_COMMANDS:
+        for command, reason in MIXED_FIELD_REASONS.items():
             with self.subTest(command=command):
-                self.assertEqual(self.decide(command), ("deny", SHAPE_REASON))
+                self.assertEqual(self.decide(command), ("deny", reason))
 
     def test_root_program_files_deny(self) -> None:
         for name in EXPECTED_PROGRAM_FILES:

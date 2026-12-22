@@ -90,9 +90,10 @@ events. Register the check when Antigravity exposes an event after a reply.
 ## Pi
 
 Pi runs repository gates through `broker/pi_broker.py` and
-`hooks/pi_client_gate.py`. The extension at `abuzucom/pi-neapple-pizza`
-commit `65f441a5f3f872fddaee7dd72d06fe15bdcfc17b` under `integrations/pi/`
-subscribes to `session_start` and `tool_call` only. The broker log
+`hooks/pi_client_gate.py`. The extension in `integrations/pi/` is a pinned
+copy of `abuzucom/pi-neapple-pizza` commit
+`65f441a5f3f872fddaee7dd72d06fe15bdcfc17b`. It subscribes to
+`session_start` and `tool_call` only. The broker log
 `decisions.jsonl` records the tool name, decision, and reason of each call.
 It holds no tool output.
 
@@ -140,10 +141,11 @@ This shape needs changes in three places:
 
 - a new `--event reply` mode in `hooks/pi_client_gate.py`
 - a broker request type in `broker/pi_broker.py`
-- an `agent_before_settle` handler in the extension repository
+- an `agent_before_settle` handler in the extension
 
 The `hooks/pi_client_gate.py` change edits a protected file under Rule 22.
-The extension change needs a pin update in this repository.
+The extension change lands in both `abuzucom/pi-neapple-pizza` and
+`integrations/pi/`. The copy here then pins the commit that holds it.
 
 ## Remaining limits
 
