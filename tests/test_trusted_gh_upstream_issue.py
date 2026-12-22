@@ -186,6 +186,60 @@ class NonCoreTargetRefusalTest(UpstreamIssueHarness):
         self.assertIn("error: --assignee is outside the REST form", stderr)
         self.assertNotIn("must name a core repository", stderr)
 
+    def test_mixed_spelling_repeat_refused(self):
+        # `--repo` and `-R` share one key, so the second spelling is a repeat.
+        argv = issue_create("--repo", UPSTREAM, "-R", "abuzucom/portableops")
+        code, _stdout, stderr = self.run_wrapper(argv)
+        self.assertEqual(code, USAGE_EXIT_CODE)
+        self.assertEqual(self.calls, [])
+        self.assertIn("error: an option repeats or lacks a value", stderr)
+        self.assertNotIn("must name a core repository", stderr)
+
+    def test_no_target_gets_generic_refusal(self):
+        argv = issue_create("--assignee", "someone")
+        code, _stdout, stderr = self.run_wrapper(argv)
+        self.assertEqual(code, USAGE_EXIT_CODE)
+        self.assertEqual(self.calls, [])
+        self.assertIn("error: --assignee is outside the REST form", stderr)
+        self.assertNotIn("must name a core repository", stderr)
+
+    def test_valueless_target_gets_generic_refusal(self):
+        argv = [*issue_create(), "--repo"]
+        code, _stdout, stderr = self.run_wrapper(argv)
+        self.assertEqual(code, USAGE_EXIT_CODE)
+        self.assertEqual(self.calls, [])
+        self.assertIn("error: an option repeats or lacks a value", stderr)
+        self.assertNotIn("must name a core repository", stderr)
+
+    def test_absolute_body_core_target_refused(self):
+        # The REST form reads only `.comment-drafts/<name>`. An absolute body
+        # with a core target fails closed and never reaches gh over GraphQL.
+        absolute_body = str(self.root / trusted_gh.COMMENT_DRAFT_DIRECTORY / "body.md")
+        argv = ["issue", "create", "--repo", UPSTREAM, "--title", ISSUE_TITLE,
+                "--body-file", absolute_body]
+        code, _stdout, stderr = self.run_wrapper(argv)
+        self.assertEqual(code, USAGE_EXIT_CODE)
+        self.assertEqual(self.calls, [])
+        self.assertIn("error: comment body file must be .comment-drafts/<name>", stderr)
+
+
+class UpstreamRestCallTargetTest(unittest.TestCase):
+    """The REST call builder accepts only a core repository as its target."""
+
+    def test_non_core_override_refused(self):
+        with patch.object(trusted_gh, "repository_target", return_value=ORIGIN_REPOSITORY), \
+                patch.object(trusted_gh, "refuse_ci_label_mention", return_value=None):
+            with self.assertRaises(trusted_gh.RestWriteError):
+                trusted_gh._rest_call(REPOSITORY_ROOT, "POST", "issues", {"title": "T"},
+                                      NON_CORE_REPOSITORY)
+
+    def test_core_override_builds_endpoint(self):
+        with patch.object(trusted_gh, "repository_target", return_value=ORIGIN_REPOSITORY), \
+                patch.object(trusted_gh, "refuse_ci_label_mention", return_value=None):
+            arguments, _body = trusted_gh._rest_call(REPOSITORY_ROOT, "POST", "issues",
+                                                     {"title": "T"}, UPSTREAM)
+        self.assertEqual(arguments, create_call(UPSTREAM))
+
 
 class UpstreamIssueGateVerdictTest(unittest.TestCase):
     """The command gate routes an upstream issue create to consent."""

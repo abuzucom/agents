@@ -14,6 +14,20 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.86.5] (2026-12-22)
+
+### Fixed
+- `scripts/trusted_gh.py` `_rest_call` checks its target override against
+  `UPSTREAM_ISSUE_REPOSITORIES`. A target outside that list exits 2. The
+  request still targets `origin` without an override.
+- `tests/test_trusted_gh_upstream_issue.py` covers a repeated target in
+  mixed spellings, an issue create with no target, a target with no
+  value, and a core target with an absolute body. Each refuses with exit
+  2 and starts no `gh` process.
+- `tests/test_sync_error_reason.py` covers `describe_sync_error`. An
+  OSError reports only its error text. A copy failure with an absolute
+  path in the OSError names the copy and the reason without the path.
+
 ## [2.86.4] (2026-12-17)
 
 ### Added

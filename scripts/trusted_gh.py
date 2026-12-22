@@ -1034,6 +1034,9 @@ def _rest_call(repo_root, method: str, path: str, payload: dict,
             refuse_ci_label_mention(title, _find_git_entry(Path(repo_root)).parent)
         except ValueError as error:
             raise RestWriteError(str(error)) from error
+    if repository is not None and repository not in UPSTREAM_ISSUE_REPOSITORIES:
+        raise RestWriteError(f"a REST target other than origin must be one core repository: "
+                             f"{', '.join(UPSTREAM_ISSUE_REPOSITORIES)}")
     target = repository or repository_target(Path(repo_root))
     endpoint = f"repos/{target}/{path}"
     return ["api", "-X", method, endpoint, "--input", "-"], json.dumps(payload)
