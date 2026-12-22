@@ -14,6 +14,36 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.86.0] (2026-12-22)
+
+### Added
+- `scripts/trusted_gh.py run issue create` accepts `--repo <core>` or
+  `-R <core>` in its REST form. `<core>` names `abuzucom/agents`,
+  `abuzucom/agents-personas`, `abuzucom/pi-neapple-pizza`, or
+  `abuzucom/portableops`. Agents in adopting checkouts file issues
+  upstream from sessions that block GraphQL. Other targets keep the
+  unmapped `gh` path. The command gate routes each upstream issue to
+  consent. `tests/test_trusted_gh_upstream_issue.py` backs the form.
+
+### Fixed
+- The `scripts/trusted_gh.py` refusal for a non-core issue target reads
+  option and value pairs in twos like the REST parser. A `--repo` token
+  that is the value of another option does not count as a target. The
+  refusal fits the wrapper's 200 character error bound.
+- `scripts/trusted_gh.py` `_rest_call` checks its target override against
+  `UPSTREAM_ISSUE_REPOSITORIES`. A target outside that list exits 2. The
+  request targets `origin` without an override.
+- `tests/test_trusted_gh_upstream_issue.py` covers a repeated target in
+  mixed spellings, an issue create with no target, a target with no
+  value, and a core target with an absolute body. Each refuses with exit
+  2 and starts no `gh` process. The refusal tests check the error text.
+- `scripts/sync.py` names the failing path and the reason when a sync
+  fails. A policy over the size limit prints the size reason, the stale
+  copies, and a pointer to `python scripts/check_policy_size.py`. Path
+  and copy failures name the path and the error reason. An OSError
+  reports only its error text. No absolute path reaches the output.
+  `tests/test_sync_error_reason.py` backs the messages.
+
 ## [2.85.4] (2026-12-19)
 
 ### Fixed
