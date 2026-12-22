@@ -136,6 +136,19 @@ class TimingCollectionTest(unittest.TestCase):
             f"{SUMMARY_PREFIX} 1 measured shards, {elapsed:.1f} worker-seconds, "))
         self.assertEqual(summary[1], f"{SUMMARY_PREFIX} {elapsed:.1f}s test_single.py::Single")
 
+    def test_discovery_error_prints_no_summary(self):
+        output = io.StringIO()
+        errors = io.StringIO()
+        timings = []
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            result = run_tests.run_suite(
+                str(self.root), workers=1, timeout=SUITE_TIMEOUT_SECONDS,
+                timings=timings)
+        self.assertEqual(result, 1)
+        self.assertEqual(timings, [])
+        self.assertNotIn(SUMMARY_PREFIX, output.getvalue())
+        self.assertIn("test discovery failed", errors.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
