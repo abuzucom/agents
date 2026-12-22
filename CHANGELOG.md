@@ -14,9 +14,10 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.86.0] (2026-12-22)
+## [2.87.0] (2026-12-22)
 
 ### Added
+- `scripts/prose_bans.txt` bans four more entries in the global section.
 - `scripts/trusted_gh.py run issue create` accepts `--repo <core>` or
   `-R <core>` in its REST form. `<core>` names `abuzucom/agents`,
   `abuzucom/agents-personas`, `abuzucom/pi-neapple-pizza`, or
