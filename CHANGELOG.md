@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.86.0] (2026-12-22)
+## [2.86.1] (2026-12-22)
 
 ### Added
 - `scripts/run_tests.py` prints a timing summary after the shards stop. The
@@ -27,7 +27,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   in `scripts/check_hook_coverage.py` take an optional `timings` list that
   receives each shard label and its elapsed seconds. Existing calls
   behave as before. `tests/test_shard_timing_summary.py` covers the
-  format and the collection of every shard, failures included.
+  format and the collection of every shard, failures included. The
+  failing synthetic shard sleeps before it fails. The test requires a
+  recorded time of at least that sleep. The printed shard line must equal
+  the line built from the recorded elapsed time.
 
 ## [2.85.4] (2026-12-19)
 

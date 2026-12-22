@@ -21,6 +21,8 @@ WALL_SECONDS = 2.0
 LISTED_LIMIT = 1
 # The slow synthetic class sleeps this long, so its recorded time must reach it.
 SLOW_SHARD_SLEEP_SECONDS = 1.0
+# The failing synthetic class sleeps this long before it fails.
+FAILED_SHARD_SLEEP_SECONDS = 0.5
 SUMMARY_PREFIX = run_tests.TIMING_SUMMARY_PREFIX
 
 
@@ -95,9 +97,11 @@ class TimingCollectionTest(unittest.TestCase):
     def test_failed_shard_records_time(self):
         self.write_test(
             "test_failure.py",
-            "import unittest\n\n"
+            "import time\nimport unittest\n\n"
             "class Failure(unittest.TestCase):\n"
-            "    def test_failure(self):\n        self.fail('expected failure')\n",
+            "    def test_failure(self):\n"
+            f"        time.sleep({FAILED_SHARD_SLEEP_SECONDS})\n"
+            "        self.fail('expected failure')\n",
         )
         timings = []
         result = run_tests.run_suite(
@@ -105,7 +109,8 @@ class TimingCollectionTest(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertEqual([label for label, _elapsed in timings],
                          ["test_failure.py::Failure"])
-        self.assertGreater(timings[0][1], 0.0)
+        self.assertGreaterEqual(timings[0][1], FAILED_SHARD_SLEEP_SECONDS)
+        self.assertLess(timings[0][1], SUITE_TIMEOUT_SECONDS)
 
     def test_suite_prints_timing_summary(self):
         self.write_test(
@@ -115,15 +120,21 @@ class TimingCollectionTest(unittest.TestCase):
             "    def test_single(self):\n        self.assertTrue(True)\n",
         )
         output = io.StringIO()
+        timings = []
         with contextlib.redirect_stdout(output):
             result = run_tests.run_suite(
-                str(self.root), workers=1, timeout=SUITE_TIMEOUT_SECONDS)
+                str(self.root), workers=1, timeout=SUITE_TIMEOUT_SECONDS,
+                timings=timings)
         self.assertEqual(result, 0)
+        self.assertEqual([label for label, _elapsed in timings],
+                         ["test_single.py::Single"])
+        elapsed = timings[0][1]
         lines = output.getvalue().splitlines()
         summary = [line for line in lines if line.startswith(SUMMARY_PREFIX)]
         self.assertEqual(len(summary), 2)
-        self.assertTrue(summary[0].startswith(f"{SUMMARY_PREFIX} 1 measured shards, "))
-        self.assertTrue(summary[1].endswith("s test_single.py::Single"))
+        self.assertTrue(summary[0].startswith(
+            f"{SUMMARY_PREFIX} 1 measured shards, {elapsed:.1f} worker-seconds, "))
+        self.assertEqual(summary[1], f"{SUMMARY_PREFIX} {elapsed:.1f}s test_single.py::Single")
 
 
 if __name__ == "__main__":
