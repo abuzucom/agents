@@ -54,7 +54,7 @@ Adopter commit `83d3713` mirrors template commit `d5e040e`.
 - `hook-coverage-baseline.json` is the template's file, copied without
   regeneration. `--write-baseline` refuses to run as root. The adopting
   environment ran as root. Every file under `hooks/` is byte-identical. The
-  template's CI-measured baseline therefore describes that checkout.
+  template's CI-measured baseline describes that checkout.
 
 ## Declined wiring assertions
 

@@ -48,7 +48,7 @@ manifest change needs an immutable-compliance merge after review.
 This repository vendors no adapter or response validator. The engine
 supplies both from the pinned revision.
 
-Both callers set `fail_on_block: true`. A `BLOCK` verdict therefore fails the
+Both callers set `fail_on_block: true`. A `BLOCK` verdict fails the
 check. A `NEEDS-HUMAN` verdict warns and concludes neutral.
 
 A pull request from a fork receives a skipped check from the engine and no

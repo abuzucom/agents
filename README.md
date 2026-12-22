@@ -774,7 +774,7 @@ and includes a SHA-256 digest.
 
 Claude loads synchronized `CLAUDE.md` natively. Session lifecycle hooks add a
 digest notice. Built-in Explore and Plan remain enabled. Both skip
-`CLAUDE.md`. `SubagentStart` therefore injects eight numbered policy chunks
+`CLAUDE.md`. `SubagentStart` injects eight numbered policy chunks
 below the 10,000-character per-hook limit. Claude runs matching hooks in
 parallel. Its documentation does not promise aggregate chunk ordering.
 
