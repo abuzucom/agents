@@ -14,32 +14,47 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.86.5] (2026-12-22)
-
-### Fixed
-- `scripts/trusted_gh.py` `_rest_call` checks its target override against
-  `UPSTREAM_ISSUE_REPOSITORIES`. A target outside that list exits 2. The
-  request still targets `origin` without an override.
-- `tests/test_trusted_gh_upstream_issue.py` covers a repeated target in
-  mixed spellings, an issue create with no target, a target with no
-  value, and a core target with an absolute body. Each refuses with exit
-  2 and starts no `gh` process.
-- `tests/test_sync_error_reason.py` covers `describe_sync_error`. An
-  OSError reports only its error text. A copy failure with an absolute
-  path in the OSError names the copy and the reason without the path.
-
-## [2.86.4] (2026-12-17)
+## [2.86.0] (2026-12-22)
 
 ### Added
 - `scripts/trusted_gh.py run issue create` accepts `--repo <core>` or
   `-R <core>` in its REST form. `<core>` names `abuzucom/agents`,
   `abuzucom/agents-personas`, `abuzucom/pi-neapple-pizza`, or
-  `abuzucom/portableops`. Agents in adopting checkouts can now file issues
-  upstream from sessions that block GraphQL. Before this change the target
-  option left the REST form and the wrapper refused the draft body. Other
-  targets keep the unmapped `gh` path. The command gate still routes each
-  upstream issue to consent. `tests/test_trusted_gh_upstream_issue.py`
-  backs the form.
+  `abuzucom/portableops`. Agents in adopting checkouts file issues
+  upstream from sessions that block GraphQL. Other targets keep the
+  unmapped `gh` path. The command gate routes each upstream issue to
+  consent. `tests/test_trusted_gh_upstream_issue.py` backs the form.
+
+### Fixed
+- The `scripts/trusted_gh.py` refusal for a non-core issue target reads
+  option and value pairs in twos like the REST parser. A `--repo` token
+  that is the value of another option does not count as a target. The
+  refusal fits the wrapper's 200 character error bound.
+- `scripts/trusted_gh.py` `_rest_call` checks its target override against
+  `UPSTREAM_ISSUE_REPOSITORIES`. A target outside that list exits 2. The
+  request targets `origin` without an override.
+- `tests/test_trusted_gh_upstream_issue.py` covers a repeated target in
+  mixed spellings, an issue create with no target, a target with no
+  value, and a core target with an absolute body. Each refuses with exit
+  2 and starts no `gh` process. The refusal tests check the error text.
+- `scripts/sync.py` names the failing path and the reason when a sync
+  fails. A policy over the size limit prints the size reason, the stale
+  copies, and a pointer to `python scripts/check_policy_size.py`. Path
+  and copy failures name the path and the error reason. An OSError
+  reports only its error text. No absolute path reaches the output.
+  `tests/test_sync_error_reason.py` backs the messages.
+
+## [2.85.4] (2026-12-19)
+
+### Fixed
+- `tests/test_npm_view_overlong_operand.py` checks that an overlong
+  `npm view` option or field denies and that the reason names it without
+  its text. The hook coverage check reported the overlong branch of
+  `_quoted_operand` in `hooks/_command_execution_gate.py` as unreached.
+
+## [2.85.3] (2026-12-17)
+
+### Added
 - The pi extension ships in this repository and loads by default in a
   trusted checkout (issue #309). `integrations/pi/` holds a byte-exact copy
   of `agents-gate.ts`, `agents-gate.test.ts`, and the README from
@@ -99,21 +114,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   that restates an unchanged ask verdict. `test_configured_entry_scopes`
   in `tests/test_prose_policy.py` lists the new entry with human sign-off
   under Rule 3.
+- The `npm view` operand denial names the first rejected operand before
+  the accepted shape and field list. The message names a disallowed
+  option, a missing package, an overlong or invalid package spec, a
+  missing field, or an unlisted field. An echoed operand passes through
+  `sanitize`. An operand longer than 214 characters is not echoed. The
+  allow and deny set stays the same.
 
 ### Fixed
-- The `scripts/trusted_gh.py` refusal for a non-core issue target reads
-  option and value pairs in twos like the REST parser. A `--repo` token
-  that is the value of another option does not count as a target.
-  `tests/test_trusted_gh_upstream_issue.py` covers the case. Its refusal
-  tests also check the error text. The non-core refusal test pins the
-  full message and checks that it fits the wrapper's 200 character
-  error bound.
-- `scripts/sync.py` names the failing path and the reason when a sync
-  fails. A policy over the size limit prints the size reason, the stale
-  copies, and a pointer to `python scripts/check_policy_size.py`. Path
-  and copy failures name the path and the error reason. An OSError
-  reports only its error text. No absolute path reaches the output.
-  `tests/test_sync_error_reason.py` backs the messages.
 - `broker/` receives the binary merge driver (issue #316).
   `.gitattributes` named only `integrations/broker/**`. A plain merge
   could then write conflict markers into `broker/pi_broker.py`. The protected
@@ -157,6 +165,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   sets `LC_ALL=C`. Git translates its messages. The fixed locale keeps the
   Git error text that `test_failed_git_reports_stderr` checks the same on
   every machine (issue #305).
+- Every write to a `.npmrc` asks first. The npm view gate exempts the home
+  `.npmrc` from its ancestor walk. A write to that file could otherwise
+  redirect the registry for a later `npm view` with no prompt.
+  `profile_verdict` in `hooks/_gate_core.py` asks for Bash and PowerShell
+  writes and redirects that name a `.npmrc`. `hooks/require_consent.py`
+  asks for a file tool write to any `.npmrc`, inside or outside the
+  repository. `tests/test_npmrc_write_gate.py` backs both.
+- Writes to shell startup files and `.npmrc` ask through every gate. The
+  CMD gate in `hooks/block_destructive_cmd.py` now runs `profile_verdict`.
+  `profile_verdict` also reads the target operand of PowerShell write
+  cmdlets such as `Set-Content` and CMD `copy`, `move`, and `xcopy`.
+  `hooks/require_consent.py` asks for a file tool write to a shell startup
+  file such as `~/.bashrc`. `tests/test_startup_file_write_gates.py`
+  backs the change.
 
 ## [2.82.19] (2026-12-16)
 
