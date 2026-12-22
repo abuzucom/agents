@@ -28,9 +28,13 @@ UNCHANGED_VERDICT = ("", "")
 class NpmViewOperandEdgeTest(NpmFixture):
     """Pin each boundary of the package spec and field grammar."""
 
-    def shape_reason(self) -> str:
-        """Return the operand denial reason the gate names."""
-        return f"{self.gate.NPM_VIEW_SHAPE}. Pass one registry package name and listed fields."
+    def shape_reason(self, problem: str) -> str:
+        """Return the operand denial reason the gate names for one problem sentence."""
+        return f"{problem} {self.gate.NPM_VIEW_SHAPE}. Pass one registry package name and listed fields."
+
+    def spec_reason(self, spec: str) -> str:
+        """Return the denial reason for one rejected package spec."""
+        return self.shape_reason(f"`{spec}` is not a registry package name with an optional version or tag.")
 
     def assert_each(self, commands: tuple, verdict: tuple) -> None:
         """Assert every command reaches one exact verdict."""
@@ -38,14 +42,17 @@ class NpmViewOperandEdgeTest(NpmFixture):
             with self.subTest(command=command):
                 self.assertEqual(self.decide(command), verdict)
 
+    def assert_spec_denials(self, specs: tuple) -> None:
+        """Assert each package spec denies and names itself in the reason."""
+        for spec in specs:
+            with self.subTest(spec=spec):
+                self.assertEqual(self.decide(f"npm view {spec} version"), ("deny", self.spec_reason(spec)))
+
     def test_scoped_dot_version_denies(self) -> None:
-        self.assert_each(("npm view @scope/left-pad@.hidden version",
-                          "npm view @scope/left-pad@.. version"), ("deny", self.shape_reason()))
+        self.assert_spec_denials(("@scope/left-pad@.hidden", "@scope/left-pad@.."))
 
     def test_version_class_boundary_denies(self) -> None:
-        self.assert_each(("npm view left-pad@1.2.3:4 version",
-                          "npm view left-pad@1.2.3/4 version",
-                          "npm view left-pad@+1.0.0 version"), ("deny", self.shape_reason()))
+        self.assert_spec_denials(("left-pad@1.2.3:4", "left-pad@1.2.3/4", "left-pad@+1.0.0"))
 
     def test_flag_and_field_positions_allow(self) -> None:
         self.assert_each(("npm view left-pad --json version",
@@ -56,7 +63,8 @@ class NpmViewOperandEdgeTest(NpmFixture):
         at_limit = f"npm view {SCOPE_PREFIX}{'a' * name_length} version"
         past_limit = f"npm view {SCOPE_PREFIX}{'a' * (name_length + 1)} version"
         self.assertEqual(self.decide(at_limit), ("allow", ""))
-        self.assertEqual(self.decide(past_limit), ("deny", self.shape_reason()))
+        self.assertEqual(self.decide(past_limit),
+                         ("deny", self.shape_reason("The package name is longer than 214 characters.")))
 
     def test_environment_prefix_keeps_verdict(self) -> None:
         self.assertEqual(self.decide("npm_config_registry=https://example.test npm view left-pad version"),

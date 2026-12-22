@@ -72,6 +72,40 @@ INVALID_FIELD_COMMANDS = (
     "npm info left-pad readme",
     "npm show left-pad readme",
 )
+SPEC_PROBLEM = "`{}` is not a registry package name with an optional version or tag."
+OPTION_PROBLEM = "`{}` is not an allowed option. Only --json passes."
+FIELD_PROBLEM = "`{}` is not an allowed field."
+NO_PACKAGE = "The command names no package."
+NO_FIELD = "The command names no field."
+# The first rejected operand each invalid command names, stated as literals.
+OPERAND_PROBLEMS = {
+    "npm view . version": SPEC_PROBLEM.format("."),
+    "npm view _left-pad version": SPEC_PROBLEM.format("_left-pad"),
+    "npm view ./pkg version": SPEC_PROBLEM.format("./pkg"),
+    "npm show ./pkg version": SPEC_PROBLEM.format("./pkg"),
+    "npm view https://example.test/pkg version": SPEC_PROBLEM.format("https://example.test/pkg"),
+    "npm view left-pad@git+https://example.test/r version": SPEC_PROBLEM.format("left-pad@git+https://example.test/r"),
+    "npm view left-pad@file:pkg version": SPEC_PROBLEM.format("left-pad@file:pkg"),
+    "npm view left-pad@npm:other version": SPEC_PROBLEM.format("left-pad@npm:other"),
+    "npm view left-pad@.. version": SPEC_PROBLEM.format("left-pad@.."),
+    "npm view left-pad@.hidden version": SPEC_PROBLEM.format("left-pad@.hidden"),
+    "npm view Left-Pad version": SPEC_PROBLEM.format("Left-Pad"),
+    "npm view @/left-pad version": SPEC_PROBLEM.format("@/left-pad"),
+    "npm view " + "a" * (NPM_NAME_LIMIT + 1) + " version": "The package name is longer than 214 characters.",
+    "npm view left-pad version --registry https://example.test": OPTION_PROBLEM.format("--registry"),
+    "npm view left-pad version --userconfig config": OPTION_PROBLEM.format("--userconfig"),
+    "npm view left-pad version --prefix other": OPTION_PROBLEM.format("--prefix"),
+    "npm view -C other left-pad version": OPTION_PROBLEM.format("-C"),
+    "npm view left-pad version --json=false": OPTION_PROBLEM.format("--json=false"),
+    "npm view": NO_PACKAGE,
+    "npm view --json": NO_PACKAGE,
+    "npm view left-pad": NO_FIELD,
+    "npm view left-pad --json": NO_FIELD,
+    "npm view left-pad readme": FIELD_PROBLEM.format("readme"),
+    "npm view left-pad description": FIELD_PROBLEM.format("description"),
+    "npm info left-pad readme": FIELD_PROBLEM.format("readme"),
+    "npm show left-pad readme": FIELD_PROBLEM.format("readme"),
+}
 UNCHANGED_COMMANDS = (
     "npm view 'left^&calc' version",
     "cp source .npmrc && npm view left-pad version",
@@ -96,14 +130,14 @@ class NpmViewGateTest(NpmFixture):
         return nested
 
     def assert_shape_denials(self, commands: tuple) -> None:
-        """Assert each command denies with the accepted shape and field list."""
+        """Assert each command denies with its rejected operand, the shape, and the field list."""
         for command in commands:
             with self.subTest(command=command):
-                self.assertEqual(self.decide(command), ("deny", self.shape_reason()))
+                self.assertEqual(self.decide(command), ("deny", self.shape_reason(OPERAND_PROBLEMS[command])))
 
-    def shape_reason(self) -> str:
-        """Return the operand denial reason the gate names."""
-        return f"{self.gate.NPM_VIEW_SHAPE}. Pass one registry package name and listed fields."
+    def shape_reason(self, problem: str) -> str:
+        """Return the operand denial reason the gate names for one problem sentence."""
+        return f"{problem} {self.gate.NPM_VIEW_SHAPE}. Pass one registry package name and listed fields."
 
     def test_view_forms_allow_at_root(self) -> None:
         for command in ALLOWED_COMMANDS:
@@ -178,7 +212,8 @@ class NpmViewGateTest(NpmFixture):
 
     def test_shell_tools_agree(self) -> None:
         expected = [(command, ("allow", "")) for command in ALLOWED_COMMANDS]
-        expected += [(command, ("deny", self.shape_reason())) for command in INVALID_FIELD_COMMANDS]
+        expected += [(command, ("deny", self.shape_reason(OPERAND_PROBLEMS[command])))
+                     for command in INVALID_FIELD_COMMANDS]
         for command, verdict in expected:
             for tool in SHELL_TOOLS:
                 with self.subTest(command=command, tool=tool):
