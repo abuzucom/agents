@@ -14,6 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.87.1] (2026-12-23)
+
+### Added
+- `tests/test_prose_ban_entries.py` checks the four newest global entries in
+  `scripts/prose_bans.txt`. Each entry matches in prose and code. The three
+  entries with trailing punctuation skip the bare word.
+
+### Fixed
+- Five documents and this file state cause and effect again in the sentences
+  that lost a banned connective in 2.87.0.
+
 ## [2.87.0] (2026-12-22)
 
 ### Added
@@ -1207,8 +1218,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Fixed
 - The CI label exemption counts only label lines in the integrity checker
   protected paths. A label line elsewhere no longer unlocks it. A change to
-  a protected path needs the human approval label. The exemption
-  costs that approval. `tests/test_ci_label_exemption_scope.py` covers an
+  a protected path needs the human approval label. As a result,
+  the exemption costs that approval. `tests/test_ci_label_exemption_scope.py` covers an
   unprotected path, protected prefixes and files, a case variant, and a
   checker that fails to load.
 - The CI label exemption matches the label in any letter case.
@@ -2047,8 +2058,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   suite belongs to a `workflow_run` execution of the caller file.
   `security-review-pr.yml` grants `actions: read` to its resolve job.
 - The shell gates deny `git fetch` and `git pull` without `--no-tags`.
-  `fetch.pruneTags` deletes local tags under `--no-tags`. Fetch
-  also needs `--no-prune-tags`. Pull rejects that option and needs
+  `fetch.pruneTags` deletes local tags under `--no-tags`. For that
+  reason, fetch also needs `--no-prune-tags`. Pull rejects that option and needs
   `--no-prune` with no later `--prune`. The same gates deny `--tags`, `--prune-tags`, a `tag` operand, a refspec
   destination in `refs/tags/`, and a `-c` or `--config-env` override of
   `tagOpt`.
@@ -4053,13 +4064,13 @@ session start.
 - Protected policy files when the working directory belongs to another repository.
 - Closed a cross-owner gate bypass. `gh` accepts `OWNER/REPO`,
   `HOST/OWNER/REPO`, and a full URL for `--repo`. The target parser read only
-  the bare form. A URL or a target with a host prefix produced no owner,
+  the bare form. As a result, a URL or a target with a host prefix produced no owner,
   and the gate treated that as clearance. The parser now strips a scheme, any user
   information, and a leading GitHub host. An explicit `--repo` the gate cannot
   read routes to consent instead of passing.
 - Required a domain boundary on the GitHub host test. `_origin_owner` in the
   gate and the remote parser in `scripts/check_external_pr_refs.py` accepted
-  any host ending in `github.com`. A domain such as `attacker-github.com`
+  any host ending in `github.com`. As a result, a domain such as `attacker-github.com`
   supplied its path owner as the trusted origin owner. Both now
   require the host to equal `github.com` or end with `.github.com`. The checker
   splits host from path in the pattern and validates the host in code. That
@@ -4069,7 +4080,7 @@ session start.
   `.github/workflows/sync-check.yml`. Both checkers lived only in the
   `pr-checks` job of the reusable `agents-compliance.yml`. Its sole caller
   `agents-md-compliance.yml` runs only on push by design. That job's
-  `pull_request` condition is false on a push. The job skipped on
+  `pull_request` condition is false on a push. As a result, the job skipped on
   every event this repository fires. Neither checker ran in CI. The caller keeps its
   push trigger alone. `README.md` records the split.
 
@@ -4095,8 +4106,8 @@ session start.
   external act on such a repository.
 - Added `scripts/check_external_pr_refs.py`. The checker reads the pull request
   event and blocks autolinked external references in the title and body. The
-  checker reuses `scripts/prose_policy.py` code masking. A backticked
-  reference passes. The `check-sync` job of
+  checker reuses `scripts/prose_policy.py` code masking. As a result,
+  a backticked reference passes. The `check-sync` job of
   `.github/workflows/sync-check.yml` runs the checker on every pull request.
   The reusable `agents-compliance.yml` workflow carries the same step for
   adopters that call it on pull requests.

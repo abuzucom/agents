@@ -99,7 +99,7 @@ include the following actions:
   writer that runs as the same user inside the session zone falls outside
   the boundary. That writer can stage a file with `git add -f` or plant a
   `.git` entry after the check. That writer can also delete the same files
-  directly. The helper takes no index lock. A long delete would
+  directly. For that reason, the helper takes no index lock. A long delete would
   otherwise block every other session's commits. A file staged inside the
   window keeps its staged content in Git.
 - The helper deletes one operand at a time. Each deleted operand prints a
@@ -198,8 +198,8 @@ include the following actions:
   command runs. A concurrent process can replace a manifest or swap an operand
   for a symlink after that judgment. The command then reads the new target.
   A pre-execution hook cannot bind execution to the inspected bytes. Plain
-  `cat` already reads paths outside the repository without a prompt. The race
-  opens no read beyond the existing inspection commands.
+  `cat` already reads paths outside the repository without a prompt. As a
+  result, the race opens no read beyond the existing inspection commands.
 - A POSIX shell tool runs strict read program forms without a prompt. The
   forms cover `date`, `stat`, `grep`, `egrep`, `fgrep`, `file`, `nl`, `od`,
   `hexdump`, `strings`, `readlink`, `realpath`, `basename`, `dirname`, and
@@ -210,7 +210,7 @@ include the following actions:
   the `pr` program. File operands pass the checksum operand check. A
   `basename` or `dirname` operand is a name that opens no file. Those
   operands skip the operand check. The
-  tokenizer drops quotes. A glob or brace character in any token
+  tokenizer drops quotes. As a result, a glob or brace character in any token
   requests consent. Flags that write, set the clock, load a file
   as configuration, or recurse stay outside the forms. `rgrep` and `grep -r`
   ignore `.gitignore` and could read `.env` files and credentials in
@@ -418,7 +418,7 @@ or continuation claims. Codex exposes no assistant output to a stop hook.
 Codex disclosure stays unverified.
 
 The check blocks once per turn end. Claude sets `stop_hook_active` on the
-retry, and the check then lets the turn end. The retry can end
+retry, and the check then lets the turn end. As a result, the retry can end
 without a disclosure. Every Stop hook here keeps that guard. A check without
 it would trap a session that cannot produce the disclosure.
 
@@ -429,7 +429,7 @@ mode would also deny. A legitimate gated action would then fail closed. Review
 the list when Claude Code adds a mode.
 
 A broad read command triggers an infrastructure scan of up to 20000 files.
-Each hook call starts a new process. The scan cache lasts one hook
+Each hook call starts a new process. As a result, the scan cache lasts one hook
 call. A second broad read in a later call scans again.
 
 The editor tool inode walk for tests with hard links runs only when `st_nlink > 1`.
@@ -544,8 +544,8 @@ reason.
   retain platform, device, mount, and uncommon-program arms.
   Corpus rows exercise representative outcomes. The corpus avoids building
   real devices or mounts.
-- `_protected_path` uses an explicit `ntpath` cross-drive case. Linux and
-  Windows reach the same defensive `ValueError` branch.
+- `_protected_path` uses an explicit `ntpath` cross-drive case. This case lets Linux
+  and Windows reach the same defensive `ValueError` branch.
 - `_pages_deployment_path_verdict` and the added path-validation statements in
   `cloudflare_pages_verdict` retain four statements the tracer misses. The
   Cloudflare regression tests exercise these branches through direct verdicts,
@@ -612,5 +612,5 @@ represents untested code. A recorded exception requires an explanation.
 
 The baseline tool conservatively refuses baseline writes as root.
 Tests of permission modes use real files. Narrow patches at `os.open` and `os.stat`
-exercise error boundaries independently of account privileges. Windows and
-Linux record the same consent-hook branches.
+exercise error boundaries independently of account privileges. As a result,
+Windows and Linux record the same consent-hook branches.
