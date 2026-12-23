@@ -128,8 +128,11 @@ def classify_cmd_segment(command_tokens: tuple[str, ...]) -> tuple[str, str]:
         return "deny", "CMD output redirect target is missing"
     if not command_tokens:
         return core.strongest(
-            core.truncation_verdict("", [], redirects),
-            core.test_write_verdict("", [], redirects),
+            core.strongest(
+                core.truncation_verdict("", [], redirects),
+                core.test_write_verdict("", [], redirects),
+            ),
+            core.profile_verdict("", [], redirects),
         )
     program_name = normalize_cmd_program(command_tokens[0])
     arguments = command_tokens[1:]
@@ -165,6 +168,7 @@ def classify_cmd_segment(command_tokens: tuple[str, ...]) -> tuple[str, str]:
         core.protected_write_verdict(
             program_name, list(arguments), redirects, _CWD[0]),
         core.test_write_verdict(program_name, list(arguments), redirects),
+        core.profile_verdict(program_name, list(arguments), redirects),
     )
     for policy in policies:
         verdict = core.strongest(verdict, policy)

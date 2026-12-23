@@ -638,7 +638,8 @@ credential, container root, conflict marker, and local path scans still run.
 runtimes use a `sys.settrace` fallback limited to the target. The checker runs
 four test classes concurrently by default and up to 32 with
 `AGENTS_TEST_WORKERS`. It reports class starts, class results, and
-10-second progress heartbeats. Each class has a 30-second timeout.
+10-second progress heartbeats. `scripts/run_tests.py` then prints a timing
+summary with the summed shard seconds and the 25 slowest classes. Each class has a 30-second timeout.
 Resource-heavy classes have a 180-second timeout. A timeout
 terminates its test process tree and fails the check.
 `check_secrets_heuristic.py` is not an entropy-based scanner.
@@ -774,8 +775,8 @@ and includes a SHA-256 digest.
 
 Claude loads synchronized `CLAUDE.md` natively. Session lifecycle hooks add a
 digest notice. Built-in Explore and Plan remain enabled. Both skip
-`CLAUDE.md`. `SubagentStart` therefore injects eight numbered policy chunks
-below the 10,000-character per-hook limit. Claude runs matching hooks in
+`CLAUDE.md`. For that reason, `SubagentStart` injects eight numbered policy
+chunks below the 10,000-character per-hook limit. Claude runs matching hooks in
 parallel. Its documentation does not promise aggregate chunk ordering.
 
 Codex receives complete policy context on startup, resume, clear, compact, and

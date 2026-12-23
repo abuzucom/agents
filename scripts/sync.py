@@ -201,6 +201,8 @@ SUPPORTING_POLICY_FILES = ADOPTER_POLICY_FILES
 # and shared gate files. Only the source repository holds one. Adopters copy
 # this script without it, so every index step skips when the file is absent.
 DIGEST_INDEX = "policy-digests.json"
+POLICY_SIZE_COMMAND = "python scripts/check_policy_size.py"
+POLICY_SIZE_REASON = "exceeds the policy size limit"
 CHANGELOG = "CHANGELOG.md"
 POLICY_DIRECTORY = "docs/agent-policy"
 # Every adopter rewrites the orientation file, so its digest never matches.
@@ -467,6 +469,33 @@ def _atomic_copy(root: Path, source: Path, target: Path) -> None:
         temp_path.unlink(missing_ok=True)
 
 
+def describe_sync_error(error: Exception) -> str:
+    """Return a one-line failure reason without file system paths.
+
+    OSError text can carry an absolute path with a local account name, so
+    only its strerror is reported.
+    """
+    if isinstance(error, OSError):
+        reason = error.strerror or type(error).__name__
+    else:
+        reason = str(error) or type(error).__name__
+    return " ".join(reason.split())
+
+
+def _report_policy_assembly(root: Path, names: list) -> bool:
+    """Return whether the policy assembles, printing the reason when it does not."""
+    try:
+        policy_bytes(root)
+    except (OSError, RuntimeError, ValueError) as error:
+        reason = describe_sync_error(error)
+        print(f"error: cannot assemble {SOURCE} with its supporting policy for "
+              f"{', '.join(names)}: {reason}", file=sys.stderr)
+        if POLICY_SIZE_REASON in reason:
+            print(f"run: {POLICY_SIZE_COMMAND} to see each file's size", file=sys.stderr)
+        return False
+    return True
+
+
 def sync_copies(check_only: bool) -> int:
     """Copy SOURCE over each target, or with --check report stale targets.
 
@@ -474,6 +503,7 @@ def sync_copies(check_only: bool) -> int:
     """
     targets = []
     stale = []
+    name = SOURCE
     try:
         root = Path(__file__).resolve().parent.parent
         source, _ = _inspect_source(root)
@@ -482,8 +512,11 @@ def sync_copies(check_only: bool) -> int:
             targets.append((name, target))
             if not files_match(source, target):
                 stale.append(name)
-    except (OSError, RuntimeError, ValueError):
-        print("error: unsafe or inaccessible sync path", file=sys.stderr)
+    except (OSError, RuntimeError, ValueError) as error:
+        print(f"error: unsafe or inaccessible sync path {name}: "
+              f"{describe_sync_error(error)}", file=sys.stderr)
+        return 1
+    if not _report_policy_assembly(root, stale or [name for name, _ in targets]):
         return 1
 
     if check_only:
@@ -500,8 +533,9 @@ def sync_copies(check_only: bool) -> int:
                 continue
             _atomic_copy(root, source, target)
             print(f"synced {name}")
-    except (OSError, RuntimeError, ValueError):
-        print("error: sync copy failed", file=sys.stderr)
+    except (OSError, RuntimeError, ValueError) as error:
+        print(f"error: sync copy failed for {name}: {describe_sync_error(error)}",
+              file=sys.stderr)
         return 1
     if not stale:
         print("all copies already in sync")

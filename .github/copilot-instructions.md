@@ -141,7 +141,7 @@ profiles, and clones from the current operation.
 Follow the authorization procedure in `docs/agent-policy/enforcement.md`.
 Restate the exact command and every target. Wait for confirmation. Record the
 authorization, command, and execution time. Zone deletes use
-`scripts/delete_zone_path.py`. It asks.
+`scripts/delete_zone_path.py`. It requests consent.
 
 **Refuse without a prompt.** The hooks refuse the targets and command families
 listed in `docs/agent-policy/enforcement.md`.
@@ -1225,7 +1225,7 @@ human request.
 ## REST write forms
 Sessions without GraphQL run these wrapper forms over REST. Each asks:
 - `run issue edit <n> --body-file <draft> [--title <text>]`
-- `run issue create --title <text> --body-file <draft>`
+- `run issue create --title <text> --body-file <draft> [--repo <core repository>]`
 - `run issue close <n> [--reason completed|not_planned]`
 - `run issue reopen <n>`
 - `run pr create --draft --title <text> --body-file <draft> [--base <b>]`

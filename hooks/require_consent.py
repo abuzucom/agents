@@ -93,6 +93,12 @@ PROTECTED_PARTS = ("hooks", ".claude", ".git", ".agents", ".codex", ".gemini", "
 POLICY_REASON = "rewrites agent policy text that later sessions load as instructions"
 OUTSIDE_ROOT_REASON = ("creates a file outside the project root, which the "
                        "gate cannot vouch for")
+# The npm view gate exempts the home .npmrc. A write to any .npmrc asks.
+NPM_CONFIG_NAME = ".npmrc"
+NPMRC_REASON = "sets the npm registry and its token for later npm commands"
+# The shell gates ask for writes to core.SHELL_PROFILES. A file-tool write to
+# the same file asks the same way.
+PROFILE_REASON = "runs at the start of every future shell session"
 SKIP_WALK_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__"})
 MAX_INODE_WALK = 20000
 
@@ -315,7 +321,7 @@ def build_reason(target: str, reason: str) -> str:
             "AGENTS.md requires active-human approval for every policy change. "
             "Approving a plan is not authorization for this edit; consent is per act."
         )
-    if reason == OUTSIDE_ROOT_REASON:
+    if reason in (OUTSIDE_ROOT_REASON, NPMRC_REASON, PROFILE_REASON):
         return (
             f"{core.sanitize(os.path.basename(target))}: this edit {reason}. "
             "Approving a plan is not authorization for this edit; consent is per act. "
@@ -365,6 +371,10 @@ def _write_reason(payload: dict, raw: str, target: str,
     if (is_policy_path(target, project_dir)
             or is_policy_path(target, policy_root)):
         return POLICY_REASON
+    if os.path.basename(target).lower() == NPM_CONFIG_NAME:
+        return NPMRC_REASON
+    if core._names_shell_profile([target]):
+        return PROFILE_REASON
     if names_a_test(raw, target, project_dir):
         return (escape_reason(raw, target, project_dir)
                 or find_gate_reason(payload.get("tool_name", ""), target))
