@@ -53,8 +53,8 @@ Adopter commit `83d3713` mirrors template commit `d5e040e`.
 - `sync-check.yml` keeps the template job layout and drops the AgentLint step.
 - `hook-coverage-baseline.json` is the template's file, copied without
   regeneration. `--write-baseline` refuses to run as root. The adopting
-  environment ran as root. Every file under `hooks/` is byte-identical. The
-  template's CI-measured baseline therefore describes that checkout.
+  environment ran as root. Every file under `hooks/` is byte-identical. This
+  match makes the template's CI-measured baseline valid for that checkout.
 
 ## Declined wiring assertions
 
