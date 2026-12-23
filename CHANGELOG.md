@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.85.2] (2026-12-17)
+## [2.85.1] (2026-12-17)
 
 ### Added
 - The pi extension ships in this repository and loads by default in a
@@ -76,21 +76,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   that restates an unchanged ask verdict. `test_configured_entry_scopes`
   in `tests/test_prose_policy.py` lists the new entry with human sign-off
   under Rule 3.
-- Five Pi broker test modules copy only the gate closure into the
-  fixture repository. The closure holds `GATE_PATHS`,
-  `CHECKER_READ_PATHS`, and the `shared-files.json` entries. The full copy
-  held all 730 tracked files. About 540 of those files sit below `tests/`.
-  No pin reads a file there. `copy_gate_closure` and `gate_closure_paths` in
-  `tests/test_pi_broker_snapshot.py` build the copy from the broker
-  module and the manifest. The scope, manifest scope, and gate adoption
-  tests keep `copy_gate_root`. Every assertion stays the same.
-  `tests/test_gate_closure_fixture.py` checks that the copy holds the
-  tracked closure and nothing else and that a pin runs from it. It also
-  compares each broker path against the broker constants directly and
-  checks that every manifest file matches its source bytes. The pin check
-  asserts a zero exit status first. `gate_closure_paths` loads the broker
-  module once per test process. A manifest without a `shared` object
-  stops it with an error that names the manifest.
 
 ### Fixed
 - `broker/` receives the binary merge driver (issue #316).
