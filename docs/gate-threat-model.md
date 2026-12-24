@@ -73,8 +73,8 @@ include the following actions:
   passes. Every Bash, PowerShell, CMD, or file tool write to any `.npmrc`
   asks first, including the home copy. The same holds for shell startup
   files such as `~/.bashrc`. A shell write to a target with an unresolved
-  expansion, such as `~/$NPMRC`, also asks. CMD denies a `%VAR%` path
-  outright. An npm program file in the shell directory and a repository npm
+  expansion, such as `~/$NPMRC`, also requests consent. CMD denies a
+  `%VAR%` path outright. An npm program file in the shell directory and a repository npm
   on PATH also deny. A chain or pipeline keeps the opaque denial. A nested
   shell directory requests consent. The package name still reaches the registry without
   a prompt. The allowed fields `repository`, `repository.url`, `license`,
