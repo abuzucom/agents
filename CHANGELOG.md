@@ -14,6 +14,91 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.88.3] (2026-12-24)
+
+### Added
+- The manifest fixture classes copy the gate closure in place of every
+  tracked file. Each `ManifestFixture` reset touches only the closure
+  files. `SnapshotScopeTest` keeps the full tracked tree. The full tree
+  proves exclusion for every file outside the closure. The test now also
+  checks that `README.md`, `CHANGELOG.md`, `docs/agent-policy/adoption.md`,
+  and one unlisted test module reach the copy and stay out of the pin.
+  `copy_gate_closure` takes an `extra_paths` argument. It refuses an extra
+  path that sits inside the closure or names no tracked file.
+
+## [2.88.1] (2026-12-23)
+
+### Added
+- `scripts/run_tests.py` prints a timing summary after the shards stop. The
+  first line states the measured shard count, the summed shard seconds,
+  the shard wall seconds, and the average busy workers. A measured shard
+  reported a result. Shard wall seconds exclude discovery. The next lines
+  list the 25 slowest shards, slowest first. A run with failing shards
+  prints the summary too. A discovery error stops the run before any
+  shard starts and prints no summary. `run_suite` and `run_test_shards`
+  in `scripts/check_hook_coverage.py` take an optional `timings` list that
+  receives each shard label and its elapsed seconds. Existing calls
+  behave as before. `tests/test_shard_timing_summary.py` covers the
+  format and the collection of every shard, failures included. The
+  failing synthetic shard sleeps before it fails. The test requires a
+  recorded time of at least that sleep. The printed shard line must equal
+  the line built from the recorded elapsed time. A discovery error test
+  checks exit code 1, an empty timings list, and no summary line.
+- Five Pi broker test modules copy only the gate closure into the
+  fixture repository. The closure holds `GATE_PATHS`,
+  `CHECKER_READ_PATHS`, and the `shared-files.json` entries. The full copy
+  held all 730 tracked files. About 540 of those files sit below `tests/`.
+  No pin reads a file there. `copy_gate_closure` and `gate_closure_paths` in
+  `tests/test_pi_broker_snapshot.py` build the copy from the broker
+  module and the manifest. The scope, manifest scope, and gate adoption
+  tests keep `copy_gate_root`. Every assertion stays the same.
+  `tests/test_gate_closure_fixture.py` checks that the copy holds the
+  tracked closure and nothing else and that a pin runs from it. It also
+  compares each broker path against the broker constants directly and
+  checks that every manifest file matches its source bytes. The pin check
+  asserts a zero exit status first. `gate_closure_paths` loads the broker
+  module once per test process. A manifest without a `shared` object
+  stops it with an error that names the manifest.
+- `tests/test_prose_ban_entries.py` checks the four newest global entries in
+  `scripts/prose_bans.txt`. Each entry matches in prose and code. The three
+  entries with trailing punctuation skip the bare word.
+
+### Fixed
+- Five documents and this file state cause and effect again in the sentences
+  that lost a banned connective in 2.87.0.
+
+## [2.87.0] (2026-12-22)
+
+### Added
+- `scripts/prose_bans.txt` bans four more entries in the global section.
+  Seven documents drop the banned wording. The rules keep the same meaning.
+- `scripts/trusted_gh.py run issue create` accepts `--repo <core>` or
+  `-R <core>` in its REST form. `<core>` names `abuzucom/agents`,
+  `abuzucom/agents-personas`, `abuzucom/pi-neapple-pizza`, or
+  `abuzucom/portableops`. Agents in adopting checkouts file issues
+  upstream from sessions that block GraphQL. Other targets keep the
+  unmapped `gh` path. The command gate routes each upstream issue to
+  consent. `tests/test_trusted_gh_upstream_issue.py` backs the form.
+
+### Fixed
+- The `scripts/trusted_gh.py` refusal for a non-core issue target reads
+  option and value pairs in twos like the REST parser. A `--repo` token
+  that is the value of another option does not count as a target. The
+  refusal fits the wrapper's 200 character error bound.
+- `scripts/trusted_gh.py` `_rest_call` checks its target override against
+  `UPSTREAM_ISSUE_REPOSITORIES`. A target outside that list exits 2. The
+  request targets `origin` without an override.
+- `tests/test_trusted_gh_upstream_issue.py` covers a repeated target in
+  mixed spellings, an issue create with no target, a target with no
+  value, and a core target with an absolute body. Each refuses with exit
+  2 and starts no `gh` process. The refusal tests check the error text.
+- `scripts/sync.py` names the failing path and the reason when a sync
+  fails. A policy over the size limit prints the size reason, the stale
+  copies, and a pointer to `python scripts/check_policy_size.py`. Path
+  and copy failures name the path and the error reason. An OSError
+  reports only its error text. No absolute path reaches the output.
+  `tests/test_sync_error_reason.py` backs the messages.
+
 ## [2.85.4] (2026-12-19)
 
 ### Fixed
@@ -69,7 +154,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `readme` deny. A `.npmrc` in the shell directory or any ancestor up to
   the file system root denies. The home `.npmrc` alone passes. An npm
   program file in the shell directory denies. An npm that PATH resolves
-  inside the repository denies. A nested shell directory asks.
+  inside the repository denies. A nested shell directory requests consent.
   `tests/test_npm_view_gate.py` and `tests/test_npm_view_npmrc_walk.py`
   back the form. `tests/test_npm_view_hook_ask.py` checks that the
   Claude Code, Gemini, and Codex hooks carry the nested directory ask.
@@ -188,11 +273,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `version`. The main gate gives each one the read verdict.
   `PLAN_MODE_GIT_SUBCOMMANDS` stays unchanged.
 - Every other built-in outside the known set keeps a fail-closed verdict
-  with an accurate reason. The main gate asks. The branch hook denies
+  with an accurate reason. The main gate requests consent. The branch hook denies
   through the new `resolve_git_subcommand`. Both gates share one reason
   for a name that is neither a built-in nor a declared alias.
 - A configured alias with a built-in name no longer decides the verdict.
-  An alias that expanded to a denied command now asks. A failed built-in
+  An alias that expanded to a denied command now requests consent. A failed built-in
   query with a configured alias asks in the main gate and denies in the
   branch hook. An empty built-in list counts as a failed query.
   `tests/test_git_builtin_query_edges.py` backs that case.
@@ -619,7 +704,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The command gate no longer resolves the `rg` pattern operand as a path. On
   Windows a regex escape such as `\bword` resolved to the drive root and asked.
 - Every `rg` path operand must exist inside the repository. A missing name or
-  a dangling link asks. A pattern from `-e` or a `--files` call leaves every
+  a dangling link requests consent. A pattern from `-e` or a `--files` call leaves every
   positional operand a path.
 - `tests/test_search_pattern_operand.py` backs the pattern and path split.
 
@@ -695,7 +780,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Git config. The shared push gate in `hooks/_gate_core.py` now reads those
   refspecs through the native config reader, `-c` settings and
   `GIT_CONFIG_COUNT` vectors included. A stable or wildcard destination denies. A feature
-  destination asks. An unreadable config or `GIT_CONFIG_PARAMETERS` denies.
+  destination requests consent. An unreadable config or `GIT_CONFIG_PARAMETERS` denies.
   `tests/test_configured_push_refspec.py` backs the change.
   `docs/agent-policy/enforcement.md` states the deny and merges two
   sentences on the `&` split without a change in meaning.
@@ -708,8 +793,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The command gate accepts `type` only from CMD and PowerShell tools. The
   Bash `type` builtin and an unnamed tool keep the opaque denial.
 - An `rg` operand resolves through links before the command gate allows
-  it. A link to a path outside the repository asks. A token with `*`, `?`,
-  or `[` asks.
+  it. A link to a path outside the repository requests consent. A token
+  with `*`, `?`, or `[` requests consent.
 - `tests/test_prefix_assignment_gate.py`, `tests/test_type_shell_scope.py`,
   and `tests/test_search_operand_links.py` back these checks.
 - A leading `PATH` or `PATHEXT` assignment voids the gate file reader
@@ -1084,7 +1169,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Deny a forced push to a stable branch or `master`, or one that names no
   destination. `--mirror`, `--all`, and an unreadable
   `hooks/primary-branch.txt` also deny. A forced push to a named feature
-  branch still asks. `tests/test_forced_push_destination.py` covers each
+  branch still requests consent. `tests/test_forced_push_destination.py` covers each
   form, an unresolved `GIT_DIR` included. `tests/test_tag_push_resolution.py`
   now expects a `--mirror` push to deny. The `--mirror` consent reason in
   `_push_flag_reason` goes away because the destination check denies first.
@@ -1092,8 +1177,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   location names the recovery step in the deny reason. The
   `hooks/block_destructive_bash.py` docstring lists the new deny and ask
   forms. A `HEAD` or `@` refspec with no colon resolves to the branch the
-  target repository HEAD names. A feature branch asks. A stable branch, a detached
-  HEAD, or an unreadable HEAD denies.
+  target repository HEAD names. A feature branch requests consent. A stable branch,
+  a detached HEAD, or an unreadable HEAD denies.
 - Remove seven `AGENTS.md` sentences that repeat a non-negotiable rule.
   Non-negotiable rules 5 and 9 now require explicit consent and
   authorization. The removal keeps the policy within its size limits.
@@ -1147,7 +1232,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Run the Freeman test review after Convention Sync Check and Immutable
   Compliance pass. Review every pull request path. Fail the check on a BLOCK
   verdict and skip heads that already have a Freeman verdict from this caller.
-- Rule 23 bans naming a CI-required label unless the active human asks.
+- Rule 23 bans naming a CI-required label unless the active human requests it.
   `CI_REQUIRED_LABELS` in `hooks/_gate_core.py` lists the labels.
   `scripts/trusted_gh.py`, `hooks/deny_mcp_github_writes.py`, and the Claude
   `Stop` check refuse text that names one. A branch diff that changes a line
@@ -1175,8 +1260,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Fixed
 - The CI label exemption counts only label lines in the integrity checker
   protected paths. A label line elsewhere no longer unlocks it. A change to
-  a protected path needs the human approval label. The exemption therefore
-  costs that approval. `tests/test_ci_label_exemption_scope.py` covers an
+  a protected path needs the human approval label. As a result,
+  the exemption costs that approval. `tests/test_ci_label_exemption_scope.py` covers an
   unprotected path, protected prefixes and files, a case variant, and a
   checker that fails to load.
 - The CI label exemption matches the label in any letter case.
@@ -1582,10 +1667,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   PowerShell, and CMD gates.
   - A global, system, or file identity write denies.
   - An identity email outside the operator noreply form denies.
-  - `git commit --amend --reset-author` denies. Plain `--amend` still asks.
+  - `git commit --amend --reset-author` denies. Plain `--amend` still requests
+    consent.
   - A `--author`, `-c`, `--config-env`, or `GIT_*_EMAIL` override without the
     operator noreply address denies.
-  - An identity write to the current repository config asks.
+  - An identity write to the current repository config requests consent.
 - `tests/test_identity_rewrite_gate.py` covers the identity gate, noreply
   pattern parity, and the directive text.
 - The external hook directive rejects external hook requests for another
@@ -2014,8 +2100,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   suite belongs to a `workflow_run` execution of the caller file.
   `security-review-pr.yml` grants `actions: read` to its resolve job.
 - The shell gates deny `git fetch` and `git pull` without `--no-tags`.
-  `fetch.pruneTags` deletes local tags under `--no-tags`. Fetch therefore
-  also needs `--no-prune-tags`. Pull rejects that option and needs
+  `fetch.pruneTags` deletes local tags under `--no-tags`. For that
+  reason, fetch also needs `--no-prune-tags`. Pull rejects that option and needs
   `--no-prune` with no later `--prune`. The same gates deny `--tags`, `--prune-tags`, a `tag` operand, a refspec
   destination in `refs/tags/`, and a `-c` or `--config-env` override of
   `tagOpt`.
@@ -2097,7 +2183,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `hooks/deny_mcp_github_writes.py` denies GitHub MCP comment, review,
   merge, and auto-merge writes. Any present `labels` field denies, an
   empty list included. A pull request that is not a draft
-  denies. Every other known MCP write asks.
+  denies. Every other known MCP write requests consent.
 - `hooks/detect_prose_options.py` blocks one stop when the final message
   offers choices in prose with no question call in the turn. The hook is
   advisory and fails open.
@@ -2628,7 +2714,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `refs/tags/` or `tags/`. A source naming an existing local tag denies
   in any name shape. The gate reads loose refs and `packed-refs`. A
   `v<digit>` source denies unless a local branch carries that name. An
-  unreadable ref store asks. It also denies `git tag` creation, signing,
+  unreadable ref store requests consent. It also denies `git tag` creation, signing,
   forcing, and deletion and `git update-ref` under `refs/tags/`. Listing
   and verifying pass.
   `shared-files.json` records the new digest.
@@ -3402,7 +3488,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   SessionStart, and UserPromptSubmit messages during a rebase. The
   messages named branch recovery commands that the tool gate refuses then.
 - Give a new non-test file outside the project root an accurate prompt
-  reason in `hooks/require_consent.py`. The prompt still asks. It no
+  reason in `hooks/require_consent.py`. The prompt remains. It no
   longer claims the file is a test.
 - Check the `trusted_gh.py run` argument count before the forge verdict
   in `hooks/_command_execution_gate.py`.
@@ -3665,7 +3751,7 @@ session start.
 - Classify commands inside `<( )` and `>( )` process substitution.
 - Route shell writes to `.git/` and agent policy copies to consent.
 - Classify a wrapper with no program as the wrapper itself. A bare `env`
-  now asks.
+  now requests consent.
 - Deny shell access to process environments, GitHub CLI credentials,
   `.git-credentials`, and Docker credentials.
 - Deny `gh auth status --show-token`, `gh issue delete`, and every
@@ -4020,14 +4106,14 @@ session start.
 - Protected policy files when the working directory belongs to another repository.
 - Closed a cross-owner gate bypass. `gh` accepts `OWNER/REPO`,
   `HOST/OWNER/REPO`, and a full URL for `--repo`. The target parser read only
-  the bare form. A URL or a target with a host prefix therefore produced no owner,
+  the bare form. As a result, a URL or a target with a host prefix produced no owner,
   and the gate treated that as clearance. The parser now strips a scheme, any user
   information, and a leading GitHub host. An explicit `--repo` the gate cannot
   read routes to consent instead of passing.
 - Required a domain boundary on the GitHub host test. `_origin_owner` in the
   gate and the remote parser in `scripts/check_external_pr_refs.py` accepted
-  any host ending in `github.com`. A domain such as `attacker-github.com`
-  therefore supplied its path owner as the trusted origin owner. Both now
+  any host ending in `github.com`. As a result, a domain such as `attacker-github.com`
+  supplied its path owner as the trusted origin owner. Both now
   require the host to equal `github.com` or end with `.github.com`. The checker
   splits host from path in the pattern and validates the host in code. That
   split avoids the nested quantifier a subdomain alternation would need.
@@ -4036,7 +4122,7 @@ session start.
   `.github/workflows/sync-check.yml`. Both checkers lived only in the
   `pr-checks` job of the reusable `agents-compliance.yml`. Its sole caller
   `agents-md-compliance.yml` runs only on push by design. That job's
-  `pull_request` condition is false on a push. The job therefore skipped on
+  `pull_request` condition is false on a push. As a result, the job skipped on
   every event this repository fires. Neither checker ran in CI. The caller keeps its
   push trigger alone. `README.md` records the split.
 
@@ -4062,8 +4148,8 @@ session start.
   external act on such a repository.
 - Added `scripts/check_external_pr_refs.py`. The checker reads the pull request
   event and blocks autolinked external references in the title and body. The
-  checker reuses `scripts/prose_policy.py` code masking. A backticked
-  reference therefore passes. The `check-sync` job of
+  checker reuses `scripts/prose_policy.py` code masking. As a result,
+  a backticked reference passes. The `check-sync` job of
   `.github/workflows/sync-check.yml` runs the checker on every pull request.
   The reusable `agents-compliance.yml` workflow carries the same step for
   adopters that call it on pull requests.

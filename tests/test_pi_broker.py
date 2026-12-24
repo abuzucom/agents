@@ -15,9 +15,9 @@ import unittest
 from pathlib import Path
 
 try:
-    from tests.test_pi_broker_snapshot import copy_gate_root
+    from tests.test_pi_broker_snapshot import copy_gate_closure
 except ImportError:
-    from test_pi_broker_snapshot import copy_gate_root
+    from test_pi_broker_snapshot import copy_gate_closure
 
 ROOT = Path(__file__).resolve().parent.parent
 COMMIT_LENGTH = 40
@@ -48,7 +48,7 @@ class BrokerStateTest(unittest.TestCase):
         # uncommitted edits in this checkout.
         cls.gate_directory = tempfile.TemporaryDirectory()
         gate_root = Path(cls.gate_directory.name).resolve()
-        copy_gate_root(gate_root)
+        copy_gate_closure(gate_root)
         cls.gate_broker = gate_root / "broker" / "pi_broker.py"
 
     @classmethod
@@ -195,7 +195,7 @@ class ChangedGateTest(unittest.TestCase):
         # directory, so one copied gate root serves the whole class.
         cls.tree_directory = tempfile.TemporaryDirectory()
         cls.tree = Path(cls.tree_directory.name).resolve()
-        copy_gate_root(cls.tree)
+        copy_gate_closure(cls.tree)
 
     @classmethod
     def tearDownClass(cls):
