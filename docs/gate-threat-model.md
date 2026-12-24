@@ -70,9 +70,11 @@ include the following actions:
   than once. npm reads it as a flag wherever it sits. A `.npmrc` in the
   shell directory or any ancestor up to the file system root denies. That
   includes a `.npmrc` above the home directory. The home `.npmrc` alone
-  passes. An npm program file in the shell directory and a repository npm
+  passes. Every Bash, PowerShell, CMD, or file tool write to any `.npmrc`
+  asks first, including the home copy. The same holds for shell startup
+  files such as `~/.bashrc`. An npm program file in the shell directory and a repository npm
   on PATH also deny. A chain or pipeline keeps the opaque denial. A nested
-  shell directory asks. The package name still reaches the registry without
+  shell directory requests consent. The package name still reaches the registry without
   a prompt. The allowed fields `repository`, `repository.url`, `license`,
   `bin`, `main`, `exports`, and `dist.tarball` carry text the package
   author writes.
@@ -97,7 +99,7 @@ include the following actions:
   writer that runs as the same user inside the session zone falls outside
   the boundary. That writer can stage a file with `git add -f` or plant a
   `.git` entry after the check. That writer can also delete the same files
-  directly. The helper therefore takes no index lock. A long delete would
+  directly. For that reason, the helper takes no index lock. A long delete would
   otherwise block every other session's commits. A file staged inside the
   window keeps its staged content in Git.
 - The helper deletes one operand at a time. Each deleted operand prints a
@@ -196,8 +198,8 @@ include the following actions:
   command runs. A concurrent process can replace a manifest or swap an operand
   for a symlink after that judgment. The command then reads the new target.
   A pre-execution hook cannot bind execution to the inspected bytes. Plain
-  `cat` already reads paths outside the repository without a prompt. The race
-  therefore opens no read beyond the existing inspection commands.
+  `cat` already reads paths outside the repository without a prompt. As a
+  result, the race opens no read beyond the existing inspection commands.
 - A POSIX shell tool runs strict read program forms without a prompt. The
   forms cover `date`, `stat`, `grep`, `egrep`, `fgrep`, `file`, `nl`, `od`,
   `hexdump`, `strings`, `readlink`, `realpath`, `basename`, `dirname`, and
@@ -208,8 +210,8 @@ include the following actions:
   the `pr` program. File operands pass the checksum operand check. A
   `basename` or `dirname` operand is a name that opens no file. Those
   operands skip the operand check. The
-  tokenizer drops quotes. A glob or brace character in any token
-  therefore requests consent. Flags that write, set the clock, load a file
+  tokenizer drops quotes. As a result, a glob or brace character in any token
+  requests consent. Flags that write, set the clock, load a file
   as configuration, or recurse stay outside the forms. `rgrep` and `grep -r`
   ignore `.gitignore` and could read `.env` files and credentials in
   `.git/config`. CMD and PowerShell bind `date` and `diff` to other commands.
@@ -416,7 +418,7 @@ or continuation claims. Codex exposes no assistant output to a stop hook.
 Codex disclosure stays unverified.
 
 The check blocks once per turn end. Claude sets `stop_hook_active` on the
-retry, and the check then lets the turn end. The retry can therefore end
+retry, and the check then lets the turn end. As a result, the retry can end
 without a disclosure. Every Stop hook here keeps that guard. A check without
 it would trap a session that cannot produce the disclosure.
 
@@ -427,7 +429,7 @@ mode would also deny. A legitimate gated action would then fail closed. Review
 the list when Claude Code adds a mode.
 
 A broad read command triggers an infrastructure scan of up to 20000 files.
-Each hook call starts a new process. The scan cache therefore lasts one hook
+Each hook call starts a new process. As a result, the scan cache lasts one hook
 call. A second broad read in a later call scans again.
 
 The editor tool inode walk for tests with hard links runs only when `st_nlink > 1`.
@@ -472,7 +474,7 @@ escapes the check, as does one that the same command defines earlier.
 
 A leading `PATH` or `PATHEXT` assignment voids the reader exemption for its
 command. An export of either variable asks in Bash and CMD. PowerShell
-`Set-Item` on either asks. A `$env:` assignment already denies as a
+`Set-Item` on either requests consent. A `$env:` assignment already denies as a
 dynamic command name. A change that a sourced script or a profile makes
 escapes these checks.
 
@@ -542,8 +544,8 @@ reason.
   retain platform, device, mount, and uncommon-program arms.
   Corpus rows exercise representative outcomes. The corpus avoids building
   real devices or mounts.
-- `_protected_path` uses an explicit `ntpath` cross-drive case. Linux and
-  Windows therefore reach the same defensive `ValueError` branch.
+- `_protected_path` uses an explicit `ntpath` cross-drive case. This case lets Linux
+  and Windows reach the same defensive `ValueError` branch.
 - `_pages_deployment_path_verdict` and the added path-validation statements in
   `cloudflare_pages_verdict` retain four statements the tracer misses. The
   Cloudflare regression tests exercise these branches through direct verdicts,
@@ -610,5 +612,5 @@ represents untested code. A recorded exception requires an explanation.
 
 The baseline tool conservatively refuses baseline writes as root.
 Tests of permission modes use real files. Narrow patches at `os.open` and `os.stat`
-exercise error boundaries independently of account privileges. Windows and
-Linux therefore record the same consent-hook branches.
+exercise error boundaries independently of account privileges. As a result,
+Windows and Linux record the same consent-hook branches.
