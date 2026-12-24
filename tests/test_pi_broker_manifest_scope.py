@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.test_pi_broker_snapshot import ROOT, copy_gate_root, run_git
+from tests.test_pi_broker_snapshot import ROOT, copy_gate_closure, run_git
 
 TIMEOUT_SECONDS = 120
 MANIFEST = "shared-files.json"
@@ -27,17 +27,18 @@ def load_module(path: Path, name: str):
 
 
 class ManifestFixture(unittest.TestCase):
-    """Share one copied gate root per class and reset it before each test.
+    """Share one copied gate closure per class and reset it before each test.
 
-    A full copy per test exceeds the Windows shard timeout. A hard reset to
-    the first commit gives each test the same starting tree.
+    A copy per test exceeds the Windows shard timeout. A hard reset to the
+    first commit gives each test the same starting tree. The closure holds
+    every file the pin reads, and each reset touches only those files.
     """
 
     @classmethod
     def setUpClass(cls):
         cls.gate_directory = tempfile.TemporaryDirectory()
         cls.gate_root = Path(cls.gate_directory.name).resolve()
-        copy_gate_root(cls.gate_root)
+        copy_gate_closure(cls.gate_root)
         cls.baseline = run_git(cls.gate_root, "rev-parse", "HEAD")
 
     @classmethod

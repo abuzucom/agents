@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The pi broker decides from a pinned snapshot and never grants consent."""
+import functools
 import importlib.util
 import io
 import json
@@ -40,10 +41,14 @@ def make_session(directory: Path) -> Path:
     return directory
 
 
-def copy_gate_root(target: Path) -> None:
-    """Copy the tracked working files of this repository into a new repository."""
-    listing = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, check=True,
-                             capture_output=True).stdout.decode("utf-8")
+def copy_tracked_files(target: Path, pathspecs: tuple = ()) -> None:
+    """Copy tracked working files below the pathspecs into a new repository.
+
+    No pathspec copies every tracked file. The copy keeps uncommitted edits
+    from this checkout and commits them in the new repository.
+    """
+    listing = subprocess.run(["git", "ls-files", "-z", "--", *pathspecs], cwd=ROOT,
+                             check=True, capture_output=True).stdout.decode("utf-8")
     for relative in filter(None, listing.split("\0")):
         source = ROOT / relative
         if not source.is_file() or source.is_symlink():
@@ -58,6 +63,56 @@ def copy_gate_root(target: Path) -> None:
     run_git(target, "commit", "-q", "-m", "test: copy gate root")
 
 
+def copy_gate_root(target: Path) -> None:
+    """Copy the tracked working files of this repository into a new repository."""
+    copy_tracked_files(target)
+
+
+@functools.cache
+def gate_closure_paths() -> tuple:
+    """Return the tracked paths that a Pi broker pin and decision read.
+
+    The broker module names the gate and checker paths. The shared manifest
+    names the files that the pin requires. The cache loads the broker module
+    once per test process.
+    """
+    spec = importlib.util.spec_from_file_location("pi_broker_closure", ROOT / "broker" / "pi_broker.py")
+    broker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(broker)
+    manifest = json.loads((ROOT / broker.SHARED_MANIFEST).read_text(encoding="utf-8"))
+    shared = manifest.get("shared") if isinstance(manifest, dict) else None
+    if not isinstance(shared, dict) or not shared:
+        raise ValueError(f"{broker.SHARED_MANIFEST} holds no 'shared' object of gate file paths. "
+                         "Repair the manifest, then run the tests again")
+    return tuple(sorted(set(broker.GATE_PATHS) | set(broker.CHECKER_READ_PATHS) | set(shared)))
+
+
+def require_outside_closure(path: str, closure: tuple) -> None:
+    """Raise ValueError unless path names one tracked file outside the closure."""
+    if any(path == entry or path.startswith(entry + "/") for entry in closure):
+        raise ValueError(f"extra path {path} sits inside the gate closure. "
+                         "Pass only tracked files outside the closure")
+    listing = subprocess.run(["git", "ls-files", "-z", "--", path], cwd=ROOT,
+                             check=True, capture_output=True).stdout.decode("utf-8")
+    if listing.split("\0")[0] != path:
+        raise ValueError(f"extra path {path} is not one tracked file. "
+                         "Pass only tracked files outside the closure")
+
+
+def copy_gate_closure(target: Path, extra_paths: tuple = ()) -> None:
+    """Copy only the tracked gate closure into a new repository.
+
+    A class that pins and decides reads no other file. A scope test passes
+    tracked files outside the closure in extra_paths to prove that the pin
+    leaves them out. Each extra path must name one tracked file outside the
+    closure. A path inside the closure would make that proof vacuous.
+    """
+    closure = gate_closure_paths()
+    for path in extra_paths:
+        require_outside_closure(path, closure)
+    copy_tracked_files(target, closure + tuple(extra_paths))
+
+
 class SnapshotFixture(unittest.TestCase):
     """Share one copied gate root across the tests of a class."""
 
@@ -65,7 +120,7 @@ class SnapshotFixture(unittest.TestCase):
     def setUpClass(cls):
         cls.gate_directory = tempfile.TemporaryDirectory()
         cls.gate_root = Path(cls.gate_directory.name).resolve()
-        copy_gate_root(cls.gate_root)
+        copy_gate_closure(cls.gate_root)
         cls.broker = cls.gate_root / "broker" / "pi_broker.py"
 
     @classmethod

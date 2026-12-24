@@ -14,7 +14,19 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.88.0] (2026-12-23)
+## [2.88.3] (2026-12-24)
+
+### Added
+- The manifest fixture classes copy the gate closure in place of every
+  tracked file. Each `ManifestFixture` reset touches only the closure
+  files. `SnapshotScopeTest` keeps the full tracked tree. The full tree
+  proves exclusion for every file outside the closure. The test now also
+  checks that `README.md`, `CHANGELOG.md`, `docs/agent-policy/adoption.md`,
+  and one unlisted test module reach the copy and stay out of the pin.
+  `copy_gate_closure` takes an `extra_paths` argument. It refuses an extra
+  path that sits inside the closure or names no tracked file.
+
+## [2.88.1] (2026-12-23)
 
 ### Added
 - `scripts/run_tests.py` prints a timing summary after the shards stop. The
@@ -32,6 +44,21 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   recorded time of at least that sleep. The printed shard line must equal
   the line built from the recorded elapsed time. A discovery error test
   checks exit code 1, an empty timings list, and no summary line.
+- Five Pi broker test modules copy only the gate closure into the
+  fixture repository. The closure holds `GATE_PATHS`,
+  `CHECKER_READ_PATHS`, and the `shared-files.json` entries. The full copy
+  held all 730 tracked files. About 540 of those files sit below `tests/`.
+  No pin reads a file there. `copy_gate_closure` and `gate_closure_paths` in
+  `tests/test_pi_broker_snapshot.py` build the copy from the broker
+  module and the manifest. The scope, manifest scope, and gate adoption
+  tests keep `copy_gate_root`. Every assertion stays the same.
+  `tests/test_gate_closure_fixture.py` checks that the copy holds the
+  tracked closure and nothing else and that a pin runs from it. It also
+  compares each broker path against the broker constants directly and
+  checks that every manifest file matches its source bytes. The pin check
+  asserts a zero exit status first. `gate_closure_paths` loads the broker
+  module once per test process. A manifest without a `shared` object
+  stops it with an error that names the manifest.
 - `tests/test_prose_ban_entries.py` checks the four newest global entries in
   `scripts/prose_bans.txt`. Each entry matches in prose and code. The three
   entries with trailing punctuation skip the bare word.
