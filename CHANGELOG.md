@@ -14,6 +14,18 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.88.2] (2026-12-24)
+
+### Added
+- The snapshot scope test and the manifest fixture classes copy the gate
+  closure in place of every tracked file. `SnapshotScopeTest` adds
+  `README.md`, `CHANGELOG.md`, `docs/agent-policy/adoption.md`, and one
+  unlisted test module through the new `extra_paths` argument of
+  `copy_gate_closure`. The test now checks that each of those files
+  reaches the copy and stays out of the pin. `copy_gate_closure` refuses
+  an extra path that sits inside the closure or names no tracked file.
+  Each `ManifestFixture` reset touches only the closure files.
+
 ## [2.88.1] (2026-12-23)
 
 ### Added
