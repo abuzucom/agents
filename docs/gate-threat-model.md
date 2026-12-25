@@ -70,8 +70,8 @@ include the following actions:
   than once. npm reads it as a flag wherever it sits. A `.npmrc` in the
   shell directory or any ancestor up to the file system root denies. That
   includes a `.npmrc` above the home directory. The home `.npmrc` alone
-  passes. Every Bash, PowerShell, CMD, or file tool write to any `.npmrc`
-  asks first, including the home copy. The same holds for shell startup
+  passes. Every Bash, PowerShell, CMD, or file tool write that names a
+  `.npmrc` in its literal target text asks first, including the home copy. The same holds for shell startup
   files such as `~/.bashrc`. A shell write to a target with an unresolved
   expansion, such as `~/$NPMRC`, also requests consent. The Bash parser
   splits a backtick substitution from the word it joins. A Bash write
