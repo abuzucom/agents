@@ -14,6 +14,23 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.89.0] (2026-12-25)
+
+### Added
+- Three checkers accept SHA-256 object IDs alongside SHA-1 object IDs. A
+  SHA-256 repository names each object with 64 hexadecimal characters.
+  `scripts/check_test_first.py` rejected a 64-character `--base` or `--head`
+  revision. It now accepts 7 to 64 hexadecimal characters.
+  `scripts/check_external_pr_refs.py` matched a commit reference of at most
+  40 characters. A 64-character reference to another owner passed. The
+  pattern now matches 7 to 64 characters. `scripts/check_action_pins.py`
+  accepts a `uses:` pin of 40 or 64 hexadecimal characters. Every other
+  length still fails. GitHub documents no 64-character pin format. A tag or
+  branch named with 64 hexadecimal characters passes the check when GitHub
+  permits such a name. The protected workflows, `scripts/sync.py`,
+  `scripts/check_compliance_tree.py`, and `broker/pi_broker.py` still accept
+  only 40 characters. `tests/test_sha256_object_ids.py` backs the change.
+
 ## [2.88.4] (2026-12-24)
 
 ### Fixed
