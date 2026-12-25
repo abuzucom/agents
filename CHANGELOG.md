@@ -25,7 +25,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `scripts/merge_checked.py` refused every checked merge. A SHA-1 repository
   failed the same way under `GIT_DEFAULT_HASH=sha256`. The scratch store now
   takes the format that `git rev-parse --show-object-format` reports for the
-  repository. `tests/test_sha256_tree_mode.py` backs the change.
+  repository. The checker sets that format through `GIT_DEFAULT_HASH` in the
+  scratch environment. A Git that lacks the variable ignores it. A format
+  name outside `sha1` and `sha256` stops the scan with an "unsupported
+  object format" error. `tests/test_sha256_tree_mode.py` and
+  `tests/test_scratch_object_format.py` back the change.
 
 ### Added
 - Three checkers accept SHA-256 object IDs alongside SHA-1 object IDs. A
