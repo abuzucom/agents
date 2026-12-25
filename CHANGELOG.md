@@ -25,7 +25,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   40 characters. A 64-character reference to another owner passed. The
   pattern now matches 7 to 64 characters. `scripts/check_action_pins.py`
   accepts a `uses:` pin of 40 or 64 hexadecimal characters. Every other
-  length still fails. The protected workflows, `scripts/sync.py`,
+  length still fails. GitHub documents no 64-character pin format. A tag or
+  branch named with 64 hexadecimal characters passes the check when GitHub
+  permits such a name. The protected workflows, `scripts/sync.py`,
   `scripts/check_compliance_tree.py`, and `broker/pi_broker.py` still accept
   only 40 characters. `tests/test_sha256_object_ids.py` backs the change.
 
