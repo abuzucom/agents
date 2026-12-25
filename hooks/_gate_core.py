@@ -5664,8 +5664,9 @@ NPM_CONFIG_FILES = ("/.npmrc",)
 # The startup file check cannot rule out a shell profile or a .npmrc there.
 UNRESOLVED_WRITE_REASON = ("a write to an unresolved path, which may name a shell "
                            "startup file or a .npmrc")
-# The Bash parser keeps each backtick substitution as one token that starts
-# with a backtick.
+# A backtick in an argument marks a command substitution. The Bash parser
+# emits an unquoted substitution as its own token. A quoted word holds the
+# backtick inside the token.
 SUBSTITUTION_MARKER = "`"
 SCHEDULE_PROGRAMS = frozenset({"crontab", "schtasks", "at"})
 FILESYSTEM_REPAIR = frozenset({"fsck", "e2fsck", "xfs_repair", "ntfsfix",
@@ -5710,10 +5711,11 @@ def profile_verdict(program: str, args: list, redirects: list) -> tuple:
     write_targets = _known_write_targets(program, args, redirects)
     if any(is_ambiguous(target) for target in write_targets):
         return "ask", UNRESOLVED_WRITE_REASON
-    # The Bash parser splits a backtick substitution from the word it joins.
-    # A target such as `pwd`/out.txt then reads as the literal /out.txt. Any
-    # substitution operand in a write command may be part of the target.
-    if write_targets and any(token.startswith(SUBSTITUTION_MARKER) for token in args):
+    # The Bash parser splits an unquoted backtick substitution from the word
+    # it joins. A target such as `pwd`/out.txt then reads as the literal
+    # /out.txt. A quoted word keeps the backtick inside one token. Any
+    # argument that holds a backtick may be part of the target.
+    if write_targets and any(SUBSTITUTION_MARKER in token for token in args):
         return "ask", UNRESOLVED_WRITE_REASON
     return "", ""
 

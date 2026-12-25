@@ -74,10 +74,13 @@ include the following actions:
   `.npmrc` in its literal target text asks first, including the home copy. The same holds for shell startup
   files such as `~/.bashrc`. A shell write to a target with an unresolved
   expansion, such as `~/$NPMRC`, also requests consent. The Bash parser
-  splits a backtick substitution from the word it joins. A Bash write
-  command with a backtick substitution in any word requests consent, a
-  source word included. A `$` expansion in a source word alone still
-  passes. In Bash the rule reads redirect targets and the write operand of
+  emits an unquoted backtick substitution as its own token and keeps no
+  record of the word it joins. A quoted word holds the backtick inside one
+  token. The gate matches a backtick at any position in any argument. A
+  Bash write command with a backtick substitution in any word requests
+  consent, a source word included. That rule adds prompts for a write with
+  a literal target, such as `` cp `pwd`/src.txt notes.txt ``. A `$`
+  expansion in a source word alone still passes. In Bash the rule reads redirect targets and the write operand of
   `tee`, `sed`, `cp`, and `mv`. An unresolved write by another program,
   such as `rsync` or `install`, stays unchecked. CMD denies a `%VAR%` path
   outright. An npm program file in the shell directory and a repository npm

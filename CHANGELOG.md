@@ -26,7 +26,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   parser splits a backtick substitution from the word it joins. A target
   such as `` `pwd`/out.txt `` read as the literal `/out.txt` and passed. A
   write command with a backtick substitution in any word now requests
-  consent, a source word included. The rule reads redirect targets and the
+  consent, a source word included. The check matches a backtick at any
+  position in an argument, including a quoted word such as
+  `` "a`pwd`.txt" ``. The rule reads redirect targets and the
   write operand of `tee`, `sed`, `cp`, and `mv`. An unresolved write by
   another program stays unchecked.
   `tests/test_unresolved_write_targets.py` backs the change.

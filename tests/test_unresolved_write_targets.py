@@ -48,6 +48,7 @@ BASH_SUBSTITUTION_WRITE_COMMANDS = (
     "cp `pwd`/src.txt notes.txt",
     "cp x out`pwd`.txt",
     "cp x `pwd`",
+    'cp "a`pwd`.txt" dest',
 )
 BASH_UNLISTED_WRITE_COMMANDS = (
     "rsync a.txt $DEST",
@@ -129,6 +130,13 @@ class UnresolvedWriteTargetTest(unittest.TestCase):
         self.assertEqual(decision, "ask")
         self.assertIn(UNRESOLVED_REASON_TEXT, reason)
         self.assertEqual(core.profile_verdict("cat", ["`pwd`", "/notes.txt"], []), ("", ""))
+
+    def test_profile_verdict_reads_joined_substitution(self):
+        # A quoted word keeps its backtick inside one token.
+        decision, reason = core.profile_verdict("cp", ["a`pwd`.txt", "dest"], [])
+        self.assertEqual(decision, "ask")
+        self.assertIn(UNRESOLVED_REASON_TEXT, reason)
+        self.assertEqual(core.profile_verdict("cat", ["a`pwd`.txt"], []), ("", ""))
 
     def test_bash_resolved_target_passes(self):
         for command in BASH_RESOLVED_WRITE_COMMANDS:

@@ -29279,7 +29279,7 @@
         "docs/gate-internals.md": "a65e4c8279e2a88fb40ad6e514e1b5f3d4b56d2f9b5d302bbe64abbdc81e4bb2",
         "hooks/_bash_parser.py": "847feca9bcff3d473e28076ef3c95378a0feac4734f820cdd9739aee7b9ced3d",
         "hooks/_cmd_parser.py": "246febca4007230c77f0980bec98ee94e14e14b21d5dddf5567101a38c7d80b3",
-        "hooks/_gate_core.py": "6a269c38d95881e4cf375c7c4c316649b62aab1fea3706b644008893b0b144e2",
+        "hooks/_gate_core.py": "82c0767a4a1f69a07ede7cc75e7de3cb47b8109b4b73f51999912786eeb5a089",
         "hooks/_git_probe.py": "14eb7cd27ecfa042b0e4be82b62810ba77af447affb15b43aa347f1229f7fa1b",
         "hooks/_platform_policy.py": "c307db1286f61fa987bf898e9ec0843b33188ea56538a24d62fa0e98a968b24e",
         "hooks/_test_runners.py": "cf8db51dac329cbda8ee74fd5897f76504697cce102057014fad03ede997b3fa",
