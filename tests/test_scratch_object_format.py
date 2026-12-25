@@ -5,10 +5,12 @@ The checker sets the format through the scratch environment. A git that
 lacks the format query echoes the query text back. A format name outside
 the supported set stops the scan with an explicit error.
 """
+import io
 import os
 import subprocess
 import sys
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
@@ -130,6 +132,59 @@ class InitCommandTest(unittest.TestCase):
         self.assertFalse(
             [argument for argument in init_commands[0]
              if argument.startswith("--object-format")])
+
+
+class CommandLineOutcomeTest(unittest.TestCase):
+    """The command line reports a format problem as one error line."""
+
+    def setUp(self):
+        self.tmp = RetryingTemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = self.tmp.name
+        self._git("init", "-q", "-b", "main")
+        Path(self.repo, "notes.txt").write_text("notes\n", encoding="utf-8")
+        self._git("add", "--", "notes.txt")
+        self._git("-c", "user.name=Test",
+                  "-c", "user.email=1+test@users.noreply.github.com",
+                  "commit", "-q", "-m", "test: add tree")
+        self.head = self._git("rev-parse", "HEAD")
+
+    def _git(self, *arguments: str) -> str:
+        """Return the output of one Git command in the fixture repository."""
+        environment = {name: value for name, value in os.environ.items()
+                       if name != DEFAULT_HASH_VARIABLE}
+        result = subprocess.run(
+            ["git", *arguments], cwd=self.repo, env=environment,
+            capture_output=True, text=True, check=True,
+        )
+        return result.stdout.strip()
+
+    def test_unknown_format_exits_cleanly(self):
+        real_git = check_conflict_markers._run_immutable_git
+
+        def answer(repo_root, arguments, *rest, **options):
+            if arguments == ["rev-parse", "--show-object-format"]:
+                return b"sha3\n"
+            return real_git(repo_root, arguments, *rest, **options)
+
+        errors = io.StringIO()
+        command_line = ["check_conflict_markers.py", "--tree", self.head, "--repo", self.repo]
+        with patch.object(check_conflict_markers, "_run_immutable_git", side_effect=answer), \
+                patch.object(sys, "argv", command_line), redirect_stderr(errors):
+            status = check_conflict_markers.main()
+        self.assertEqual(status, 1)
+        error_lines = [line for line in errors.getvalue().splitlines()
+                       if line.startswith("error:")]
+        self.assertEqual(len(error_lines), 1)
+        self.assertTrue(
+            error_lines[0].startswith("error: unsupported object format 'sha3'"),
+            error_lines[0])
+        self.assertNotIn("Traceback", errors.getvalue())
+
+    def test_unknown_query_is_echoed(self):
+        answer = check_conflict_markers._run_immutable_git(
+            self.repo, ["rev-parse", "--not-a-real-query"])
+        self.assertEqual(answer, b"--not-a-real-query\n")
 
 
 if __name__ == "__main__":
