@@ -76,7 +76,11 @@ include the following actions:
   expansion, such as `~/$NPMRC`, also requests consent. The Bash parser
   splits a backtick substitution from the word it joins. A Bash write
   command with a backtick substitution in any word requests consent, a
-  source word included. CMD denies a `%VAR%` path outright. An npm program file in the shell directory and a repository npm
+  source word included. A `$` expansion in a source word alone still
+  passes. In Bash the rule reads redirect targets and the write operand of
+  `tee`, `sed`, `cp`, and `mv`. An unresolved write by another program,
+  such as `rsync` or `install`, stays unchecked. CMD denies a `%VAR%` path
+  outright. An npm program file in the shell directory and a repository npm
   on PATH also deny. A chain or pipeline keeps the opaque denial. A nested
   shell directory requests consent. The package name still reaches the registry without
   a prompt. The allowed fields `repository`, `repository.url`, `license`,

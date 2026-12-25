@@ -21,11 +21,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `profile_verdict` in `hooks/_gate_core.py` matched only literal target
   text. A Bash write such as `cp x ~/$NPMRC` or `echo a > $RC` named no
   startup file or `.npmrc` before expansion and passed. The check now asks
-  when any write target holds `$` or a backtick. An expansion in a source
-  operand still passes. The Bash parser splits a backtick substitution from
-  the word it joins. A target such as `` `pwd`/out.txt `` read as the literal
-  `/out.txt` and passed. A write command with a backtick substitution in any
-  word now requests consent, a source word included.
+  when any write target holds `$` or a backtick. A `$` expansion in a source
+  operand alone still passes. A backtick follows a wider rule. The Bash
+  parser splits a backtick substitution from the word it joins. A target
+  such as `` `pwd`/out.txt `` read as the literal `/out.txt` and passed. A
+  write command with a backtick substitution in any word now requests
+  consent, a source word included. The rule reads redirect targets and the
+  write operand of `tee`, `sed`, `cp`, and `mv`. An unresolved write by
+  another program stays unchecked.
   `tests/test_unresolved_write_targets.py` backs the change.
 
 ### Added

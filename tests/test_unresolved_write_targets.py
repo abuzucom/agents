@@ -45,6 +45,12 @@ BASH_SUBSTITUTION_WRITE_COMMANDS = (
     "tee /a/`pwd`.log",
     "echo a > /a/`pwd`.log",
     "cp `pwd`/a.txt dest",
+    "cp `pwd`/src.txt notes.txt",
+    "cp x out`pwd`.txt",
+    "cp x `pwd`",
+)
+BASH_UNLISTED_WRITE_COMMANDS = (
+    "rsync a.txt $DEST",
 )
 BASH_SUBSTITUTION_READ_COMMANDS = (
     "cat `pwd`/notes.txt",
@@ -65,6 +71,7 @@ DIRECT_UNRESOLVED_CALLS = (
 )
 AMBIGUOUS_TOKENS = ("$RC", "~/$NPMRC", "${OUT}", "$(pwd)/out.txt", "`pwd`/out.txt")
 RESOLVED_TOKENS = ("notes.txt", "~/.npmrc", "/tmp/out.txt", "%TARGET%")
+POWERSHELL_REASON_TEXT = "expansion the gate cannot resolve"
 
 
 def read_hook_verdict(hook, tool: str, command: str) -> tuple:
@@ -76,11 +83,12 @@ def read_hook_verdict(hook, tool: str, command: str) -> tuple:
         "tool_input": {"command": command},
     }
     _code, stdout, _stderr = hook_worker(hook).invoke(payload)
-    try:
-        output = json.loads(stdout)["hookSpecificOutput"]
-    except (ValueError, KeyError):
+    # A gate that passes a command prints nothing. Any other reply must hold
+    # a complete verdict. A malformed reply raises and fails the test.
+    if not stdout.strip():
         return "", ""
-    return output.get("permissionDecision", ""), output.get("permissionDecisionReason", "")
+    output = json.loads(stdout)["hookSpecificOutput"]
+    return output["permissionDecision"], output["permissionDecisionReason"]
 
 
 class UnresolvedWriteTargetTest(unittest.TestCase):
@@ -96,7 +104,7 @@ class UnresolvedWriteTargetTest(unittest.TestCase):
     def test_bash_unresolved_source_passes(self):
         for source_command, target_command in BASH_SOURCE_TARGET_PAIRS:
             with self.subTest(command=source_command):
-                self.assertNotEqual(bash(source_command), "ask")
+                self.assertEqual(read_hook_verdict(BASH_HOOK, "Bash", source_command), ("", ""))
                 decision, reason = read_hook_verdict(BASH_HOOK, "Bash", target_command)
                 self.assertEqual(decision, "ask")
                 self.assertIn(UNRESOLVED_REASON_TEXT, reason)
@@ -111,9 +119,7 @@ class UnresolvedWriteTargetTest(unittest.TestCase):
     def test_substitution_in_read_passes(self):
         for command in BASH_SUBSTITUTION_READ_COMMANDS:
             with self.subTest(command=command):
-                decision, reason = read_hook_verdict(BASH_HOOK, "Bash", command)
-                self.assertNotEqual(decision, "ask")
-                self.assertNotIn(UNRESOLVED_REASON_TEXT, reason)
+                self.assertEqual(read_hook_verdict(BASH_HOOK, "Bash", command), ("", ""))
 
     def test_profile_verdict_reads_substitution_operand(self):
         decision, reason = core.profile_verdict("cp", ["x", "`pwd`", "/out.txt"], [])
@@ -127,9 +133,14 @@ class UnresolvedWriteTargetTest(unittest.TestCase):
     def test_bash_resolved_target_passes(self):
         for command in BASH_RESOLVED_WRITE_COMMANDS:
             with self.subTest(command=command):
-                decision, reason = read_hook_verdict(BASH_HOOK, "Bash", command)
-                self.assertNotEqual(decision, "ask")
-                self.assertNotIn(UNRESOLVED_REASON_TEXT, reason)
+                self.assertEqual(read_hook_verdict(BASH_HOOK, "Bash", command), ("", ""))
+
+    def test_unlisted_write_program_passes(self):
+        # The gate reads write targets only for listed programs. This case
+        # records that limit for a program outside the list.
+        for command in BASH_UNLISTED_WRITE_COMMANDS:
+            with self.subTest(command=command):
+                self.assertEqual(read_hook_verdict(BASH_HOOK, "Bash", command), ("", ""))
 
     def test_profile_verdict_names_unresolved_target(self):
         for program, args, redirects in DIRECT_UNRESOLVED_CALLS:
@@ -174,7 +185,7 @@ class UnresolvedWriteTargetTest(unittest.TestCase):
         decision, reason = read_hook_verdict(
             POWERSHELL_HOOK, "PowerShell", "Set-Content -Path $p -Value x")
         self.assertEqual(decision, "ask")
-        self.assertTrue(reason)
+        self.assertIn(POWERSHELL_REASON_TEXT, reason)
 
     def test_cmd_variable_target_denies(self):
         self.assertEqual(cmd("copy a.txt %TARGET%"), "deny")
