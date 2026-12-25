@@ -59,6 +59,7 @@ STAGE_FIELD_INDEX = 2
 SHORT_SHA_LENGTH = 12
 REGULAR_MODES = {"100644", "100755"}
 OBJECT_ID_PATTERN = re.compile(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\Z")
+OBJECT_FORMATS = frozenset({"sha1", "sha256"})
 # Git tree entry (mode, object type) pairs. Regular and executable files get
 # scanned. Symlinks and submodules carry no file content to scan.
 TREE_REGULAR_BLOB_TYPES = frozenset({(b"100644", b"blob"), (b"100755", b"blob")})
@@ -1049,6 +1050,22 @@ def _isolated_git_env(repo_root: str, config_root: str) -> dict:
     return env
 
 
+def _scratch_format_arguments(repo_root: str) -> list[str]:
+    """Return the init option that matches the repository object format.
+
+    The scratch store reads the repository's objects through an alternate.
+    One store names its objects by one hash algorithm, so both stores must
+    agree. A SHA-256 repository or GIT_DEFAULT_HASH otherwise differs from
+    the scratch default. A git older than 2.25 echoes the option back. That
+    git knows only SHA-1 and takes no format option.
+    """
+    raw = _run_immutable_git(repo_root, ["rev-parse", "--show-object-format"])
+    name = raw.decode("ascii", errors="replace").strip()
+    if name not in OBJECT_FORMATS:
+        return []
+    return [f"--object-format={name}"]
+
+
 def _get_tree_attributes(
     paths: list[str], repo_root: str, object_id: str,
 ) -> dict[str, dict[str, str]]:
@@ -1060,7 +1077,7 @@ def _get_tree_attributes(
         env = _isolated_git_env(repo_root, temp_dir)
         init = subprocess.run(
             [_git_executable(repo_root), "--no-pager", "-c", "init.templateDir=", "init",
-             "--bare", "--quiet", temp_dir],
+             *_scratch_format_arguments(repo_root), "--bare", "--quiet", temp_dir],
             capture_output=True, check=False, env=env)
         if init.returncode != 0:
             message = init.stderr.decode("utf-8", errors="replace").strip()
