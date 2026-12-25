@@ -11,7 +11,7 @@ MIN_REVISION_LENGTH = 7
 # SHA-1 repository uses 40.
 MAX_REVISION_LENGTH = 64
 REVISION = re.compile(
-    r"\A[0-9a-fA-F]{%d,%d}\Z" % (MIN_REVISION_LENGTH, MAX_REVISION_LENGTH))
+    rf"\A[0-9a-fA-F]{{{MIN_REVISION_LENGTH},{MAX_REVISION_LENGTH}}}\Z")
 EXECUTABLE = re.compile(r"(?:^scripts/.*\.py$|^hooks/.*\.py$|^\.github/workflows/.*\.yml$)")
 
 

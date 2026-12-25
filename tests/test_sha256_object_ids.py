@@ -27,8 +27,11 @@ import check_test_first
 
 SHA1_HEX_LENGTH = 40
 SHA256_HEX_LENGTH = 64
-# No Git object format produces an ID of this length.
+MIN_REVISION_LENGTH = 7
+# No Git object format produces a full ID of this length. An abbreviated
+# SHA-256 ID can have it.
 UNASSIGNED_HEX_LENGTH = 50
+REVISION_BOUND_MESSAGE = "revision must contain 7 to 64 hexadecimal characters"
 OWNER = "example-owner"
 EXTERNAL_REPOSITORY = "other-owner/sample-repository"
 WORKFLOW_PREFIX = "jobs:\n  test:\n    steps:\n      - uses: actions/checkout@"
@@ -36,6 +39,14 @@ IDENTITY = (
     "-c", "user.name=Test",
     "-c", "user.email=1+test@users.noreply.github.com",
 )
+
+
+def run_test_first(base: str, head: str) -> tuple:
+    """Return the exit status and error output for one revision range."""
+    errors = io.StringIO()
+    with redirect_stderr(errors):
+        status = check_test_first.main(["--base", base, "--head", head])
+    return status, errors.getvalue()
 
 
 class RevisionRangeFixture(unittest.TestCase):
@@ -49,6 +60,7 @@ class RevisionRangeFixture(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.repo = Path(self.tmp.name)
         self._git("init", "-q", "-b", "main", f"--object-format={self.object_format}")
+        self.assertEqual(self._git("rev-parse", "--show-object-format"), self.object_format)
         self.base = self._commit("docs: add notes", "README.md")
         original_directory = Path.cwd()
         os.chdir(self.repo)
@@ -72,35 +84,45 @@ class RevisionRangeFixture(unittest.TestCase):
         self._git("commit", "-q", "-m", subject)
         return self._git("rev-parse", "HEAD")
 
-    def _run_checker(self, base: str, head: str) -> tuple:
-        """Return the exit status and error output for one revision range."""
-        errors = io.StringIO()
-        with redirect_stderr(errors):
-            status = check_test_first.main(["--base", base, "--head", head])
-        return status, errors.getvalue()
+
+class RevisionRangeChecks:
+    """Range checks that run once for each object format."""
+
+    def test_tested_range_passes(self):
+        head = self._commit("feat: add tool", "scripts/tool.py", "tests/test_tool.py")
+        self.assertEqual(len(head), self.id_length)
+        status, errors = run_test_first(self.base, head)
+        self.assertEqual(status, 0, errors)
+
+    def test_untested_range_fails(self):
+        head = self._commit("feat: add tool", "scripts/tool.py")
+        self.assertEqual(len(head), self.id_length)
+        status, errors = run_test_first(self.base, head)
+        self.assertEqual(status, 1)
+        self.assertIn("executable changes require a behavioral test change", errors)
+
+    def test_shortest_abbreviation_passes(self):
+        head = self._commit("feat: add tool", "scripts/tool.py", "tests/test_tool.py")
+        status, errors = run_test_first(
+            self.base[:MIN_REVISION_LENGTH], head[:MIN_REVISION_LENGTH])
+        self.assertEqual(status, 0, errors)
 
 
-class Sha256RevisionRangeTest(RevisionRangeFixture):
+class Sha256RevisionRangeTest(RevisionRangeChecks, RevisionRangeFixture):
     """The test-first checker reads a range of 64-character commit IDs."""
 
     object_format = "sha256"
     id_length = SHA256_HEX_LENGTH
 
-    def test_tested_range_passes(self):
+    def test_long_abbreviation_passes(self):
         head = self._commit("feat: add tool", "scripts/tool.py", "tests/test_tool.py")
-        self.assertEqual(len(head), self.id_length)
-        status, errors = self._run_checker(self.base, head)
+        status, errors = run_test_first(
+            self.base[:UNASSIGNED_HEX_LENGTH], head[:UNASSIGNED_HEX_LENGTH])
         self.assertEqual(status, 0, errors)
 
-    def test_untested_range_fails(self):
-        head = self._commit("feat: add tool", "scripts/tool.py")
-        status, errors = self._run_checker(self.base, head)
-        self.assertEqual(status, 1)
-        self.assertIn("executable changes require a behavioral test change", errors)
 
-
-class Sha1RevisionRangeTest(Sha256RevisionRangeTest):
-    """The same range checks still pass with 40-character commit IDs."""
+class Sha1RevisionRangeTest(RevisionRangeChecks, RevisionRangeFixture):
+    """The test-first checker still reads a range of 40-character commit IDs."""
 
     object_format = "sha1"
     id_length = SHA1_HEX_LENGTH
@@ -109,13 +131,20 @@ class Sha1RevisionRangeTest(Sha256RevisionRangeTest):
 class RevisionArgumentTest(unittest.TestCase):
     """The test-first checker bounds a hexadecimal revision argument."""
 
-    def test_overlong_revision_fails(self):
-        overlong = "a" * (SHA256_HEX_LENGTH + 1)
-        errors = io.StringIO()
-        with redirect_stderr(errors):
-            status = check_test_first.main(["--base", overlong, "--head", overlong])
+    def _assert_rejected(self, revision: str) -> None:
+        """Assert the checker rejects one revision with the bound message."""
+        status, errors = run_test_first(revision, revision)
         self.assertEqual(status, 1)
-        self.assertIn("revision must contain", errors.getvalue())
+        self.assertEqual(errors, f"error: {REVISION_BOUND_MESSAGE}\n")
+
+    def test_overlong_revision_fails(self):
+        self._assert_rejected("a" * (SHA256_HEX_LENGTH + 1))
+
+    def test_short_revision_fails(self):
+        self._assert_rejected("a" * (MIN_REVISION_LENGTH - 1))
+
+    def test_nonhexadecimal_revision_fails(self):
+        self._assert_rejected("g" * SHA256_HEX_LENGTH)
 
 
 class ExternalCommitReferenceTest(unittest.TestCase):
@@ -134,19 +163,29 @@ class ExternalCommitReferenceTest(unittest.TestCase):
     def test_sha1_external_reference_blocks(self):
         self.assertEqual(len(self._findings(EXTERNAL_REPOSITORY, SHA1_HEX_LENGTH)), 1)
 
+    def test_abbreviated_sha256_reference_blocks(self):
+        self.assertEqual(len(self._findings(EXTERNAL_REPOSITORY, UNASSIGNED_HEX_LENGTH)), 1)
+
+    def test_shortest_reference_blocks(self):
+        self.assertEqual(len(self._findings(EXTERNAL_REPOSITORY, MIN_REVISION_LENGTH)), 1)
+
     def test_sha256_same_owner_passes(self):
         self.assertEqual(self._findings(f"{OWNER}/agents", SHA256_HEX_LENGTH), [])
 
     def test_overlong_hex_reference_passes(self):
         self.assertEqual(self._findings(EXTERNAL_REPOSITORY, SHA256_HEX_LENGTH + 1), [])
 
+    def test_short_hex_reference_passes(self):
+        self.assertEqual(self._findings(EXTERNAL_REPOSITORY, MIN_REVISION_LENGTH - 1), [])
+
 
 class Sha256ActionPinTest(unittest.TestCase):
     """An action pin names a full commit ID in either object format."""
 
-    def _violations(self, length: int) -> list:
-        """Return pin violations for a hexadecimal revision of the given length."""
-        return check_action_pins.find_violations(WORKFLOW_PREFIX + "a" * length, "x.yml")
+    def _violations(self, length: int, character: str = "a") -> list:
+        """Return pin violations for a revision of one repeated character."""
+        return check_action_pins.find_violations(
+            WORKFLOW_PREFIX + character * length, "x.yml")
 
     def test_sha256_pin_passes(self):
         self.assertEqual(self._violations(SHA256_HEX_LENGTH), [])
@@ -159,6 +198,9 @@ class Sha256ActionPinTest(unittest.TestCase):
 
     def test_overlong_pin_fails(self):
         self.assertEqual(len(self._violations(SHA256_HEX_LENGTH + 1)), 1)
+
+    def test_nonhexadecimal_pin_fails(self):
+        self.assertEqual(len(self._violations(SHA256_HEX_LENGTH, "g")), 1)
 
 
 if __name__ == "__main__":
