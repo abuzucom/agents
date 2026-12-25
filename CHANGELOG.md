@@ -14,7 +14,24 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.88.3] (2026-12-24)
+## [2.88.4] (2026-12-24)
+
+### Fixed
+- A shell write to a target with an unresolved expansion asks first.
+  `profile_verdict` in `hooks/_gate_core.py` matched only literal target
+  text. A Bash write such as `cp x ~/$NPMRC` or `echo a > $RC` named no
+  startup file or `.npmrc` before expansion and passed. The check now asks
+  when any write target holds `$` or a backtick. A `$` expansion in a source
+  operand alone still passes. A backtick follows a wider rule. The Bash
+  parser splits a backtick substitution from the word it joins. A target
+  such as `` `pwd`/out.txt `` read as the literal `/out.txt` and passed. A
+  write command with a backtick substitution in any word now requests
+  consent, a source word included. The check matches a backtick at any
+  position in an argument, including a quoted word such as
+  `` "a`pwd`.txt" ``. The rule reads redirect targets and the
+  write operand of `tee`, `sed`, `cp`, and `mv`. An unresolved write by
+  another program stays unchecked.
+  `tests/test_unresolved_write_targets.py` backs the change.
 
 ### Added
 - The manifest fixture classes copy the gate closure in place of every

@@ -70,9 +70,20 @@ include the following actions:
   than once. npm reads it as a flag wherever it sits. A `.npmrc` in the
   shell directory or any ancestor up to the file system root denies. That
   includes a `.npmrc` above the home directory. The home `.npmrc` alone
-  passes. Every Bash, PowerShell, CMD, or file tool write to any `.npmrc`
-  asks first, including the home copy. The same holds for shell startup
-  files such as `~/.bashrc`. An npm program file in the shell directory and a repository npm
+  passes. Every Bash, PowerShell, CMD, or file tool write that names a
+  `.npmrc` in its literal target text asks first, including the home copy. The same holds for shell startup
+  files such as `~/.bashrc`. A shell write to a target with an unresolved
+  expansion, such as `~/$NPMRC`, also requests consent. The Bash parser
+  emits an unquoted backtick substitution as its own token and keeps no
+  record of the word it joins. A quoted word holds the backtick inside one
+  token. The gate matches a backtick at any position in any argument. A
+  Bash write command with a backtick substitution in any word requests
+  consent, a source word included. That rule adds prompts for a write with
+  a literal target, such as `` cp `pwd`/src.txt notes.txt ``. A `$`
+  expansion in a source word alone still passes. In Bash the rule reads redirect targets and the write operand of
+  `tee`, `sed`, `cp`, and `mv`. An unresolved write by another program,
+  such as `rsync` or `install`, stays unchecked. CMD denies a `%VAR%` path
+  outright. An npm program file in the shell directory and a repository npm
   on PATH also deny. A chain or pipeline keeps the opaque denial. A nested
   shell directory requests consent. The package name still reaches the registry without
   a prompt. The allowed fields `repository`, `repository.url`, `license`,
