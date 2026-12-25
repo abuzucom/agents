@@ -6,6 +6,10 @@ from pathlib import Path
 import yaml
 
 FULL_SHA_LENGTH = 40
+FULL_SHA256_LENGTH = 64
+# A full commit ID holds 40 hexadecimal characters in a SHA-1 repository
+# and 64 in a SHA-256 repository.
+FULL_COMMIT_ID_LENGTHS = frozenset((FULL_SHA_LENGTH, FULL_SHA256_LENGTH))
 CONTAINER_DIGEST_LENGTH = 64
 
 
@@ -73,7 +77,7 @@ def find_violations(text: str, path: str) -> list[str]:
                     violations.append(
                         f"{path}: {location} must use a full image digest")
                 continue
-            if len(revision) != FULL_SHA_LENGTH or any(
+            if len(revision) not in FULL_COMMIT_ID_LENGTHS or any(
                     character not in "0123456789abcdefABCDEF"
                     for character in revision):
                 violations.append(
