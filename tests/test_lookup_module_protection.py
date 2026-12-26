@@ -15,6 +15,8 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import check_gate_pr_integrity
 
 LOOKUP_MODULE = "scripts/_hash_algorithm.py"
+# The second path differs from the protected entry only in its file name.
+UNPROTECTED_PATHS = ("README.md", "scripts/_hash_algorithm_notes.py")
 
 
 class LookupModuleProtectionTest(unittest.TestCase):
@@ -25,6 +27,11 @@ class LookupModuleProtectionTest(unittest.TestCase):
 
     def test_case_variant_needs_approval(self):
         self.assertTrue(check_gate_pr_integrity.requires_approval([LOOKUP_MODULE.upper()]))
+
+    def test_unprotected_paths_need_none(self):
+        for path in UNPROTECTED_PATHS:
+            with self.subTest(path=path):
+                self.assertFalse(check_gate_pr_integrity.requires_approval([path]))
 
     def test_module_file_exists(self):
         self.assertTrue((REPO_ROOT / LOOKUP_MODULE).is_file())

@@ -82,6 +82,13 @@ class AnswerTest(ReaderFixture):
         reader.read(SHA256_REPOSITORY)
         self.assertEqual(len(self.server.requests), 1)
 
+    def test_other_letter_case_reuses_answer(self):
+        reader = self.reader()
+        self.assertEqual(reader.read(SHA256_REPOSITORY), "sha256")
+        self.assertEqual(reader.read(SHA256_REPOSITORY.upper()), "sha256")
+        self.assertEqual(
+            self.server.requests, [(f"/repos/{SHA256_REPOSITORY}/hash-algorithm", None)])
+
     def test_token_travels_as_bearer(self):
         reader = _hash_algorithm.HashAlgorithmReader(token=TOKEN)
         request = reader.build_request(SHA256_REPOSITORY)
