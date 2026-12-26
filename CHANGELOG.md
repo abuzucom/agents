@@ -14,6 +14,44 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.90.0] (2026-12-26)
+
+### Added
+- The protected gate files accept SHA-256 object IDs alongside SHA-1 object
+  IDs. `gate-integrity.yml`, `policy-size-report.yml`,
+  `quality-review-pr.yml`, and `security-review-pr.yml` tested the pull
+  request head SHA against a 40-character pattern and failed every run in a
+  SHA-256 repository. Each pattern now accepts 40 or 64 lowercase
+  hexadecimal characters. The digest backfill in `scripts/sync.py` skipped
+  every revision of a SHA-256 repository. `REVISION_PATTERN` now accepts both
+  lengths. `broker/pi_broker.py` refused to pin a SHA-256 gate root. The
+  broker now accepts a HEAD of 40 or 64 characters.
+  `tests/test_sha256_head_sha_wiring.py`,
+  `tests/test_sync_sha256_revisions.py`, and
+  `tests/test_pi_broker_sha256_commit.py` back the change.
+- `scripts/_hash_algorithm.py` reads the hash algorithm of a repository from
+  the GitHub REST endpoint `GET /repos/{owner}/{repo}/hash-algorithm`. The
+  reader validates the repository name, bounds the timeout and the answer
+  size, follows no redirect, and sends the `GH_TOKEN` token when present.
+  Every failure raises one error type. `tests/test_hash_algorithm_lookup.py`
+  backs the module.
+- `scripts/check_compliance_tree.py` accepts a 64-character action pin or
+  remote reusable workflow pin when GitHub reports `sha256` for the pinned
+  repository. A 40-character pin sends no request.
+- The "Check workflow action pins" step in `sync-check.yml` passes the
+  workflow token in `GH_TOKEN`. `tests/test_action_pin_token_wiring.py`
+  backs the step.
+
+### Changed
+- `scripts/check_action_pins.py` verifies each 64-character `uses:` pin. The
+  2.89.0 checker passed every such pin. In a SHA-1 repository that text can
+  name a tag or a branch. The pin now passes only when GitHub reports
+  `sha256` for its repository. A `sha1` answer or a failed lookup fails the
+  pin. `find_violations` takes an optional reader for the lookup.
+  `tests/test_verified_action_pins.py` backs the change.
+  `test_sha256_pin_passes` in `tests/test_sha256_object_ids.py` now supplies
+  a `sha256` answer through a loopback stand-in.
+
 ## [2.89.1] (2026-12-25)
 
 ### Fixed

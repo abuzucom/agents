@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run trusted compliance checks against one immutable Git tree."""
+import functools
 import hashlib
 import importlib.util
 import json
@@ -39,7 +40,10 @@ SETUP_PYTHON_STEP_INDEX = 2
 # Each command-line option consumes its name and one value.
 OPTION_PAIR_WIDTH = 2
 OBJECT_ID_PATTERN = re.compile(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\Z")
-ACTION_PATTERN = re.compile(r"[^@\s]+@[0-9a-fA-F]{40}\Z")
+# A SHA-256 repository names a commit with 64 hexadecimal characters. A pin
+# of that length passes only after the hash algorithm lookup.
+ACTION_PATTERN = re.compile(r"[^@\s]+@(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\Z")
+PIN_MODULE_NAME = "_hash_algorithm"
 PYTHON_VERSION_PATTERN = re.compile(r"^3\.\d+(?:\.\d+)?$")
 CODE_SUFFIXES = {
     ".c", ".cc", ".cjs", ".cpp", ".cs", ".go", ".java", ".js",
@@ -117,7 +121,7 @@ LOCAL_TARGET_PREFIX = "./"
 LOCAL_REUSABLE_PATTERN = re.compile(r"\./\.github/workflows/[A-Za-z0-9_-][A-Za-z0-9._-]*\.ya?ml\Z")
 REMOTE_REUSABLE_PATTERN = re.compile(
     r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\.github/workflows/[A-Za-z0-9_-][A-Za-z0-9._-]*\.ya?ml"
-    r"@[0-9a-fA-F]{40}\Z")
+    r"@(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\Z")
 REVIEWED_WORKFLOW_PATTERN = re.compile(r"\.github/workflows/[A-Za-z0-9_-][A-Za-z0-9._-]*\.ya?ml\Z")
 SECRET_NAME_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 # Segments that start with a dot are refused, which also refuses `.` and
@@ -215,6 +219,32 @@ def _load_checkers() -> dict[str, ModuleType]:
     return {name: _load_trusted(name) for name in CHECKER_NAMES}
 
 
+@functools.cache
+def _pin_module() -> ModuleType:
+    """Load the hash algorithm reader from the orchestrator's own directory."""
+    return _load_trusted(PIN_MODULE_NAME)
+
+
+@functools.cache
+def _pin_reader() -> object:
+    """Return the one reader that verifies 64-character pins in this run."""
+    return _pin_module().HashAlgorithmReader()
+
+
+def _long_pin_problem(reference: str) -> str:
+    """Return why a 64-character pin is unverified, or an empty string.
+
+    In a SHA-1 repository a 64-character revision can name a tag or a
+    branch. The pin passes only when GitHub reports SHA-256 for its
+    repository. A shorter pin sends no request.
+    """
+    module = _pin_module()
+    _repository, revision = module.split_pin(reference)
+    if not module.is_long_commit_id(revision):
+        return ""
+    return module.find_long_pin_problem(reference, _pin_reader())
+
+
 def _trusted_root() -> Path:
     """Return the repository root of the trusted checker copy."""
     return Path(__file__).resolve().parent.parent
@@ -301,6 +331,10 @@ def _parse_reusable_workflows(path: str, targets: object) -> tuple:
     local_digests = []
     for target, digest in targets.items():
         if isinstance(target, str) and REMOTE_REUSABLE_PATTERN.fullmatch(target) and digest is None:
+            problem = _long_pin_problem(target)
+            if problem:
+                raise _manifest_error(
+                    f"{_sanitize(path)} reusable workflow {_sanitize(target)} {problem}")
             continue
         if isinstance(target, str) and LOCAL_REUSABLE_PATTERN.fullmatch(target):
             local_digests.append((target, _parse_digest(path, digest)))
@@ -753,9 +787,16 @@ def _action_violations(document: object, path: str) -> list[str]:
         reference = value["uses"]
         if not isinstance(reference, str):
             violations.append(f"{path}: action reference must be text")
-        elif not reference.startswith("./") and not ACTION_PATTERN.fullmatch(reference):
+            continue
+        if reference.startswith("./"):
+            continue
+        if not ACTION_PATTERN.fullmatch(reference):
             violations.append(
                 f"{path}: action '{reference}' must use a full commit SHA")
+            continue
+        problem = _long_pin_problem(reference)
+        if problem:
+            violations.append(f"{path}: action '{reference}' {problem}")
     return violations
 
 

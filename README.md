@@ -567,6 +567,15 @@ lists each failure. Untracked files leave the worktree check clean.
 sentence that carries both a human directive and a command payload. A sentence
 that states the prohibition stays clean.
 
+The checkers read SHA-1 and SHA-256 repositories. A SHA-256 repository names
+each object with 64 hexadecimal characters. `check_action_pins.py` and
+`check_compliance_tree.py` accept a 64-character `uses:` pin only when GitHub
+reports `sha256` for the pinned repository. Both ask the REST endpoint
+`GET /repos/{owner}/{repo}/hash-algorithm` through
+`scripts/_hash_algorithm.py`. A `sha1` answer or a failed lookup fails the
+pin. A 40-character pin sends no request. The lookup sends the token from
+`GH_TOKEN` when present.
+
 ### Compliance tree exemptions
 
 An adopter can declare reviewed exemptions in
