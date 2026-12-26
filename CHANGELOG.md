@@ -14,7 +14,22 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.89.0] (2026-12-25)
+## [2.89.1] (2026-12-25)
+
+### Fixed
+- The conflict marker tree mode reads a SHA-256 repository.
+  `scripts/check_conflict_markers.py --tree` builds a scratch store with
+  `git init --bare` and reads the repository's objects through an alternate.
+  The scratch store took the default object format. In a SHA-256 repository
+  every scan stopped with "Not a valid object name", and
+  `scripts/merge_checked.py` refused every checked merge. A SHA-1 repository
+  failed the same way under `GIT_DEFAULT_HASH=sha256`. The scratch store now
+  takes the format that `git rev-parse --show-object-format` reports for the
+  repository. The checker sets that format through `GIT_DEFAULT_HASH` in the
+  scratch environment. A Git that lacks the variable ignores it. A format
+  name outside `sha1` and `sha256` stops the scan with an "unsupported
+  object format" error. `tests/test_sha256_tree_mode.py` and
+  `tests/test_scratch_object_format.py` back the change.
 
 ### Added
 - Three checkers accept SHA-256 object IDs alongside SHA-1 object IDs. A
