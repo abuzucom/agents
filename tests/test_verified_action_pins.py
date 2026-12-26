@@ -29,6 +29,9 @@ SHA1_HEX_LENGTH = 40
 SHA256_HEX_LENGTH = 64
 SHA1_PIN = "a1" * (SHA1_HEX_LENGTH // 2)
 SHA256_PIN = "a1" * (SHA256_HEX_LENGTH // 2)
+# The SHA-256 repository holds no commit with this ID. A branch or a tag
+# with a 64-character name gets the same 404 answer.
+ABSENT_SHA256_PIN = "b2" * (SHA256_HEX_LENGTH // 2)
 WORKFLOW_PATH = ".github/workflows/x.yml"
 CLIENT_TIMEOUT_SECONDS = 2.0
 
@@ -46,6 +49,7 @@ class PinFixture(unittest.TestCase):
         self.addCleanup(self.server.stop)
         self.server.report(SHA256_REPOSITORY, "sha256")
         self.server.report(SHA1_REPOSITORY, "sha1")
+        self.server.report_commit(SHA256_REPOSITORY, SHA256_PIN)
 
     def build_reader(self, reader_class: type) -> object:
         """Return a reader bound to the stand-in.
@@ -86,6 +90,11 @@ class ActionPinCheckerTest(PinFixture):
         found = self.violations(f"{ABSENT_REPOSITORY}@{SHA256_PIN}")
         self.assertEqual(len(found), 1)
         self.assertIn("GitHub did not verify", found[0])
+
+    def test_absent_commit_fails_pin(self):
+        found = self.violations(f"{SHA256_REPOSITORY}@{ABSENT_SHA256_PIN}")
+        self.assertEqual(len(found), 1)
+        self.assertIn("GitHub answered 404 for commit", found[0])
 
     def test_short_pin_sends_no_request(self):
         self.assertEqual(self.violations(f"{SHA1_REPOSITORY}@{SHA1_PIN}"), [])
@@ -131,6 +140,16 @@ class ComplianceTreePinTest(PinFixture):
     def test_short_pin_sends_no_request(self):
         self.assertEqual(self.violations(f"{SHA1_REPOSITORY}@{SHA1_PIN}"), [])
         self.assertEqual(self.server.requests, [])
+
+    def test_absent_commit_fails_pin(self):
+        found = self.violations(f"{SHA256_REPOSITORY}@{ABSENT_SHA256_PIN}")
+        self.assertEqual(len(found), 1)
+        self.assertIn("GitHub answered 404 for commit", found[0])
+
+    def test_manifest_absent_commit_fails(self):
+        target = f"{SHA256_REPOSITORY}/.github/workflows/build.yml@{ABSENT_SHA256_PIN}"
+        with self.assertRaisesRegex(RuntimeError, "GitHub answered 404 for commit"):
+            self.parse_remote_target(target)
 
     def test_unpinned_reference_still_fails(self):
         found = self.violations(f"{SHA256_REPOSITORY}@v4")

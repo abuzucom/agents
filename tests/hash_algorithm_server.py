@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""A loopback stand-in for the GitHub hash algorithm endpoint.
+"""A loopback stand-in for the GitHub hash algorithm and Git commit endpoints.
 
-Tests register one answer for each repository. The server records every
-request path and Authorization header for later assertions.
+Tests register one answer for each repository and for each commit. The
+server records every request path and Authorization header for later
+assertions.
 """
 import http.server
 import json
@@ -15,11 +16,18 @@ HTTP_NOT_FOUND = 404
 SERVER_POLL_SECONDS = 0.05
 ENDPOINT_PREFIX = "/repos/"
 ENDPOINT_SUFFIX = "/hash-algorithm"
+COMMIT_MARKER = "/git/commits/"
+NOT_FOUND_ANSWER = (HTTP_NOT_FOUND, b"{}", 0.0)
 
 
 def json_answer(algorithm: str) -> tuple:
     """Return the answer tuple for one reported hash algorithm."""
     return HTTP_OK, json.dumps({"hash_algorithm": algorithm}).encode("utf-8"), 0.0
+
+
+def commit_answer(named_id: str) -> tuple:
+    """Return the answer tuple for a commit object that carries one ID."""
+    return HTTP_OK, json.dumps({"sha": named_id}).encode("utf-8"), 0.0
 
 
 class HashAlgorithmHandler(http.server.BaseHTTPRequestHandler):
@@ -34,8 +42,7 @@ class HashAlgorithmHandler(http.server.BaseHTTPRequestHandler):
         repository = ""
         if self.path.startswith(ENDPOINT_PREFIX) and self.path.endswith(ENDPOINT_SUFFIX):
             repository = self.path[len(ENDPOINT_PREFIX):-len(ENDPOINT_SUFFIX)]
-        status, body, delay_seconds = self.server.answers.get(
-            repository, (HTTP_NOT_FOUND, b"{}", 0.0))
+        status, body, delay_seconds = self.find_answer(repository)
         time.sleep(delay_seconds)
         try:
             self.send_response(status)
@@ -48,6 +55,18 @@ class HashAlgorithmHandler(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             # A client that timed out has already closed the connection.
             return
+
+    def find_answer(self, repository: str) -> tuple:
+        """Return the registered answer for the request path, or a 404 answer.
+
+        A non-empty repository marks a hash algorithm request.
+        """
+        if repository:
+            return self.server.answers.get(repository, NOT_FOUND_ANSWER)
+        if not self.path.startswith(ENDPOINT_PREFIX):
+            return NOT_FOUND_ANSWER
+        target, _marker, commit_id = self.path[len(ENDPOINT_PREFIX):].partition(COMMIT_MARKER)
+        return self.server.commits.get((target, commit_id), NOT_FOUND_ANSWER)
 
 
 class LoopbackServer(socketserver.ThreadingTCPServer):
@@ -62,6 +81,7 @@ class HashAlgorithmServer:
     def __init__(self):
         self._server = LoopbackServer(("127.0.0.1", 0), HashAlgorithmHandler)
         self._server.answers = {}
+        self._server.commits = {}
         self._server.locations = {}
         self._server.requests = []
         self._thread = threading.Thread(
@@ -89,6 +109,17 @@ class HashAlgorithmServer:
     def report(self, repository: str, algorithm: str) -> None:
         """Register a successful answer that names one hash algorithm."""
         self._server.answers[repository] = json_answer(algorithm)
+
+    def report_commit(self, repository: str, commit_id: str, named_id: str = "") -> None:
+        """Register a commit object for one requested ID.
+
+        The answer carries `named_id`, or the requested ID when none is given.
+        """
+        self._server.commits[(repository, commit_id)] = commit_answer(named_id or commit_id)
+
+    def answer_commit(self, repository: str, commit_id: str, status: int, body: bytes) -> None:
+        """Register the raw answer for one commit request."""
+        self._server.commits[(repository, commit_id)] = (status, body, 0.0)
 
     def stop(self) -> None:
         """Stop the server and join its threads so no task outlives a test."""

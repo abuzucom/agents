@@ -43,6 +43,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   record. The next read asks again. One reader sends at most 50 requests.
   A lookup past that bound fails. The reader accepts only the GitHub
   origin or a loopback test URL and refuses every other API URL.
+  For a SHA-256 repository the reader also asks
+  `GET /repos/{owner}/{repo}/git/commits/{sha}` for the pinned ID. That
+  endpoint accepts only commit IDs. A branch or a tag with a 64-character
+  name gets a 404 answer and fails the pin. GitHub documents a push refusal
+  only for branch and tag names of 40 hexadecimal characters. The pin
+  passes only when the answer names the pinned ID.
   `tests/test_hash_algorithm_lookup.py` backs the module.
 - `scripts/check_gate_pr_integrity.py` lists `scripts/_hash_algorithm.py` as
   a protected file. The trusted tree checker loads that module. A change to

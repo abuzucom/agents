@@ -186,13 +186,15 @@ class Sha256ActionPinTest(unittest.TestCase):
     """An action pin names a full commit ID in either object format.
 
     A 64-character pin passes only when GitHub reports SHA-256 for its
-    repository. A loopback stand-in gives that answer for the pinned action.
+    repository and holds a commit with that ID. A loopback stand-in gives
+    both answers for the pinned action.
     """
 
     def setUp(self):
         self.server = HashAlgorithmServer()
         self.addCleanup(self.server.stop)
         self.server.report(PINNED_ACTION, "sha256")
+        self.server.report_commit(PINNED_ACTION, "a" * SHA256_HEX_LENGTH)
         self.reader = check_action_pins.HashAlgorithmReader(
             api_url=self.server.url, token="")
 
@@ -203,6 +205,9 @@ class Sha256ActionPinTest(unittest.TestCase):
 
     def test_sha256_pin_passes(self):
         self.assertEqual(self._violations(SHA256_HEX_LENGTH), [])
+
+    def test_unknown_sha256_pin_fails(self):
+        self.assertEqual(len(self._violations(SHA256_HEX_LENGTH, "b")), 1)
 
     def test_sha1_pin_passes(self):
         self.assertEqual(self._violations(SHA1_HEX_LENGTH), [])

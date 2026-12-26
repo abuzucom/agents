@@ -31,6 +31,8 @@ ABSENT_REPOSITORY = "example-owner/absent-action"
 TOKEN = "fixture-token"
 SHA1_HEX_LENGTH = 40
 SHA256_HEX_LENGTH = 64
+COMMIT_ID = "c3" * (SHA256_HEX_LENGTH // 2)
+OTHER_COMMIT_ID = "d4" * (SHA256_HEX_LENGTH // 2)
 HTTP_OK = 200
 HTTP_MOVED = 301
 HTTP_FORBIDDEN = 403
@@ -209,6 +211,111 @@ class RequestBoundTest(ReaderFixture):
 
     def test_default_bound_is_fifty(self):
         self.assertEqual(_hash_algorithm.MAX_REQUESTS, DEFAULT_REQUEST_BOUND)
+
+
+class CommitCheckTest(ReaderFixture):
+    """The reader confirms that a 64-character pin names a commit object.
+
+    The Git commit endpoint accepts only commit IDs. A branch or a tag with
+    a 64-character name gets a 404 answer there.
+    """
+
+    def commit_path(self, commit_id: str) -> str:
+        """Return the request path for one commit of the SHA-256 repository."""
+        return f"/repos/{SHA256_REPOSITORY}/git/commits/{commit_id}"
+
+    def assert_commit_fails(self, commit_id: str, expected: str) -> None:
+        """Assert one commit check raises the reader error with the expected text."""
+        with self.assertRaisesRegex(_hash_algorithm.HashAlgorithmError, expected):
+            self.reader().verify_commit(SHA256_REPOSITORY, commit_id)
+
+    def test_existing_commit_passes(self):
+        self.server.report_commit(SHA256_REPOSITORY, COMMIT_ID)
+        self.assertIsNone(self.reader().verify_commit(SHA256_REPOSITORY, COMMIT_ID))
+        self.assertEqual(self.server.requests, [(self.commit_path(COMMIT_ID), None)])
+
+    def test_absent_commit_fails(self):
+        self.assert_commit_fails(COMMIT_ID, "GitHub answered 404 for commit")
+
+    def test_other_object_id_fails(self):
+        self.server.report_commit(SHA256_REPOSITORY, COMMIT_ID, named_id=OTHER_COMMIT_ID)
+        self.assert_commit_fails(COMMIT_ID, "unexpected answer for commit")
+
+    def test_malformed_commit_answers_fail(self):
+        bodies = (b"{not json", b"[]", json.dumps({"sha": 5}).encode("utf-8"), b"{}")
+        for body in bodies:
+            with self.subTest(body=body):
+                self.server.answer_commit(SHA256_REPOSITORY, COMMIT_ID, HTTP_OK, body)
+                self.assert_commit_fails(COMMIT_ID, "unexpected answer for commit")
+
+    def test_malformed_commit_id_sends_nothing(self):
+        for commit_id in ("main", "a" * SHA1_HEX_LENGTH, "g" * SHA256_HEX_LENGTH, ""):
+            with self.subTest(commit_id=commit_id):
+                self.assert_commit_fails(commit_id, "holds no 64-character commit ID")
+        self.assertEqual(self.server.requests, [])
+
+    def test_repeat_check_uses_one_request(self):
+        self.server.report_commit(SHA256_REPOSITORY, COMMIT_ID)
+        reader = self.reader()
+        reader.verify_commit(SHA256_REPOSITORY, COMMIT_ID)
+        reader.verify_commit(SHA256_REPOSITORY, COMMIT_ID)
+        self.assertEqual(len(self.server.requests), 1)
+
+    def test_uppercase_pin_matches_answer(self):
+        self.server.report_commit(SHA256_REPOSITORY, COMMIT_ID.upper(), named_id=COMMIT_ID)
+        self.assertIsNone(self.reader().verify_commit(SHA256_REPOSITORY, COMMIT_ID.upper()))
+
+    def test_long_commit_answer_passes(self):
+        document = {"sha": COMMIT_ID, "message": "m" * (_hash_algorithm.MAX_RESPONSE_BYTES * 2)}
+        self.server.answer_commit(
+            SHA256_REPOSITORY, COMMIT_ID, HTTP_OK, json.dumps(document).encode("utf-8"))
+        self.assertIsNone(self.reader().verify_commit(SHA256_REPOSITORY, COMMIT_ID))
+
+    def test_oversized_commit_answer_fails(self):
+        body = b" " * (_hash_algorithm.MAX_COMMIT_RESPONSE_BYTES + 1)
+        self.server.answer_commit(SHA256_REPOSITORY, COMMIT_ID, HTTP_OK, body)
+        self.assert_commit_fails(COMMIT_ID, "oversized answer for commit")
+
+    def test_commit_check_spends_bound(self):
+        self.server.report_commit(SHA256_REPOSITORY, COMMIT_ID)
+        reader = _hash_algorithm.HashAlgorithmReader(
+            api_url=self.server.url, token="",
+            timeout_seconds=CLIENT_TIMEOUT_SECONDS, max_requests=1)
+        self.assertEqual(reader.read(SHA256_REPOSITORY), "sha256")
+        with self.assertRaisesRegex(_hash_algorithm.HashAlgorithmError, "limit of 1 requests"):
+            reader.verify_commit(SHA256_REPOSITORY, COMMIT_ID)
+        self.assertEqual(len(self.server.requests), 1)
+
+    def test_commit_request_carries_token(self):
+        reader = _hash_algorithm.HashAlgorithmReader(token=TOKEN)
+        request = reader.build_commit_request(SHA256_REPOSITORY, COMMIT_ID)
+        self.assertEqual(request.get_header("Authorization"), f"Bearer {TOKEN}")
+        self.assertEqual(
+            request.full_url,
+            f"https://api.github.com/repos/{SHA256_REPOSITORY}/git/commits/{COMMIT_ID}")
+
+
+class LongPinTest(ReaderFixture):
+    """A 64-character pin passes only for a real commit of a SHA-256 repository."""
+
+    def find_problem(self, repository: str, commit_id: str) -> str:
+        """Return the pin problem that the reader reports for one reference."""
+        return _hash_algorithm.find_long_pin_problem(f"{repository}@{commit_id}", self.reader())
+
+    def test_real_commit_has_no_problem(self):
+        self.server.report_commit(SHA256_REPOSITORY, COMMIT_ID)
+        self.assertEqual(self.find_problem(SHA256_REPOSITORY, COMMIT_ID), "")
+
+    def test_ref_name_pin_fails(self):
+        problem = self.find_problem(SHA256_REPOSITORY, COMMIT_ID)
+        self.assertIn("GitHub did not verify", problem)
+        self.assertIn("GitHub answered 404 for commit", problem)
+
+    def test_sha1_repository_skips_commit_check(self):
+        problem = self.find_problem(SHA1_REPOSITORY, COMMIT_ID)
+        self.assertIn("GitHub reports sha1", problem)
+        self.assertEqual(
+            self.server.requests, [(f"/repos/{SHA1_REPOSITORY}/hash-algorithm", None)])
 
 
 class ApiUrlTest(unittest.TestCase):

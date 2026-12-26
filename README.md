@@ -577,8 +577,11 @@ each object with 64 hexadecimal characters. `check_action_pins.py` and
 reports `sha256` for the pinned repository. Both ask the REST endpoint
 `GET /repos/{owner}/{repo}/hash-algorithm` through
 `scripts/_hash_algorithm.py`. A `sha1` answer or a failed lookup fails the
-pin. A 40-character pin sends no request. The lookup sends the token from
-`GH_TOKEN` only to the exact origin `https://api.github.com`.
+pin. For a `sha256` answer both also ask
+`GET /repos/{owner}/{repo}/git/commits/{sha}` for the pinned ID. That
+endpoint accepts only commit IDs. A branch or a tag with a 64-character name
+fails the pin there. A 40-character pin sends no request. The lookup sends
+the token from `GH_TOKEN` only to the exact origin `https://api.github.com`.
 
 A 64-character pin makes the trusted `immutable-compliance` gate depend on a
 live answer from GitHub. `check_compliance_tree.py` runs there from the base
