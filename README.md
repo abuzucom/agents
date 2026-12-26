@@ -79,6 +79,10 @@ checker suite:
 python -m pip install --requirement requirements-checkers.txt
 ```
 
+The test suite also needs Node.js on the `PATH`.
+`tests/test_head_sha_guard_execution.py` runs each workflow head SHA guard
+under `node`.
+
 Run local targets after active human authorization:
 
 | Command | Runs |
@@ -574,7 +578,7 @@ reports `sha256` for the pinned repository. Both ask the REST endpoint
 `GET /repos/{owner}/{repo}/hash-algorithm` through
 `scripts/_hash_algorithm.py`. A `sha1` answer or a failed lookup fails the
 pin. A 40-character pin sends no request. The lookup sends the token from
-`GH_TOKEN` only to `api.github.com` or a loopback host.
+`GH_TOKEN` only to the exact origin `https://api.github.com`.
 
 ### Compliance tree exemptions
 

@@ -29,11 +29,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_sha256_head_sha_wiring.py`,
   `tests/test_sync_sha256_revisions.py`, and
   `tests/test_pi_broker_sha256_commit.py` back the change.
+  `tests/test_head_sha_guard_execution.py` runs each workflow guard step
+  under Node.js with valid and malformed head SHAs. The test suite now
+  needs Node.js on the `PATH`.
 - `scripts/_hash_algorithm.py` reads the hash algorithm of a repository from
   the GitHub REST endpoint `GET /repos/{owner}/{repo}/hash-algorithm`. The
   reader validates the repository name, bounds the timeout and the answer
-  size, and follows no redirect. It sends the `GH_TOKEN` token only to
-  `api.github.com` or a loopback host. Every failure raises one error type.
+  size, and follows no redirect. It sends the `GH_TOKEN` token only to the
+  exact origin `https://api.github.com`. Another host, a port, user
+  information, a path, or a loopback host gets a request without
+  credentials. Every failure raises one error type.
   The reader remembers each answer for one run. A failed lookup keeps no
   record. The next read asks again. `tests/test_hash_algorithm_lookup.py`
   backs the module.

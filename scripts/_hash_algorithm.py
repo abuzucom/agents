@@ -13,7 +13,6 @@ import urllib.parse
 import urllib.request
 
 API_URL = "https://api.github.com"
-TOKEN_HOST = "api.github.com"
 API_VERSION = "2026-03-10"
 TOKEN_VARIABLE = "GH_TOKEN"
 HTTP_TIMEOUT_SECONDS = 10
@@ -44,15 +43,13 @@ class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def select_token(api_url: str, token: str) -> str:
-    """Return the token for an API URL that may receive it, or an empty string.
+    """Return the token for the exact GitHub API origin, or an empty string.
 
-    Only the GitHub API host over HTTPS and a loopback test host receive
-    the token. Any other host gets a request without credentials.
+    The comparison covers the whole URL text. Another host, a port, user
+    information, a path, or a query gets a request without credentials. A
+    loopback test host gets none. That request travels in cleartext.
     """
-    parsed = urllib.parse.urlsplit(api_url)
-    github = parsed.scheme == "https" and parsed.hostname == TOKEN_HOST
-    loopback = parsed.scheme == "http" and parsed.hostname in LOOPBACK_HOSTS
-    return token if github or loopback else ""
+    return token if api_url.rstrip("/") == API_URL else ""
 
 
 def split_pin(reference: str) -> tuple[str, str]:
@@ -113,8 +110,11 @@ class HashAlgorithmReader:
             self._algorithms[key] = self._fetch(repository)
         return self._algorithms[key]
 
-    def _fetch(self, repository: str) -> str:
-        """Send one request and return the algorithm from its answer."""
+    def build_request(self, repository: str) -> urllib.request.Request:
+        """Return the request for one `owner/name` repository without sending it.
+
+        A malformed repository name raises HashAlgorithmError.
+        """
         name = repository.rpartition("/")[2]
         if not REPOSITORY_PATTERN.fullmatch(repository) or name in DOT_NAMES:
             raise HashAlgorithmError(
@@ -127,8 +127,12 @@ class HashAlgorithmReader:
         }
         if self._token:
             headers["Authorization"] = f"Bearer {self._token}"
-        request = urllib.request.Request(
+        return urllib.request.Request(
             f"{self._api_url}/repos/{repository}/hash-algorithm", headers=headers)
+
+    def _fetch(self, repository: str) -> str:
+        """Send one request and return the algorithm from its answer."""
+        request = self.build_request(repository)
         try:
             with self._opener.open(request, timeout=self._timeout_seconds) as response:
                 body = response.read(MAX_RESPONSE_BYTES + 1)

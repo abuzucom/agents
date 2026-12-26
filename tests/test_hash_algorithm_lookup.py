@@ -7,9 +7,11 @@ one error type. A caller fails the pin on that error. The tests run the real
 reader against a loopback stand-in for the endpoint.
 """
 import json
+import os
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 try:
     from tests.hash_algorithm_server import HashAlgorithmServer
@@ -78,8 +80,31 @@ class AnswerTest(ReaderFixture):
         self.assertEqual(len(self.server.requests), 1)
 
     def test_token_travels_as_bearer(self):
+        reader = _hash_algorithm.HashAlgorithmReader(token=TOKEN)
+        request = reader.build_request(SHA256_REPOSITORY)
+        self.assertEqual(request.get_header("Authorization"), f"Bearer {TOKEN}")
+        self.assertEqual(
+            request.full_url,
+            f"https://api.github.com/repos/{SHA256_REPOSITORY}/hash-algorithm")
+
+    def test_loopback_request_has_no_token(self):
         self.reader(token=TOKEN).read(SHA256_REPOSITORY)
-        self.assertEqual(self.server.requests[0][1], f"Bearer {TOKEN}")
+        self.assertEqual(
+            self.server.requests, [(f"/repos/{SHA256_REPOSITORY}/hash-algorithm", None)])
+
+    def test_environment_token_reaches_request(self):
+        with patch.dict(os.environ, {_hash_algorithm.TOKEN_VARIABLE: TOKEN}):
+            reader = _hash_algorithm.HashAlgorithmReader()
+        request = reader.build_request(SHA256_REPOSITORY)
+        self.assertEqual(request.get_header("Authorization"), f"Bearer {TOKEN}")
+
+    def test_absent_token_sends_no_header(self):
+        environment = {name: value for name, value in os.environ.items()
+                       if name != _hash_algorithm.TOKEN_VARIABLE}
+        with patch.dict(os.environ, environment, clear=True):
+            reader = _hash_algorithm.HashAlgorithmReader()
+        request = reader.build_request(SHA256_REPOSITORY)
+        self.assertIsNone(request.get_header("Authorization"))
 
 
 class FailureTest(ReaderFixture):
@@ -150,7 +175,7 @@ class RepositoryNameTest(ReaderFixture):
 
 
 class ApiUrlTest(unittest.TestCase):
-    """The reader sends a token only over HTTPS or to loopback."""
+    """The reader accepts an HTTPS API URL or a loopback test URL."""
 
     def test_plain_remote_url_is_refused(self):
         with self.assertRaisesRegex(ValueError, "must use https"):
@@ -161,13 +186,19 @@ class ApiUrlTest(unittest.TestCase):
 
 
 class TokenHostTest(unittest.TestCase):
-    """Only the GitHub API host and a loopback host receive the token."""
+    """Only the exact GitHub API origin receives the token."""
 
     def test_github_host_gets_token(self):
         self.assertEqual(_hash_algorithm.select_token(_hash_algorithm.API_URL, TOKEN), TOKEN)
 
-    def test_loopback_host_gets_token(self):
-        self.assertEqual(_hash_algorithm.select_token("http://127.0.0.1:8080", TOKEN), TOKEN)
+    def test_trailing_slash_keeps_token(self):
+        self.assertEqual(
+            _hash_algorithm.select_token(f"{_hash_algorithm.API_URL}/", TOKEN), TOKEN)
+
+    def test_loopback_host_gets_no_token(self):
+        for url in ("http://127.0.0.1:8080", "http://localhost"):
+            with self.subTest(url=url):
+                self.assertEqual(_hash_algorithm.select_token(url, TOKEN), "")
 
     def test_other_hosts_get_no_token(self):
         urls = (
@@ -175,6 +206,11 @@ class TokenHostTest(unittest.TestCase):
             "https://api.github.com.example.invalid",
             "https://example.invalid/api.github.com",
             "http://api.github.com",
+            "https://api.github.com:8443",
+            "https://fixture-user:fixture-word@api.github.com",
+            "https://api.github.com/prefix",
+            "https://api.github.com?query=1",
+            "https://API.GITHUB.COM",
         )
         for url in urls:
             with self.subTest(url=url):
