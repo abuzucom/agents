@@ -51,7 +51,7 @@ jobs:
             const fs = require('fs');
             const path = require('path');
             const headSha = process.env.HEAD_SHA;
-            if (!/^[0-9a-f]{40}$/.test(headSha)) {
+            if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(headSha)) {
               core.setFailed('workflow run head SHA is invalid');
               return;
             }

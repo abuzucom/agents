@@ -45,7 +45,7 @@ jobs:
           script: |
             const workflowRun = context.payload.workflow_run;
             const headSha = workflowRun?.head_sha;
-            if (!/^[0-9a-f]{40}$/.test(headSha || "")) {
+            if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(headSha || "")) {
               core.setFailed("workflow run head SHA is invalid");
               return;
             }
