@@ -29875,7 +29875,7 @@
         "scripts/_skill_sync.py": "473a2ab90b7c42fc0693a260322e0ae0568f5628e533de024531b416fe1bcd9b",
         "scripts/check_forbidden_paths.py": "dda385daec08da15b4d695666e1e44c32f2d6654d8b727525009bcb907a6eef5",
         "scripts/check_gate_adoption.py": "1383ef37e07d4d2ab875e40b80cbf32037831392901dd31dbc770e52b44f399f",
-        "scripts/check_gate_pr_integrity.py": "e4656ceba4c04cb11ab91bb65b860f2fdc61796489da3028eb873f9c12ac45c8",
+        "scripts/check_gate_pr_integrity.py": "5c8c3dcd2f5c8c67ae332831675bf806a5d6c88e0f790d5cd2ebd2049b000464",
         "scripts/check_handoff_content.py": "722d9434760576550b4e1c9d2b613906a86dffe2a3e7b641b30ad2e3803d73a7",
         "scripts/check_hook_launchers.py": "5b2ae4a8df377dc308ce2f0e36892126f57f5e5c4b9dd5be11ea22708b730f0d",
         "scripts/check_local_paths.py": "9b12d12d3da1f44ca6756f331b22586ba32bf907af1e1703c0f91cace0f9db11",

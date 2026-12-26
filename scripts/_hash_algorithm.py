@@ -16,6 +16,9 @@ API_URL = "https://api.github.com"
 API_VERSION = "2026-03-10"
 TOKEN_VARIABLE = "GH_TOKEN"
 HTTP_TIMEOUT_SECONDS = 10
+# A failed lookup keeps no record. The bound stops a tree with many
+# unverified pins from sending one request for each pin without end.
+MAX_REQUESTS = 50
 # The documented answer is one short JSON object.
 MAX_RESPONSE_BYTES = 4096
 LOOPBACK_HOSTS = frozenset(("127.0.0.1", "localhost"))
@@ -86,17 +89,20 @@ class HashAlgorithmReader:
     """Read repository hash algorithms and remember each answer."""
 
     def __init__(self, api_url: str = API_URL, token: str | None = None,
-                 timeout_seconds: float = HTTP_TIMEOUT_SECONDS):
+                 timeout_seconds: float = HTTP_TIMEOUT_SECONDS,
+                 max_requests: int = MAX_REQUESTS):
         parsed = urllib.parse.urlsplit(api_url)
         loopback = parsed.scheme == "http" and parsed.hostname in LOOPBACK_HOSTS
-        if parsed.scheme != "https" and not loopback:
-            raise ValueError("the API URL must use https. Fix the API URL")
+        if api_url.rstrip("/") != API_URL and not loopback:
+            raise ValueError(f"the API URL must use {API_URL}. Fix the API URL")
         self._api_url = api_url.rstrip("/")
         supplied = os.environ.get(TOKEN_VARIABLE, "") if token is None else token
         self._token = select_token(api_url, supplied)
         self._timeout_seconds = timeout_seconds
+        self._remaining_requests = max_requests
         self._opener = urllib.request.build_opener(_RefuseRedirect)
         self._algorithms: dict[str, str] = {}
+        self._max_requests = max_requests
 
     def read(self, repository: str) -> str:
         """Return `sha1` or `sha256` for one `owner/name` repository.
@@ -133,6 +139,11 @@ class HashAlgorithmReader:
     def _fetch(self, repository: str) -> str:
         """Send one request and return the algorithm from its answer."""
         request = self.build_request(repository)
+        if self._remaining_requests <= 0:
+            raise HashAlgorithmError(
+                f"the lookup reached its limit of {self._max_requests} requests in one "
+                "run. Reduce the 64-character pins, then run the check again")
+        self._remaining_requests -= 1
         try:
             with self._opener.open(request, timeout=self._timeout_seconds) as response:
                 body = response.read(MAX_RESPONSE_BYTES + 1)

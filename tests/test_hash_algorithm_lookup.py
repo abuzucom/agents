@@ -36,6 +36,7 @@ HTTP_MOVED = 301
 HTTP_FORBIDDEN = 403
 CLIENT_TIMEOUT_SECONDS = 0.2
 SERVER_DELAY_SECONDS = 1.0
+DEFAULT_REQUEST_BOUND = 50
 
 
 class ReaderFixture(unittest.TestCase):
@@ -174,12 +175,70 @@ class RepositoryNameTest(ReaderFixture):
         self.assertEqual(self.server.requests, [])
 
 
+class RequestBoundTest(ReaderFixture):
+    """One reader sends a bounded number of requests."""
+
+    def bounded_reader(self, max_requests: int) -> _hash_algorithm.HashAlgorithmReader:
+        """Return a reader for the stand-in with a small request bound."""
+        return _hash_algorithm.HashAlgorithmReader(
+            api_url=self.server.url, token="",
+            timeout_seconds=CLIENT_TIMEOUT_SECONDS, max_requests=max_requests)
+
+    def test_lookup_past_bound_sends_nothing(self):
+        reader = self.bounded_reader(max_requests=2)
+        for name in ("example-owner/absent-one", "example-owner/absent-two"):
+            with self.assertRaisesRegex(_hash_algorithm.HashAlgorithmError, "GitHub answered 404"):
+                reader.read(name)
+        with self.assertRaisesRegex(
+                _hash_algorithm.HashAlgorithmError, "limit of 2 requests"):
+            reader.read(SHA256_REPOSITORY)
+        self.assertEqual(len(self.server.requests), 2)
+
+    def test_answered_repository_reads_past_bound(self):
+        reader = self.bounded_reader(max_requests=1)
+        self.assertEqual(reader.read(SHA256_REPOSITORY), "sha256")
+        self.assertEqual(reader.read(SHA256_REPOSITORY), "sha256")
+        self.assertEqual(len(self.server.requests), 1)
+
+    def test_malformed_name_uses_no_request(self):
+        reader = self.bounded_reader(max_requests=1)
+        with self.assertRaisesRegex(
+                _hash_algorithm.HashAlgorithmError, "names no owner/name repository"):
+            reader.read("example-owner")
+        self.assertEqual(reader.read(SHA256_REPOSITORY), "sha256")
+
+    def test_default_bound_is_fifty(self):
+        self.assertEqual(_hash_algorithm.MAX_REQUESTS, DEFAULT_REQUEST_BOUND)
+
+
 class ApiUrlTest(unittest.TestCase):
-    """The reader accepts an HTTPS API URL or a loopback test URL."""
+    """The reader accepts the GitHub API origin or a loopback test URL."""
 
     def test_plain_remote_url_is_refused(self):
         with self.assertRaisesRegex(ValueError, "must use https"):
             _hash_algorithm.HashAlgorithmReader(api_url="http://example.invalid", token="")
+
+    def test_other_origins_are_refused(self):
+        urls = (
+            "https://example.invalid",
+            "https://api.github.com.example.invalid",
+            "https://api.github.com:8443",
+            "https://fixture-user:fixture-word@api.github.com",
+            "https://api.github.com/prefix",
+            "https://localhost",
+        )
+        for url in urls:
+            with self.subTest(url=url):
+                with self.assertRaisesRegex(ValueError, "must use https://api.github.com"):
+                    _hash_algorithm.HashAlgorithmReader(api_url=url, token="")
+
+    def test_github_origin_is_accepted(self):
+        for url in (_hash_algorithm.API_URL, f"{_hash_algorithm.API_URL}/"):
+            with self.subTest(url=url):
+                reader = _hash_algorithm.HashAlgorithmReader(api_url=url, token="")
+                self.assertEqual(
+                    reader.build_request(SHA256_REPOSITORY).full_url,
+                    f"https://api.github.com/repos/{SHA256_REPOSITORY}/hash-algorithm")
 
     def test_default_url_is_github(self):
         self.assertEqual(_hash_algorithm.API_URL, "https://api.github.com")

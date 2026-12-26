@@ -580,6 +580,12 @@ reports `sha256` for the pinned repository. Both ask the REST endpoint
 pin. A 40-character pin sends no request. The lookup sends the token from
 `GH_TOKEN` only to the exact origin `https://api.github.com`.
 
+A 64-character pin makes the trusted `immutable-compliance` gate depend on a
+live answer from GitHub. `check_compliance_tree.py` runs there from the base
+branch and calls the endpoint for each such pin in the pull request tree. A
+failed lookup fails the pin. One checker run sends at most 50 lookup
+requests. A lookup past that bound also fails the pin.
+
 ### Compliance tree exemptions
 
 An adopter can declare reviewed exemptions in

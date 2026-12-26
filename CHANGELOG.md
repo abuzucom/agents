@@ -40,8 +40,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   information, a path, or a loopback host gets a request without
   credentials. Every failure raises one error type.
   The reader remembers each answer for one run. A failed lookup keeps no
-  record. The next read asks again. `tests/test_hash_algorithm_lookup.py`
-  backs the module.
+  record. The next read asks again. One reader sends at most 50 requests.
+  A lookup past that bound fails. The reader accepts only the GitHub
+  origin or a loopback test URL and refuses every other API URL.
+  `tests/test_hash_algorithm_lookup.py` backs the module.
+- `scripts/check_gate_pr_integrity.py` lists `scripts/_hash_algorithm.py` as
+  a protected file. The trusted tree checker loads that module. A change to
+  the module now needs gate approval.
+  `tests/test_lookup_module_protection.py` backs the entry.
 - `scripts/check_compliance_tree.py` accepts a 64-character action pin or
   remote reusable workflow pin when GitHub reports `sha256` for the pinned
   repository. A 40-character pin sends no request.
