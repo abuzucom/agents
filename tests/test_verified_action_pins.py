@@ -51,7 +51,8 @@ class PinFixture(unittest.TestCase):
         """Return a reader bound to the stand-in.
 
         Each checker loads its own copy of the reader module. A checker
-        catches the error class of that copy, so the reader comes from it.
+        catches the error class of that copy. The reader must come from the
+        same copy.
         """
         return reader_class(
             api_url=self.server.url, token="", timeout_seconds=CLIENT_TIMEOUT_SECONDS)
