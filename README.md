@@ -574,7 +574,7 @@ reports `sha256` for the pinned repository. Both ask the REST endpoint
 `GET /repos/{owner}/{repo}/hash-algorithm` through
 `scripts/_hash_algorithm.py`. A `sha1` answer or a failed lookup fails the
 pin. A 40-character pin sends no request. The lookup sends the token from
-`GH_TOKEN` when present.
+`GH_TOKEN` only to `api.github.com` or a loopback host.
 
 ### Compliance tree exemptions
 

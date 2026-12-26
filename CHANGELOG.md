@@ -32,8 +32,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `scripts/_hash_algorithm.py` reads the hash algorithm of a repository from
   the GitHub REST endpoint `GET /repos/{owner}/{repo}/hash-algorithm`. The
   reader validates the repository name, bounds the timeout and the answer
-  size, follows no redirect, and sends the `GH_TOKEN` token when present.
-  Every failure raises one error type. `tests/test_hash_algorithm_lookup.py`
+  size, and follows no redirect. It sends the `GH_TOKEN` token only to
+  `api.github.com` or a loopback host. Every failure raises one error type.
+  The reader remembers each answer for one run. A failed lookup keeps no
+  record. The next read asks again. `tests/test_hash_algorithm_lookup.py`
   backs the module.
 - `scripts/check_compliance_tree.py` accepts a 64-character action pin or
   remote reusable workflow pin when GitHub reports `sha256` for the pinned

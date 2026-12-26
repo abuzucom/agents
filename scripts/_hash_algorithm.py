@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 
 API_URL = "https://api.github.com"
+TOKEN_HOST = "api.github.com"
 API_VERSION = "2026-03-10"
 TOKEN_VARIABLE = "GH_TOKEN"
 HTTP_TIMEOUT_SECONDS = 10
@@ -35,11 +36,23 @@ class HashAlgorithmError(Exception):
 
 
 class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    """Stop at the first redirect, so the token reaches one host only."""
+    """Stop at the first redirect. The token then reaches one host only."""
 
     def redirect_request(self, *_arguments, **_options) -> None:
         """Return no follow-up request. urllib then raises the redirect status."""
         return None
+
+
+def select_token(api_url: str, token: str) -> str:
+    """Return the token for an API URL that may receive it, or an empty string.
+
+    Only the GitHub API host over HTTPS and a loopback test host receive
+    the token. Any other host gets a request without credentials.
+    """
+    parsed = urllib.parse.urlsplit(api_url)
+    github = parsed.scheme == "https" and parsed.hostname == TOKEN_HOST
+    loopback = parsed.scheme == "http" and parsed.hostname in LOOPBACK_HOSTS
+    return token if github or loopback else ""
 
 
 def split_pin(reference: str) -> tuple[str, str]:
@@ -73,7 +86,7 @@ def _parse_answer(body: bytes, repository: str) -> str:
 
 
 class HashAlgorithmReader:
-    """Read repository hash algorithms and remember each outcome."""
+    """Read repository hash algorithms and remember each answer."""
 
     def __init__(self, api_url: str = API_URL, token: str | None = None,
                  timeout_seconds: float = HTTP_TIMEOUT_SECONDS):
@@ -82,27 +95,22 @@ class HashAlgorithmReader:
         if parsed.scheme != "https" and not loopback:
             raise ValueError("the API URL must use https. Fix the API URL")
         self._api_url = api_url.rstrip("/")
-        self._token = os.environ.get(TOKEN_VARIABLE, "") if token is None else token
+        supplied = os.environ.get(TOKEN_VARIABLE, "") if token is None else token
+        self._token = select_token(api_url, supplied)
         self._timeout_seconds = timeout_seconds
         self._opener = urllib.request.build_opener(_RefuseRedirect)
         self._algorithms: dict[str, str] = {}
-        self._failures: dict[str, str] = {}
 
     def read(self, repository: str) -> str:
         """Return `sha1` or `sha256` for one `owner/name` repository.
 
-        Every failure raises HashAlgorithmError. A repeated read answers
-        from the first outcome and sends no second request.
+        Every failure raises HashAlgorithmError. A repeated read of an
+        answered repository sends no second request. A failed read keeps
+        no record. The next read asks again.
         """
         key = repository.casefold()
-        if key in self._failures:
-            raise HashAlgorithmError(self._failures[key])
         if key not in self._algorithms:
-            try:
-                self._algorithms[key] = self._fetch(repository)
-            except HashAlgorithmError as error:
-                self._failures[key] = str(error)
-                raise
+            self._algorithms[key] = self._fetch(repository)
         return self._algorithms[key]
 
     def _fetch(self, repository: str) -> str:

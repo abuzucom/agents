@@ -3,8 +3,8 @@
 
 A 64-character action pin names a commit only in a SHA-256 repository. The
 reader answers that question through one REST endpoint. Every failure raises
-one error type, so a caller can fail the pin. The tests run the real reader
-against a loopback stand-in for the endpoint.
+one error type. A caller fails the pin on that error. The tests run the real
+reader against a loopback stand-in for the endpoint.
 """
 import json
 import sys
@@ -25,6 +25,7 @@ SHA256_REPOSITORY = "example-owner/sha256-action"
 SHA1_REPOSITORY = "example-owner/sha1-action"
 MOVED_REPOSITORY = "example-owner/moved-action"
 SLOW_REPOSITORY = "example-owner/slow-action"
+ABSENT_REPOSITORY = "example-owner/absent-action"
 TOKEN = "fixture-token"
 SHA1_HEX_LENGTH = 40
 SHA256_HEX_LENGTH = 64
@@ -85,7 +86,7 @@ class FailureTest(ReaderFixture):
     """Every failed lookup raises the reader error."""
 
     def test_unknown_repository_fails(self):
-        self.assert_lookup_fails("example-owner/absent-action", "GitHub answered 404")
+        self.assert_lookup_fails(ABSENT_REPOSITORY, "GitHub answered 404")
 
     def test_forbidden_answer_fails(self):
         self.server.answer(SHA256_REPOSITORY, HTTP_FORBIDDEN, b"{}")
@@ -118,12 +119,19 @@ class FailureTest(ReaderFixture):
                 self.server.answer(SHA256_REPOSITORY, HTTP_OK, body)
                 self.assert_lookup_fails(SHA256_REPOSITORY, "unexpected answer")
 
-    def test_failed_lookup_repeats_without_request(self):
+    def test_failed_lookup_sends_new_request(self):
         reader = self.reader()
         for _attempt in range(2):
             with self.assertRaises(_hash_algorithm.HashAlgorithmError):
-                reader.read("example-owner/absent-action")
-        self.assertEqual(len(self.server.requests), 1)
+                reader.read(ABSENT_REPOSITORY)
+        self.assertEqual(len(self.server.requests), 2)
+
+    def test_lookup_recovers_after_failure(self):
+        reader = self.reader()
+        with self.assertRaises(_hash_algorithm.HashAlgorithmError):
+            reader.read(ABSENT_REPOSITORY)
+        self.server.report(ABSENT_REPOSITORY, "sha256")
+        self.assertEqual(reader.read(ABSENT_REPOSITORY), "sha256")
 
 
 class RepositoryNameTest(ReaderFixture):
@@ -150,6 +158,27 @@ class ApiUrlTest(unittest.TestCase):
 
     def test_default_url_is_github(self):
         self.assertEqual(_hash_algorithm.API_URL, "https://api.github.com")
+
+
+class TokenHostTest(unittest.TestCase):
+    """Only the GitHub API host and a loopback host receive the token."""
+
+    def test_github_host_gets_token(self):
+        self.assertEqual(_hash_algorithm.select_token(_hash_algorithm.API_URL, TOKEN), TOKEN)
+
+    def test_loopback_host_gets_token(self):
+        self.assertEqual(_hash_algorithm.select_token("http://127.0.0.1:8080", TOKEN), TOKEN)
+
+    def test_other_hosts_get_no_token(self):
+        urls = (
+            "https://example.invalid",
+            "https://api.github.com.example.invalid",
+            "https://example.invalid/api.github.com",
+            "http://api.github.com",
+        )
+        for url in urls:
+            with self.subTest(url=url):
+                self.assertEqual(_hash_algorithm.select_token(url, TOKEN), "")
 
 
 class PinPartsTest(unittest.TestCase):
