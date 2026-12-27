@@ -20,6 +20,19 @@ DRAFT_ARGUMENT = ".comment-drafts/body.md"
 USAGE_EXIT_CODE = 2
 FORMER_CAP_BYTES = 65536
 BODY_CAP_BYTES = 262144
+SIZE_REASON = "comment body must hold 1 to 262144 bytes"
+FOUR_BYTE_BODY_AT_CAP = "\U0001f600".encode("utf-8") * (BODY_CAP_BYTES // 4)
+# Each invalid draft maps to the offset of the first byte that fails to decode.
+INVALID_UTF8_OFFSETS = {
+    b"caf\xe9\n": 3,
+    b"\xc0\xaf\n": 0,
+    b"\xed\xa0\x80\n": 0,
+    b"text \xe2\x82": 5,
+}
+# The edges of each refused control range, plus bell, escape, and next line.
+REFUSED_CONTROLS = "\x00\x07\x08\x0b\x0c\x0e\x1b\x1f\x7f\x80\x85\x9f"
+REFUSED_BIDI_CONTROLS = ("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e"
+                         "\u2066\u2067\u2068\u2069")
 SAFE_DRAFT_OPEN = trusted_gh._safe_draft_open_supported()
 NO_SAFE_DRAFT_OPEN = "this platform has no no-follow draft read, so body reads refuse"
 WRITE_FORMS = {
@@ -79,7 +92,7 @@ class BodyEncodingTest(unittest.TestCase):
             with self.subTest(form=name):
                 code, stderr = self.run_wrapper(argv, content)
                 self.assertEqual(code, USAGE_EXIT_CODE)
-                self.assertIn(reason, stderr)
+                self.assertEqual(stderr, f"error: {reason}\n")
                 self.assertEqual(self.inputs, [])
 
     def test_utf8_body_kept_exactly(self):
@@ -97,20 +110,38 @@ class BodyEncodingTest(unittest.TestCase):
         self.assert_sent(WRITE_FORMS["issue edit"], b"a" * BODY_CAP_BYTES)
         self.assert_sent(WRITE_FORMS["issue edit"],
                          "\u00e9".encode("utf-8") * (BODY_CAP_BYTES // 2))
+        self.assert_sent(WRITE_FORMS["issue edit"], FOUR_BYTE_BODY_AT_CAP)
 
     def test_cap_counts_bytes(self):
-        self.assert_refused(b"a" * (BODY_CAP_BYTES + 1), "262144 bytes")
-        self.assert_refused("\u00e9".encode("utf-8") * (BODY_CAP_BYTES // 2 + 1), "262144 bytes")
+        self.assert_refused(b"a" * (BODY_CAP_BYTES + 1), SIZE_REASON)
+        self.assert_refused("\u00e9".encode("utf-8") * (BODY_CAP_BYTES // 2 + 1), SIZE_REASON)
+        self.assert_refused(FOUR_BYTE_BODY_AT_CAP + b"a", SIZE_REASON)
+
+    def test_empty_draft_refused(self):
+        self.assert_refused(b"", SIZE_REASON)
 
     def test_invalid_utf8_refused(self):
-        for content in (b"caf\xe9\n", b"\xc0\xaf\n", b"\xed\xa0\x80\n"):
+        for content, offset in INVALID_UTF8_OFFSETS.items():
             with self.subTest(content=content):
-                self.assert_refused(content, "UTF-8")
+                self.assert_refused(content,
+                                    f"comment body must be valid UTF-8; fix byte {offset}")
 
     def test_control_characters_refused(self):
-        for character in ("\x00", "\x07", "\x1b", "\x7f", "\x85", "\u202e", "\u2066"):
+        for character in REFUSED_CONTROLS + REFUSED_BIDI_CONTROLS:
             with self.subTest(character=ascii(character)):
-                self.assert_refused(f"text{character}more\n".encode("utf-8"), "control")
+                self.assert_refused(f"text{character}more\r\n\t\n".encode("utf-8"),
+                                    "comment body holds a control or bidi character; remove it")
+
+    def test_literal_escape_refused(self):
+        self.assert_refused("caf\u00e9 one\\ntwo\n".encode("utf-8"),
+                            "comment body contains literal escape text; use real newlines")
+
+    def test_label_mention_refused(self):
+        gate_core = trusted_gh._load_gate_core()
+        for label in sorted(gate_core.CI_REQUIRED_LABELS):
+            with self.subTest(label=label):
+                self.assert_refused(f"caf\u00e9 {label}\n".encode("utf-8"),
+                                    gate_core.CI_LABEL_REASON)
 
 
 if __name__ == "__main__":
