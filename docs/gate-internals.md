@@ -163,6 +163,9 @@ handles that open a reparse point itself. The drafts directory opens with
 list access and stays open without delete sharing during the read. Windows
 checks share modes only against a handle with data access.
 
+A draft holds 1 to 262144 bytes of valid UTF-8. The wrapper refuses control
+and bidi characters except tab, newline, and carriage return.
+
 ## Cloud sessions
 A setup script running `pre-commit install --hook-type pre-push` restores the
 pre-push check. Start each cloud session inside one repository. Its hooks

@@ -14,6 +14,16 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.91.0] (2026-12-27)
+
+### Changed
+- `scripts/trusted_gh.py` accepts UTF-8 drafts of up to 262144 bytes for
+  comment, issue, and pull request bodies. The former rules refused every
+  non-ASCII byte and every body above 65536 bytes. An edit now keeps existing
+  non-ASCII text byte for byte. The wrapper refuses invalid UTF-8. It also
+  refuses control and bidi characters except tab, newline, and carriage
+  return. `tests/test_trusted_gh_body_encoding.py` backs the change.
+
 ## [2.90.0] (2026-12-26)
 
 ### Added

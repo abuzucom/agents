@@ -243,7 +243,7 @@ class IssueBodyBoundsTest(IssueWriteHarness):
     def test_invalid_bodies_are_refused(self):
         bodies = {
             "empty.md": b"",
-            "accent.md": "café\n".encode("utf-8"),
+            "accent.md": b"caf\xe9\n",
             "escape.md": b"first\\nsecond\n",
             "large.md": b"a" * OVERSIZED_BODY_BYTES,
         }

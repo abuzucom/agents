@@ -108,8 +108,11 @@ COMMAND_PATH_LENGTH = 2
 COMMENT_KINDS = frozenset(("issue", "pr"))
 COMMENT_DRAFT_DIRECTORY = ".comment-drafts"
 COMMENT_BODY_OPTION = "--body-file"
-# GitHub caps a comment body at 65536 characters.
-MAX_COMMENT_BYTES = 65536
+# Issue, pull request, and comment bodies share this cap. The GitHub reference
+# documentation states no body limit. GitHub community discussion 27190 reports
+# storage of 262144 bytes for pull request bodies and comments, enough for
+# 65536 four-byte characters. GitHub refuses a body above its own limit.
+MAX_COMMENT_BYTES = 262144
 # Draft reads open one descriptor that does not follow a link and never blocks
 # on a FIFO, so a path swapped after the check cannot redirect the read.
 DRAFT_NO_FOLLOW = getattr(os, "O_NOFOLLOW", 0)
@@ -728,7 +731,7 @@ def comment_body_path(repo_root: Path, raw: str) -> Path:
 def read_comment_draft(repo_root: Path, raw: str) -> tuple[Path, str]:
     """Return the path and validated text of one draft under .comment-drafts/.
 
-    The draft must be a regular non-link ASCII file. The wrapper reads it once
+    The draft must be a regular non-link UTF-8 file. The wrapper reads it once
     and posts these exact bytes, so a later change to the file cannot alter
     the posted comment.
     """
@@ -744,13 +747,26 @@ def read_comment_draft(repo_root: Path, raw: str) -> tuple[Path, str]:
                          f"{COMMENT_DRAFT_DIRECTORY}/; write the draft there first") from error
     if not body or len(body) > MAX_COMMENT_BYTES:
         raise ValueError(f"comment body must hold 1 to {MAX_COMMENT_BYTES} bytes")
-    if not body.isascii():
-        raise ValueError("comment body must be ASCII")
-    text = body.decode("ascii")
+    text = _decode_draft(body)
     if find_literal_escape_sequences(["--body", text]):
         raise ValueError("comment body contains literal escape text; use real newlines")
     refuse_ci_label_mention(text, drafts.parent)
     return drafts / name, text
+
+
+def _decode_draft(body: bytes) -> str:
+    """Return strict UTF-8 draft text without terminal or bidi control characters.
+
+    A control character can hide or reorder text in the draft that a person
+    approves. Tab, newline, and carriage return pass.
+    """
+    try:
+        text = body.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"comment body must be valid UTF-8; fix byte {error.start}") from error
+    if strip_terminal_controls(text) != text:
+        raise ValueError("comment body holds a control or bidi character; remove it")
+    return text
 
 
 def refuse_ci_label_mention(text: str, repo_root) -> None:

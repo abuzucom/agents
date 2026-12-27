@@ -55,7 +55,7 @@ and defaults to 1. A full page prints the next page number.
 Both forms target only `origin`. The command gate allows reads on any branch
 state, including detached HEAD. Posting requires active human consent. The
 gate denies posting on detached HEAD. The wrapper accepts only a regular
-ASCII draft file directly in the git-ignored `.comment-drafts/` directory.
+UTF-8 draft file directly in the git-ignored `.comment-drafts/` directory.
 Use real newlines for line breaks.
 
 POSIX reads drafts with `dir_fd` and `O_NOFOLLOW`. Windows uses no-follow
