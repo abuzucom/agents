@@ -79,6 +79,10 @@ checker suite:
 python -m pip install --requirement requirements-checkers.txt
 ```
 
+The test suite also needs Node.js on the `PATH`.
+`tests/test_head_sha_guard_execution.py` runs each workflow head SHA guard
+under `node`.
+
 Run local targets after active human authorization:
 
 | Command | Runs |
@@ -566,6 +570,24 @@ lists each failure. Untracked files leave the worktree check clean.
 `check_anti_delegation.py` scans one file or many. A finding requires a
 sentence that carries both a human directive and a command payload. A sentence
 that states the prohibition stays clean.
+
+The checkers read SHA-1 and SHA-256 repositories. A SHA-256 repository names
+each object with 64 hexadecimal characters. `check_action_pins.py` and
+`check_compliance_tree.py` accept a 64-character `uses:` pin only when GitHub
+reports `sha256` for the pinned repository. Both ask the REST endpoint
+`GET /repos/{owner}/{repo}/hash-algorithm` through
+`scripts/_hash_algorithm.py`. A `sha1` answer or a failed lookup fails the
+pin. For a `sha256` answer both also ask
+`GET /repos/{owner}/{repo}/git/commits/{sha}` for the pinned ID. That
+endpoint accepts only commit IDs. A branch or a tag with a 64-character name
+fails the pin there. A 40-character pin sends no request. The lookup sends
+the token from `GH_TOKEN` only to the exact origin `https://api.github.com`.
+
+A 64-character pin makes the trusted `immutable-compliance` gate depend on a
+live answer from GitHub. `check_compliance_tree.py` runs there from the base
+branch and calls the endpoint for each such pin in the pull request tree. A
+failed lookup fails the pin. One checker run sends at most 50 lookup
+requests. A lookup past that bound also fails the pin.
 
 ### Compliance tree exemptions
 

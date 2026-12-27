@@ -168,6 +168,8 @@ jobs:
       - name: Check test names and test comment narration
         run: python scripts/check_test_names.py --all
       - name: Check workflow action pins
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python scripts/check_action_pins.py
       - name: Check no untested statement entered the hooks
         run: python scripts/check_hook_coverage.py

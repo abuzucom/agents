@@ -51,6 +51,8 @@ PROTECTED_FILES = frozenset({
     "docs/CODEOWNERS",
     "requirements-checkers.txt",
     "shared-files.json",
+    # The trusted tree checker loads this module for each 64-character pin.
+    "scripts/_hash_algorithm.py",
     "scripts/banned_models.txt",
     "scripts/check_agent_prose_gate.py",
     "scripts/check_banned_agents.py",

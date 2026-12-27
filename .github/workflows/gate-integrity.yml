@@ -45,7 +45,7 @@ jobs:
             const path = require("path");
             const pullRequest = context.payload.pull_request;
             const headSha = pullRequest?.head?.sha;
-            if (!/^[0-9a-f]{40}$/.test(headSha || "")) {
+            if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(headSha || "")) {
               core.setFailed("pull request head SHA is invalid");
               return;
             }

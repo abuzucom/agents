@@ -14,8 +14,10 @@ from contextlib import redirect_stderr
 from pathlib import Path
 
 try:
+    from tests.hash_algorithm_server import HashAlgorithmServer
     from tests.retrying_temp_directory import RetryingTemporaryDirectory
 except ImportError:
+    from hash_algorithm_server import HashAlgorithmServer
     from retrying_temp_directory import RetryingTemporaryDirectory
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -34,7 +36,8 @@ UNASSIGNED_HEX_LENGTH = 50
 REVISION_BOUND_MESSAGE = "revision must contain 7 to 64 hexadecimal characters"
 OWNER = "example-owner"
 EXTERNAL_REPOSITORY = "other-owner/sample-repository"
-WORKFLOW_PREFIX = "jobs:\n  test:\n    steps:\n      - uses: actions/checkout@"
+PINNED_ACTION = "actions/checkout"
+WORKFLOW_PREFIX = f"jobs:\n  test:\n    steps:\n      - uses: {PINNED_ACTION}@"
 IDENTITY = (
     "-c", "user.name=Test",
     "-c", "user.email=1+test@users.noreply.github.com",
@@ -180,15 +183,31 @@ class ExternalCommitReferenceTest(unittest.TestCase):
 
 
 class Sha256ActionPinTest(unittest.TestCase):
-    """An action pin names a full commit ID in either object format."""
+    """An action pin names a full commit ID in either object format.
+
+    A 64-character pin passes only when GitHub reports SHA-256 for its
+    repository and holds a commit with that ID. A loopback stand-in gives
+    both answers for the pinned action.
+    """
+
+    def setUp(self):
+        self.server = HashAlgorithmServer()
+        self.addCleanup(self.server.stop)
+        self.server.report(PINNED_ACTION, "sha256")
+        self.server.report_commit(PINNED_ACTION, "a" * SHA256_HEX_LENGTH)
+        self.reader = check_action_pins.HashAlgorithmReader(
+            api_url=self.server.url, token="")
 
     def _violations(self, length: int, character: str = "a") -> list:
         """Return pin violations for a revision of one repeated character."""
         return check_action_pins.find_violations(
-            WORKFLOW_PREFIX + character * length, "x.yml")
+            WORKFLOW_PREFIX + character * length, "x.yml", self.reader)
 
     def test_sha256_pin_passes(self):
         self.assertEqual(self._violations(SHA256_HEX_LENGTH), [])
+
+    def test_unknown_sha256_pin_fails(self):
+        self.assertEqual(len(self._violations(SHA256_HEX_LENGTH, "b")), 1)
 
     def test_sha1_pin_passes(self):
         self.assertEqual(self._violations(SHA1_HEX_LENGTH), [])

@@ -84,7 +84,9 @@ PIN_STAGING_PREFIX = "pin.json."
 PIN_STAGING_SUFFIX = ".staged"
 SNAPSHOT_DIRECTORY = "snapshot"
 ADAPTER_PATH = Path("hooks") / "pi_client_gate.py"
-COMMIT_LENGTH = 40
+# A SHA-1 gate root names its HEAD with 40 hexadecimal characters. A
+# SHA-256 gate root uses 64.
+COMMIT_LENGTHS = frozenset((40, 64))
 REQUEST_LABEL = "request"
 DECISION_FAILURES = (ValueError, OSError, subprocess.SubprocessError, tarfile.TarError)
 HEX_DIGITS = frozenset("0123456789abcdef")
@@ -310,7 +312,7 @@ def gate_root_commit() -> str:
     """Return the validated `HEAD` commit of the gate root."""
     result = _git(["rev-parse", "--verify", "HEAD^{commit}"])
     commit = result.stdout.strip()
-    if result.returncode != 0 or len(commit) != COMMIT_LENGTH or not set(commit) <= HEX_DIGITS:
+    if result.returncode != 0 or len(commit) not in COMMIT_LENGTHS or not set(commit) <= HEX_DIGITS:
         raise OSError("the gate root has no readable HEAD commit, so the broker cannot pin it")
     return commit
 

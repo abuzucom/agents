@@ -210,7 +210,7 @@ UNINDEXED_POLICY_FILES = frozenset(
     ("docs/project-orientation.md",) + SOURCE_ONLY_POLICY_FILES)
 VERSION_HEADING = re.compile(r"^## \[(\d+\.\d+\.\d+)\]")
 DIGEST_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-REVISION_PATTERN = re.compile(r"^[0-9a-f]{40}$")
+REVISION_PATTERN = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 GIT_TIMEOUT_SECONDS = 60
 
 
