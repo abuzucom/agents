@@ -81,7 +81,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   forms in clients without hooks. The base branch and repository target checks read the
   same groups. A `gh api` option outside a fixed list denies. The list omits
   `-x` because `gh` has no such option. An option value takes one whole
-  argument, as in `gh`. `tests/test_gh_short_option_clusters.py` and
+  argument, as in `gh`. Text such as `- closes a bug` is not an option group.
+  `tests/test_gh_short_option_clusters.py`, `tests/test_gh_text_values.py`, and
   `tests/test_gh_option_alignment.py` back the fix.
 - `hooks/github-command-denylist.txt` denies `new` for `gh pr`, `gh issue`,
   `gh repo`, and `gh gist`. `gh` reads `new` as `create`. The alias skipped

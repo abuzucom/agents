@@ -6179,7 +6179,11 @@ def _option_value(args: list, names: frozenset) -> str:
 
 
 def _option_values(args: list, names: frozenset) -> list:
-    """Return every value of a command option after short groups are split."""
+    """Return every value of a command option.
+
+    The caller first splits short groups with `_expand_short_options`. An
+    attached short value such as `-Rowner/repo` stays unread without it.
+    """
     values = []
     for index, token in enumerate(args):
         for name in names:
@@ -6198,10 +6202,13 @@ def _split_short_group(token: str, value_letters: frozenset) -> tuple:
 
     gh accepts `-iXDELETE`, `-iX=DELETE`, and `-iX DELETE` for `-i -X DELETE`.
     The value is None when the token attaches none. gh drops an `=` only
-    ahead of more text, so `-t=` attaches the value `=`.
+    ahead of more text, so `-t=` attaches the value `=`. An `=` after a flag
+    letter ends the group too, as in `-at=true`.
     """
     options = []
     for index, letter in enumerate(token[1:], 1):
+        if letter == "=" and options:
+            return options, token[index + 1:]
         options.append("-" + letter)
         if letter in value_letters:
             attached = token[index + 1:]
@@ -6219,7 +6226,9 @@ def _expand_short_options(args: list, value_letters: frozenset) -> list:
     """Return gh arguments with every short option group split into options.
 
     The result suits only a scan for the presence of an option. A value that
-    looks like a group splits too, so its tokens do not align with gh.
+    looks like a group splits too, so its tokens do not align with gh. gh
+    refuses a group with a space or a symbol before the value, so such a
+    token is text and stays whole.
     """
     expanded = []
     for token in args:
@@ -6227,6 +6236,10 @@ def _expand_short_options(args: list, value_letters: frozenset) -> list:
             expanded.append(token)
             continue
         options, value = _split_short_group(token, value_letters)
+        letters = "".join(option[1:] for option in options)
+        if not (letters.isascii() and letters.isalnum()):
+            expanded.append(token)
+            continue
         expanded.extend(options if value is None else [*options, value])
     return expanded
 
@@ -6405,8 +6418,9 @@ def _external_target_verdict(args: list, command: list, noun: str,
     letters = GH_COMMAND_VALUE_LETTERS.get((noun, action), GH_WRITE_VALUE_LETTERS)
     targets = _option_values(_expand_short_options(args, letters), frozenset({"--repo", "-R"}))
     if targets:
-        # gh keeps the last target. An option value can also look like a
-        # target, so one external or unreadable name decides the verdict.
+        # gh keeps the last target. The gate is stricter than gh. One external
+        # or unreadable name decides the verdict at any position, because an
+        # option value can also look like a target.
         owners = [_repository_target_owner(target) for target in targets]
         owner = next((name for name in owners if name.lower() != repo_owner.lower()), owners[0])
         if not owner:
@@ -6471,7 +6485,8 @@ def github_cli_verdict(args: list, *, repo_owner: str = "") -> tuple:
     if noun == "auth":
         return _github_auth_verdict(command)
     if noun == "repo" and action == "edit":
-        # gh keeps the last value, so every value must be a private one.
+        # gh keeps the last value. The gate is stricter than gh. One public or
+        # unreadable value denies at any position.
         levels = _option_values(command, frozenset({"--visibility"}))
         if any(level.lower() == "public" or is_ambiguous(level) for level in levels):
             return "deny", "public repository visibility can expose private content"

@@ -11,6 +11,7 @@ import _gate_core
 
 OWNER = "example-owner"
 MUTATION_REASON = "gh api can mutate hosted GitHub resources"
+FIELD_REASON = "gh api fields default to a state-changing request"
 
 
 def verdict(args: list) -> tuple:
@@ -39,9 +40,21 @@ class OptionAlignmentTest(unittest.TestCase):
 
     def test_missing_method_value_denies(self):
         for args in (["api", "repos/o/r", "-X"], ["api", "repos/o/r", "--method"],
-                     ["api", "repos/o/r", "-iX"], ["api", "repos/o/r", "-X="]):
+                     ["api", "repos/o/r", "-iX"], ["api", "repos/o/r", "-X="],
+                     ["api", "repos/o/r", "--method="]):
             with self.subTest(args=args):
                 self.assertEqual(verdict(args), ("deny", MUTATION_REASON))
+
+    def test_missing_field_value_denies(self):
+        for option in ("-f", "-iF", "--field", "--input"):
+            with self.subTest(option=option):
+                self.assertEqual(verdict(["api", "repos/o/r", option]), ("deny", FIELD_REASON))
+
+    def test_separator_ends_options(self):
+        # gh reads every token after -- as an argument.
+        self.assertEqual(verdict(["api", "repos/o/r", "--", "-XDELETE"]), ("", ""))
+        self.assertEqual(
+            verdict(["api", "-XDELETE", "--", "repos/o/r"]), ("deny", MUTATION_REASON))
 
     def test_unlisted_group_letter_denies(self):
         # The unlisted letter denies even when the rest of the group is a GET.
