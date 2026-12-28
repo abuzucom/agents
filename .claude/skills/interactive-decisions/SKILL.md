@@ -36,8 +36,8 @@ Ask once. Make no independent decision on an open choice.
   call.
 - Codex asks through `request_user_input`. `.codex/config.toml` enables
   `default_mode_request_user_input`. That setting lets the tool work outside
-  Plan mode. The native gate denies a call that breaks the Claude Code shape rules.
-  An advisory Stop hook blocks one stop when the final message offers
+  Plan mode. The native gate denies a call that breaks the Claude Code shape
+  rules. An advisory Stop hook blocks one stop when the final message offers
   choices in prose.
 - Gemini and Antigravity expose no question tool to hooks. Ask in chat with
   the same shape. Number the options and mark the recommended one.

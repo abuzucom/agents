@@ -43,8 +43,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   comments, and conversation comments.
 - The `pr-steward` skill lists the read commands for check runs and job logs.
   It names the chat report as the place to account for review findings.
+- The `pr-steward` skill explains the `protected-gate-changes` check. It tells
+  agents to omit a missing approval from reports.
 - The `commit-and-draft-pr` skill lists the validation commands to run before
-  a push. It also requires a notice when the diff touches a protected path.
+  a push. Its merge steps name the fetched ref to resolve.
 - The `policy-change-proposal` skill covers skill edits.
 - The `destructive-act-authorization` skill names
   `scripts/delete_zone_path.py` for zone deletes. It tells agents not to

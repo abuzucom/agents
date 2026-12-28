@@ -25,7 +25,8 @@ gate asks for consent.
 
 ## Refused targets
 
-The hooks refuse some targets and command families despite approval. Do not ask for approval of a refused act. Report it and stop.
+The hooks refuse some targets and command families despite approval. Do not
+ask for approval of a refused act. Report it and stop.
 
 ## Client map
 

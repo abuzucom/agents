@@ -31,7 +31,8 @@ Rule 18 makes adoption atomic across every client.
    - `python scripts/check_hook_coverage.py`
    - `python scripts/sync.py --check`
    - `python scripts/sync.py --check-shared`
-10. Before the first push, follow the template upgrade merge order. Run `python scripts/plan_template_upgrade.py --base <revision>`.
+10. Before the first push, follow the template upgrade merge order. Run
+    `python scripts/plan_template_upgrade.py --base <revision>`.
 
 A failed step keeps the last verified set.
 

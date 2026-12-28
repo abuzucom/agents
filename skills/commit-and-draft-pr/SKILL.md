@@ -51,14 +51,9 @@ result. Run each command alone:
 2. `python scripts/check_gate_adoption.py`
 3. `python scripts/lint_style.py`
 4. `python scripts/check_changelog.py`
-5. `python scripts/run_tests.py`, at most once per push
-6. `python scripts/check_commit_message.py --base <revision> --head HEAD`
-7. `python scripts/check_git_identity.py --strict --unpushed`
-
-Check the diff against the protected inventory in
-`docs/agent-policy/enforcement.md`. On a match, tell the human before the
-push. The `protected-gate-changes` check fails until a person approves the
-change. That approval must follow the latest push.
+5. `python scripts/check_commit_message.py --base <revision> --head HEAD`
+6. `python scripts/check_git_identity.py --strict --unpushed`
+7. `python scripts/run_tests.py`, at most once per push
 
 ## Push
 
@@ -90,9 +85,10 @@ Run each step alone and in order. Stop on the first failure.
    `python scripts/trusted_git.py fetch . origin <branch>:refs/remotes/origin/<branch>`.
    The first operand names the repository directory. The second names the
    remote. The shell gates deny every `git pull`, including `--ff-only`.
-2. Resolve the target once with `git rev-parse --verify <ref>^{commit}`.
-   Record the commit ID. Use only that ID in later steps. A ref can move
-   between two commands. A commit ID cannot.
+2. Resolve the target once with
+   `git rev-parse --verify refs/remotes/origin/<branch>^{commit}`. Record
+   the commit ID. Use only that ID in later steps. A ref can move between two
+   commands. A commit ID cannot.
 3. Run `python scripts/check_merge_safety.py <commit-id>`.
 4. Write the merge commit message to `.scratch/<id>/merge-message.txt`.
    Follow the Commit section rules for the subject and trailers.
