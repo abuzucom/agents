@@ -1,6 +1,6 @@
 ---
 name: git-identity-recovery
-description: Verify the Git author identity before the first commit and set the operator noreply address after approval.
+description: Verify the Git author identity and set the operator noreply address after approval. Use before the first commit or when an identity check fails.
 ---
 
 # Git identity recovery
@@ -23,8 +23,8 @@ hostname, task text, or history. Do not write the operator email into any
 file. When no authenticated source exists, show at most five untrusted
 candidates from at most 50 commits. Do not pick one.
 
-Report a commit that already carries the wrong identity. Correcting it
-rewrites history. That stays a human decision.
+Report a commit that already carries the wrong identity. Correction rewrites
+history and stays a human decision.
 
 ## Client map
 

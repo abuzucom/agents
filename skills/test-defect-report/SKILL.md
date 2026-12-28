@@ -1,6 +1,6 @@
 ---
 name: test-defect-report
-description: Stop and report when a test looks wrong, then wait for an approved specification change before any test edit.
+description: Stop and report when a test looks wrong, then wait for an approved specification change. Use before any edit to an existing test.
 ---
 
 # Test defect report

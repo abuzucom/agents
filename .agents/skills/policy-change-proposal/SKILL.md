@@ -1,6 +1,6 @@
 ---
 name: policy-change-proposal
-description: Propose and apply an agent policy edit with an itemized proposal.
+description: Propose and apply an agent policy or skill edit with an itemized proposal. Use before changing `AGENTS.md`, its linked documents, or any skill.
 ---
 
 # Policy change proposal
@@ -26,6 +26,21 @@ description: Propose and apply an agent policy edit with an itemized proposal.
 
 Keep every mandatory, security, authorization, and enforcement rule in
 `AGENTS.md`. Do not weaken a critical rule to meet a size limit.
+
+## Skill edits
+
+A skill edit follows the same proposal and approval steps, with these
+differences:
+
+1. Edit `skills/<name>/SKILL.md` only. The sync writes the copies below
+   `.claude/skills/` and `.agents/skills/`.
+2. The `.agents/` copy is a protected path. Get plan approval that names it
+   before the sync (Rule 22).
+3. Advance the version in `CHANGELOG.md` before the sync. The digest index
+   records that version.
+4. Run `python scripts/sync.py --write-shared`, then
+   `python scripts/sync.py`.
+5. Run the step 2 checks again.
 
 ## Client map
 

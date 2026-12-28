@@ -1,12 +1,12 @@
 ---
 name: interactive-decisions
-description: Ask the active human one open choice at a time with one recommendation.
+description: Ask the active human one open choice at a time with one recommendation. Use for clarifying questions, option lists, and sign-off requests.
 ---
 
 # Interactive decisions
 
-AGENTS.md requires one recommendation with its reason for each open choice,
-asked once. The agent makes no independent decision on an open choice.
+`AGENTS.md` requires one recommendation with its reason for each open choice.
+Ask once. Make no independent decision on an open choice.
 
 ## Steps
 
@@ -29,14 +29,15 @@ asked once. The agent makes no independent decision on an open choice.
 
 ## Client map
 
-- Claude Code asks through `AskUserQuestion`. A hook denies a call with more than
-  one question, fewer than two or more than four options, or labels outside
-  the open-choice and sign-off shapes. An advisory Stop hook blocks one stop when the
-  final message offers choices in prose without a question call.
+- Claude Code asks through `AskUserQuestion`. A hook denies a call with more
+  than one question, fewer than two or more than four options, or labels
+  outside the open-choice and sign-off shapes. An advisory Stop hook blocks
+  one stop when the final message offers choices in prose without a question
+  call.
 - Codex asks through `request_user_input`. `.codex/config.toml` enables
-  `default_mode_request_user_input` so the tool works outside Plan mode.
-  The native gate denies a call that breaks the Claude Code shape rules.
-  An advisory Stop hook blocks one stop when the final message offers
+  `default_mode_request_user_input`. That setting lets the tool work outside
+  Plan mode. The native gate denies a call that breaks the Claude Code shape
+  rules. An advisory Stop hook blocks one stop when the final message offers
   choices in prose.
 - Gemini and Antigravity expose no question tool to hooks. Ask in chat with
   the same shape. Number the options and mark the recommended one.

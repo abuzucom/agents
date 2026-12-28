@@ -1,6 +1,6 @@
 ---
 name: session-handoff
-description: Untracked handoff file for the current session.
+description: Untracked handoff file for the current session. Use when pausing work, ending a session, or passing status to another session.
 ---
 
 # Session handoff
@@ -8,8 +8,8 @@ description: Untracked handoff file for the current session.
 ## Location
 
 Write `.scratch/<id>/HANDOFF.md`. `<id>` is the client session id when
-hooks supply one. Otherwise `<id>` is `<UTC YYYYMMDDTHHMMSSZ>-<branch>`
-with `/` replaced by `--`. The id must match `[A-Za-z0-9_-]{1,128}`.
+hooks supply one. Otherwise `<id>` is `<UTC YYYYMMDDTHHMMSSZ>-<branch>`.
+Replace each `/` with `--`. The id must match `[A-Za-z0-9_-]{1,128}`.
 
 The file stays untracked. A reclaimed cloud container loses it.
 

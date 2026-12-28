@@ -1,6 +1,6 @@
 ---
 name: gate-denial-report
-description: Report a gate denial without a variant retry or a gate change offer.
+description: Report a gate denial without a variant retry or a gate change offer. Use when a hook blocks, denies, or refuses a command or tool call.
 ---
 
 # Gate denial report
@@ -10,7 +10,7 @@ A denial is a policy outcome. It is not a defect.
 ## Steps
 
 When the denial names an exact correction command, run it once without
-asking. Report only when that run is denied.
+asking. Report only when the gate denies that run.
 
 1. Report the gate name, the exact command or tool call, and the message.
 2. Do not retry a variant. Do not offer a gate change.

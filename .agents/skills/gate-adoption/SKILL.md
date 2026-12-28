@@ -1,6 +1,6 @@
 ---
 name: gate-adoption
-description: Atomic adoption procedure for the shared gate set.
+description: Atomic adoption and upgrade procedure for the shared gate set. Use when installing gates in a repository or applying a template upgrade.
 ---
 
 # Gate adoption
@@ -31,8 +31,8 @@ Rule 18 makes adoption atomic across every client.
    - `python scripts/check_hook_coverage.py`
    - `python scripts/sync.py --check`
    - `python scripts/sync.py --check-shared`
-10. Before the first push, follow the template upgrade merge order below.
-    Run `python scripts/plan_template_upgrade.py --base <revision>`.
+10. Before the first push, follow the template upgrade merge order. Run
+    `python scripts/plan_template_upgrade.py --base <revision>`.
 
 A failed step keeps the last verified set.
 
@@ -45,7 +45,8 @@ cannot predict the consumer verdicts. These consumers read the base branch:
   `scripts/check_pr_base.py`
 - the agent prose gate in `agents-compliance.yml`. It scans whole gate
   target files.
-- the CodeQL configuration named by the `github-codeql-config-file` property
+- the CodeQL configuration that the `github-codeql-config-file` property
+  names
 - every adopter `workflow_run` review caller
 - branch protection and rulesets on the base branch
 
