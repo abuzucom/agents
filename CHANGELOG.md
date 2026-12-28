@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.94.0] (2026-12-28)
+## [2.94.1] (2026-12-28)
 
 ### Added
 - `tests/gate_corpus.py` holds one strict reader for gate replies in tests.
@@ -28,6 +28,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `tests/test_compaction_prompt_exit.py` asserts exit code 0 for every Claude
   Code outcome of the `UserPromptSubmit` disclosure event. It also asserts
   that no other client writes the disclosure source file.
+- `tests/test_prose_target_paths.py` checks that the prose file lists in
+  `Makefile` and `scripts/check_agent_prose_gate.py` match and name existing
+  files.
+
+### Removed
+- The `adopters/` directory and its four adopter records. `README.md` and
+  `DRIFT.md` no longer instruct adopters to add a record here. An adopting
+  repository keeps local differences in its own `docs/template-drift.md`.
+  `README.md` and the `gate-adoption` skill tell adopters to remove ported
+  adopter records when updating to the latest release.
 
 ### Changed
 - `scripts/trusted_gh.py` accepts UTF-8 drafts of up to 262144 bytes for
