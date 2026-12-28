@@ -49,6 +49,27 @@ TERMINAL_CONTROL_CODEPOINTS = (
     0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A),
 )
 TERMINAL_CONTROL_TABLE = dict.fromkeys(TERMINAL_CONTROL_CODEPOINTS, "?")
+# A person who approves a draft cannot see these characters. No visible text
+# depends on them except three regional flag emoji built from tag characters.
+# Code points: zero-width space, word joiner and invisible operators with the
+# unassigned U+2065, deprecated format controls, byte order mark, interlinear
+# marks, musical format controls, and tags.
+REFUSED_INVISIBLE_CODEPOINTS = frozenset((
+    0x200B, *range(0x2060, 0x2066), *range(0x206A, 0x2070), 0xFEFF,
+    *range(0xFFF9, 0xFFFC), *range(0x1D173, 0x1D17B), *range(0xE0000, 0xE0080),
+))
+# Emoji and several languages use these invisible characters, so a draft keeps
+# them. Code points: soft hyphen, combining grapheme joiner, Hangul fillers,
+# Mongolian selectors, zero-width non-joiner and joiner, the blank that spaces
+# Braille text, and variation selectors.
+ACCEPTED_INVISIBLE_CODEPOINTS = frozenset((
+    0x00AD, 0x034F, 0x115F, 0x1160, *range(0x180B, 0x1810), 0x200C, 0x200D, 0x2800, 0x3164,
+    *range(0xFE00, 0xFE10), 0xFFA0, *range(0xE0100, 0xE01F0),
+))
+# A body allows these characters. A title holds one line, so it refuses them.
+LINE_CHARACTERS = frozenset("\t\n\r")
+INVISIBLE_REMOVAL_TABLE = dict.fromkeys(
+    REFUSED_INVISIBLE_CODEPOINTS | ACCEPTED_INVISIBLE_CODEPOINTS)
 MAX_GIT_DISCOVERY_DEPTH = 100
 GH_TIMEOUT_SECONDS = 5
 # GitHub CLI exits with 4 when a command requires authentication.
@@ -108,8 +129,11 @@ COMMAND_PATH_LENGTH = 2
 COMMENT_KINDS = frozenset(("issue", "pr"))
 COMMENT_DRAFT_DIRECTORY = ".comment-drafts"
 COMMENT_BODY_OPTION = "--body-file"
-# GitHub caps a comment body at 65536 characters.
-MAX_COMMENT_BYTES = 65536
+# Issue, pull request, and comment bodies share this cap. The GitHub reference
+# documentation states no body limit. GitHub community discussion 27190 reports
+# storage of 262144 bytes for pull request bodies and comments, enough for
+# 65536 four-byte characters. GitHub refuses a body above its own limit.
+MAX_COMMENT_BYTES = 262144
 # Draft reads open one descriptor that does not follow a link and never blocks
 # on a FIFO, so a path swapped after the check cannot redirect the read.
 DRAFT_NO_FOLLOW = getattr(os, "O_NOFOLLOW", 0)
@@ -728,7 +752,7 @@ def comment_body_path(repo_root: Path, raw: str) -> Path:
 def read_comment_draft(repo_root: Path, raw: str) -> tuple[Path, str]:
     """Return the path and validated text of one draft under .comment-drafts/.
 
-    The draft must be a regular non-link ASCII file. The wrapper reads it once
+    The draft must be a regular non-link UTF-8 file. The wrapper reads it once
     and posts these exact bytes, so a later change to the file cannot alter
     the posted comment.
     """
@@ -744,23 +768,54 @@ def read_comment_draft(repo_root: Path, raw: str) -> tuple[Path, str]:
                          f"{COMMENT_DRAFT_DIRECTORY}/; write the draft there first") from error
     if not body or len(body) > MAX_COMMENT_BYTES:
         raise ValueError(f"comment body must hold 1 to {MAX_COMMENT_BYTES} bytes")
-    if not body.isascii():
-        raise ValueError("comment body must be ASCII")
-    text = body.decode("ascii")
+    text = _decode_draft(body)
     if find_literal_escape_sequences(["--body", text]):
         raise ValueError("comment body contains literal escape text; use real newlines")
     refuse_ci_label_mention(text, drafts.parent)
     return drafts / name, text
 
 
+def _decode_draft(body: bytes) -> str:
+    """Return strict UTF-8 draft text without control, bidi, or refused invisible characters.
+
+    Such a character can hide or reorder text in the draft that a person
+    approves. Tab, newline, and carriage return pass.
+    """
+    try:
+        text = body.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"comment body must be valid UTF-8; fix byte {error.start}") from error
+    refuse_hidden_characters(text, "comment body")
+    return text
+
+
+def refuse_hidden_characters(text: str, field: str) -> None:
+    """Raise ValueError when the named field holds a control, bidi, or refused invisible character."""
+    if strip_terminal_controls(text) != text:
+        raise ValueError(f"{field} holds a control or bidi character; remove it")
+    invisible = next((char for char in text if ord(char) in REFUSED_INVISIBLE_CODEPOINTS), None)
+    if invisible is not None:
+        raise ValueError(f"{field} holds invisible character U+{ord(invisible):04X}; remove it")
+
+
+def refuse_unsafe_title(title: str, repo_root) -> None:
+    """Raise ValueError when a title spans lines, hides characters, or names a CI-required label."""
+    if not LINE_CHARACTERS.isdisjoint(title):
+        raise ValueError("title holds a control or bidi character; remove it")
+    refuse_hidden_characters(title, "title")
+    refuse_ci_label_mention(title, _find_git_entry(Path(repo_root)).parent)
+
+
 def refuse_ci_label_mention(text: str, repo_root) -> None:
     """Raise ValueError when outbound text names a CI-required label (Rule 23).
 
     A branch diff that changes a line naming the label works on the label
-    check itself, so its text passes.
+    check itself, so its text passes. The check ignores invisible characters,
+    since one inside a label name leaves the displayed name unchanged.
     """
     gate_core = _load_gate_core()
-    if gate_core.ci_label_reminder_blocked(text, str(repo_root)):
+    displayed_text = text.translate(INVISIBLE_REMOVAL_TABLE)
+    if gate_core.ci_label_reminder_blocked(displayed_text, str(repo_root)):
         raise ValueError(gate_core.CI_LABEL_REASON)
 
 
@@ -1031,7 +1086,7 @@ def _rest_call(repo_root, method: str, path: str, payload: dict,
     title = payload.get("title")
     if isinstance(title, str):
         try:
-            refuse_ci_label_mention(title, _find_git_entry(Path(repo_root)).parent)
+            refuse_unsafe_title(title, repo_root)
         except ValueError as error:
             raise RestWriteError(str(error)) from error
     if repository is not None and repository not in UPSTREAM_ISSUE_REPOSITORIES:
