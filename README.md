@@ -68,7 +68,7 @@ Each checker covers only its inspected files and behavior.
 | `SECURITY.md` | This repository's own vulnerability-reporting and release-integrity policy |
 | `CONTRIBUTING.md.example` | Optional human contribution guide |
 | `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE.md` | Repository pull request and issue templates |
-| `DRIFT.md`, `adopters/` | Adoption drift policy and adopter records |
+| `DRIFT.md` | Adoption drift policy |
 
 ## Setup And Local Checks
 
@@ -449,9 +449,8 @@ An unlicensed target remains unlicensed unless that approval changes its status.
       `scripts/check_banned_agents.py` and `scripts/trusted_git.py` in CI.
       Platform controls supplement this checker.
 18. Record local template differences under the policy in [`DRIFT.md`](DRIFT.md).
-     Add `adopters/<repo>.md` for what the repository adopted or declined. Open
-     an issue in `abuzucom/agents` for modified template files and state whether
-     to upstream the difference. Repository settings and repository-specific
+     Open an issue in `abuzucom/agents` for modified template files and state
+     whether to upstream the difference. Repository settings and repository-specific
       orientation sections normally differ and need no issue. This drift
       reporting process is not mechanically enforced.
 19. Adopt prose checking as one bundle. Copy `scripts/prose_policy.py`,
@@ -472,6 +471,24 @@ An unlicensed target remains unlicensed unless that approval changes its status.
     client trust and remain writable inside the repository. Codex, Gemini, and
     Antigravity commands keep the isolated launcher form that
     `scripts/check_native_hook_launchers.py` requires.
+
+### Updating To The Latest Release
+
+This repository no longer keeps adopter records. Earlier versions held an
+`adopters/` directory. Remove every ported copy of those records in the update
+to the latest release:
+
+- Delete the ported `adopters/` directory. Get active human authorization for
+  the exact paths first under Rule 2.
+- Delete the `Adopters` section and every adopter record reference from a
+  ported `DRIFT.md`.
+- Delete each `adopters/` path from `Makefile`, `sync-check.yml`, and
+  `scripts/check_agent_prose_gate.py` in the same change. A prose check given
+  a deleted path can fail.
+
+Keep `docs/template-drift.md`. That file holds the repository's own
+differences. Keep an `adopters/` directory that serves the repository's own
+purpose. No check enforces this cleanup.
 
 ## Local path Gate
 
@@ -761,11 +778,7 @@ Repository files cannot enforce any of the three settings. The repository owner 
 tags with `git tag -s`. The workflow does not verify tag signatures.
 
 Adopters pin the commit of a stable release and put `# vX.Y.Z` beside the
-pin. A pin to any other `main` commit counts as development use. An adopter
-record names the release in its `Adopted at` section. An example reads
-"Adopter commit `abc1234` mirrors template release `v2.27.0` at commit
-`def5678`." Records from before the first stable release name the template
-commit only.
+pin. A pin to any other `main` commit counts as development use.
 
 ## Tool Compatibility
 
@@ -1212,7 +1225,7 @@ comments after filling verified repository values.
 - Keep checker dependencies hash-pinned in `requirements-checkers.txt`.
   Regenerate every hash from PyPI when a version changes.
 - Keep `.claude/settings.json` aligned with tested hook registrations.
-- Record adopter differences under [`DRIFT.md`](DRIFT.md).
+- Handle drift reports under [`DRIFT.md`](DRIFT.md).
 - Add context only when context prevents a concrete failure. Remove obsolete
   rules.
 

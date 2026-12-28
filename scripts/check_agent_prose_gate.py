@@ -65,8 +65,6 @@ TARGET_FILES = (
     "DRIFT.md",
     "docs/gate-threat-model.md",
     "docs/pr-security-review.md",
-    "adopters/1a2n-web-visualizer.md",
-    "adopters/prolink-go.md",
     "plan/HANDOFF.md.example",
     "SECURITY.md.example",
     "CONTRIBUTING.md.example",
