@@ -14,7 +14,12 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.91.1] (2026-12-28)
+## [2.91.2] (2026-12-28)
+
+### Added
+- `tests/test_compaction_prompt_exit.py` asserts exit code 0 for every Claude
+  Code outcome of the `UserPromptSubmit` disclosure event. It also asserts
+  that no other client writes the disclosure source file.
 
 ### Fixed
 - Claude Code shows the human a notice when the `UserPromptSubmit` event
