@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 
@@ -109,7 +109,14 @@ PULL_TARGET_TOP_KEYS = frozenset(
 EXEMPTIONS_FILE = ".compliance-tree-exemptions.json"
 MAX_EXEMPTIONS_BYTES = 64 * 1024
 EXEMPTIONS_VERSION = 1
-EXEMPTION_KEYS = frozenset(("version", "pull_request_target", "rule7_excluded_trees"))
+EXEMPTION_KEYS = frozenset((
+    "version", "pull_request_target", "rule7_excluded_trees", "trusted_workflows"))
+# A trusted workflow runs a check that judges the pull request itself. Its
+# file must equal one pinned blob under any trigger. A second pin lets the base
+# accept the next revision before that revision merges.
+TRUSTED_ENTRY_KEYS = frozenset(("sha256", "jobs"))
+MAX_TRUSTED_PINS = 2
+JOB_NAME_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*\Z")
 REVIEWED_REQUIRED_KEYS = frozenset(("secrets", "sha256"))
 REVIEWED_ENTRY_KEYS = frozenset(("secrets", "sha256", "reusable_workflows", "permissions"))
 # Structural rules cannot judge script text, so each reviewed caller and
@@ -175,6 +182,15 @@ class TreeExemptions:
 
     pull_target: dict
     rule7_trees: tuple
+    trusted_workflows: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class TrustedWorkflow:
+    """Accepted content digests and reserved job names of one trusted workflow."""
+
+    digests: frozenset
+    jobs: frozenset
 
 
 NO_EXEMPTIONS = TreeExemptions({}, ())
@@ -345,6 +361,39 @@ def _parse_reusable_workflows(path: str, targets: object) -> tuple:
     return frozenset(targets), tuple(local_digests)
 
 
+def _parse_trusted_entry(path: str, entry: object) -> TrustedWorkflow:
+    """Return the pins and reserved job names of one trusted workflow."""
+    if not isinstance(entry, dict) or set(entry) != TRUSTED_ENTRY_KEYS:
+        raise _manifest_error(f"{_sanitize(path)} must hold sha256 and jobs lists")
+    digests, jobs = entry["sha256"], entry["jobs"]
+    if not isinstance(digests, list) or not 1 <= len(digests) <= MAX_TRUSTED_PINS:
+        raise _manifest_error(f"{_sanitize(path)} needs one to {MAX_TRUSTED_PINS} sha256 pins")
+    if not isinstance(jobs, list) or not jobs or not all(
+            isinstance(job, str) and JOB_NAME_PATTERN.fullmatch(job) for job in jobs):
+        raise _manifest_error(f"{_sanitize(path)} jobs must be a list of job names")
+    pins = frozenset(_parse_digest(path, digest) for digest in digests)
+    reserved = frozenset(job.casefold() for job in jobs)
+    if len(pins) != len(digests):
+        raise _manifest_error(f"{_sanitize(path)} repeats a sha256 pin")
+    if len(reserved) != len(jobs):
+        raise _manifest_error(f"{_sanitize(path)} repeats a job name")
+    return TrustedWorkflow(pins, reserved)
+
+
+def _parse_trusted_workflows(value: object, reviewed: dict) -> dict:
+    """Map each trusted workflow path to its pins and reserved job names."""
+    if not isinstance(value, dict):
+        raise _manifest_error("trusted_workflows must be an object")
+    trusted = {}
+    for path, entry in value.items():
+        if not REVIEWED_WORKFLOW_PATTERN.fullmatch(path):
+            raise _manifest_error(f"{_sanitize(path)} is not a workflow path")
+        if path in reviewed:
+            raise _manifest_error(f"{_sanitize(path)} sits in two manifest sections")
+        trusted[path] = _parse_trusted_entry(path, entry)
+    return trusted
+
+
 def _parse_tree_pattern(pattern: object) -> tuple:
     """Split one `segment/.../` fixture tree pattern into checked segments."""
     if not isinstance(pattern, str) or not pattern.endswith("/"):
@@ -375,14 +424,29 @@ def load_exemptions(root: Path) -> TreeExemptions:
     trees = document.get("rule7_excluded_trees", [])
     if not isinstance(trees, list):
         raise _manifest_error("rule7_excluded_trees must be a list")
+    reviewed = _parse_reviewed_workflows(document.get("pull_request_target", {}))
     return TreeExemptions(
-        _parse_reviewed_workflows(document.get("pull_request_target", {})),
-        tuple(_parse_tree_pattern(pattern) for pattern in trees))
+        reviewed, tuple(_parse_tree_pattern(pattern) for pattern in trees),
+        _parse_trusted_workflows(document.get("trusted_workflows", {}), reviewed))
+
+
+def _trusted_digest_violations(exemptions: TreeExemptions, digests: dict) -> list[str]:
+    """Require every trusted workflow to exist and to equal one pinned blob.
+
+    A symlink never enters `digests`, so it counts as absent.
+    """
+    violations = []
+    for path, trusted in sorted(exemptions.trusted_workflows.items()):
+        if path not in digests:
+            violations.append(f"{path}: trusted workflow is absent from the tree")
+        elif digests[path] not in trusted.digests:
+            violations.append(f"{path}: trusted workflow does not match a manifest sha256")
+    return violations
 
 
 def _pinned_digest_violations(exemptions: TreeExemptions | None, digests: dict) -> list[str]:
-    """Compare head blob digests with every caller and local target pin."""
-    violations = []
+    """Compare head blob digests with every manifest pin."""
+    violations = _trusted_digest_violations(exemptions or NO_EXEMPTIONS, digests)
     for path, reviewed in sorted((exemptions or NO_EXEMPTIONS).pull_target.items()):
         if path not in digests:
             continue
@@ -1001,6 +1065,9 @@ def _pull_target_violations(
     """Require the exact closed privileged workflow execution surface."""
     if not _pull_target_trigger(document):
         return []
+    # _trusted_digest_violations compares the whole file with a reviewed blob.
+    if path in (exemptions or NO_EXEMPTIONS).trusted_workflows:
+        return []
     reviewed = (exemptions or NO_EXEMPTIONS).pull_target.get(path)
     if reviewed is not None:
         return _reviewed_pull_target_violations(document, text, path, reviewed)
@@ -1055,6 +1122,99 @@ def _pull_target_violations(
     ]
 
 
+def _find_expression_end(text: str, position: int) -> int:
+    """Return the index after the `}}` that closes an expression body.
+
+    A `}}` inside a quoted string does not close the expression. An escaped
+    quote toggles the state twice. An open body extends to the end of the text.
+    """
+    is_quoted = False
+    while position < len(text):
+        if text[position] == "'":
+            is_quoted = not is_quoted
+        elif not is_quoted and text.startswith(EXPRESSION_CLOSE, position):
+            return position + len(EXPRESSION_CLOSE)
+        position += 1
+    return position
+
+
+def _split_literals(name: str) -> list[str]:
+    """Return the stripped literal text around each `${{ ... }}` of a job name."""
+    literals = []
+    position = 0
+    start = name.find(EXPRESSION_OPEN)
+    while start != -1:
+        literals.append(name[position:start].strip())
+        position = _find_expression_end(name, start + len(EXPRESSION_OPEN))
+        start = name.find(EXPRESSION_OPEN, position)
+    return [*literals, name[position:].strip()]
+
+
+def _may_render_as(name: str, reserved: str) -> bool:
+    """Return whether a job name can equal a reserved name after expression expansion.
+
+    The literal text around each `${{ ... }}` must fit the reserved name in
+    order. An expression alone can render as any name. Surrounding spaces do
+    not count, because an empty expression can leave them at either end.
+    """
+    literals = _split_literals(name)
+    if len(literals) == 1:
+        return literals[0] == reserved
+    if len("".join(literals)) > len(reserved):
+        return False
+    if not reserved.startswith(literals[0]) or not reserved.endswith(literals[-1]):
+        return False
+    position = len(literals[0])
+    for literal in literals[1:-1]:
+        found = reserved.find(literal, position)
+        if found == -1:
+            return False
+        position = found + len(literal)
+    return position <= len(reserved) - len(literals[-1])
+
+
+def _read_job_names(document: dict) -> tuple[set, set]:
+    """Return the case-folded check names and job IDs of one workflow.
+
+    GitHub names a check after the display name, or after the job ID when a
+    job has no display name.
+    """
+    jobs = document.get("jobs")
+    if not isinstance(jobs, dict):
+        return set(), set()
+    published = set()
+    for job_id, job in jobs.items():
+        label = job.get("name") if isinstance(job, dict) else None
+        published.add(str(job_id if label is None else label).strip().casefold())
+    return published, {str(job_id).casefold() for job_id in jobs}
+
+
+def _describe_name_collision(path: str, name: str, candidates: set) -> str:
+    """Return why the candidate job names collide with a reserved name, or an empty string."""
+    if name in candidates:
+        return f"{path}: job uses the reserved trusted job name {name}"
+    if any(_may_render_as(candidate, name) for candidate in candidates):
+        return (f"{path}: a job name expression can render as the reserved trusted job name "
+                f"{name}. Fix: use a literal job name")
+    return ""
+
+
+def _reserved_job_violations(
+    document: dict, path: str, exemptions: TreeExemptions | None,
+) -> list[str]:
+    """Refuse a job under a foreign trusted name and a trusted file without its own job."""
+    trusted_workflows = (exemptions or NO_EXEMPTIONS).trusted_workflows
+    published, job_ids = _read_job_names(document)
+    foreign = {name for trusted_path, trusted in trusted_workflows.items()
+               if trusted_path != path for name in trusted.jobs}
+    collisions = [_describe_name_collision(path, name, published | job_ids)
+                  for name in sorted(foreign)]
+    own = trusted_workflows[path].jobs if path in trusted_workflows else frozenset()
+    missing = [f"{path}: trusted workflow publishes no job named {name}"
+               for name in sorted(own - published)]
+    return [violation for violation in collisions if violation] + missing
+
+
 def _workflow_violations(
     text: str, path: str, persist_checker: ModuleType,
     exemptions: TreeExemptions | None = None,
@@ -1069,6 +1229,7 @@ def _workflow_violations(
         violations.extend(_action_violations(document, path))
         if isinstance(document, dict):
             violations.extend(_pull_target_violations(document, text, path, exemptions))
+            violations.extend(_reserved_job_violations(document, path, exemptions))
     return violations
 
 

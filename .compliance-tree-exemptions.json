@@ -11,5 +11,18 @@
       },
       "permissions": {"checks": "write", "pull-requests": "write"}
     }
+  },
+  "trusted_workflows": {
+    ".github/workflows/gate-integrity.yml": {
+      "sha256": [
+        "fce00422f22b4beb872ac4321f3d44a14b3774dadf49d5d0005276794c9ed24a",
+        "17749bc155900e7e078801a0bb0387286b0e319c42dfc5a3967c999977542d44"
+      ],
+      "jobs": ["protected-gate-changes"]
+    },
+    ".github/workflows/immutable-conflict-check.yml": {
+      "sha256": ["700f1f1fe4377490fe4bdf2fe2d2af70e4bba15131b05efabcafea39ef10a7e5"],
+      "jobs": ["immutable-compliance"]
+    }
   }
 }
