@@ -14,6 +14,15 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.91.1] (2026-12-28)
+
+### Fixed
+- Claude Code shows the human a notice when the `UserPromptSubmit` event
+  cannot write the disclosure source file. The failure reached only the hook
+  error output. The first sign was a blocked reply. The notice names the
+  folder to restore. The prompt still passes.
+  `tests/test_compaction_prompt_source.py` backs the fix.
+
 ## [2.91.0] (2026-12-27)
 
 ### Added

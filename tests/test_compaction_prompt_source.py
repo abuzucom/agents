@@ -111,7 +111,10 @@ class PromptSilenceTest(PromptCase):
         partial = self.session_path / f"{SOURCE_FILE_NAME}.partial"
         self.addCleanup(partial.unlink, missing_ok=True)
         self.addCleanup(blocked_target.rmdir)
-        self.assertEqual(self.prompt([BOUNDARY, summary()]), {})
+        output = self.prompt([BOUNDARY, summary()])
+        self.assertEqual(list(output), ["systemMessage"])
+        self.assertIn("could not write the compaction disclosure source file",
+                      output["systemMessage"])
 
 
 class PromptRegistrationTest(unittest.TestCase):

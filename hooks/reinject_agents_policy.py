@@ -104,6 +104,12 @@ PROMPT_SOURCE_LEAD = (
     "The hook wrote the exact disclosure block for the last compaction. "
     "Include the block with both of its fence lines in the next reply. The "
     "fence is longer than any fence inside the compaction text.")
+# A failed write on the prompt event gives the human this fixed notice. It
+# holds no compaction text and no payload value.
+PROMPT_WRITE_NOTICE = (
+    "The hook could not write the compaction disclosure source file. "
+    "Restore .scratch/<session id>/ as a folder. The Stop check still "
+    "verifies the disclosure.")
 # A compact SessionStart fires before the new summary reaches the transcript.
 # The last summary there belongs to an earlier compaction. The hook therefore
 # writes no file at restart and gives this note.
@@ -1000,7 +1006,9 @@ def emit_claude_prompt(payload: dict) -> int:
 
     A manual compaction starts no model turn, so this event precedes the
     first reply. Exit code 2 rejects the human's prompt here. A transcript
-    or write failure therefore returns 0, and the Stop check still runs.
+    or write failure therefore gives a notice and returns 0. The Stop check
+    still runs. A session id or platform that rules out the write gives no
+    notice, because no human action changes that outcome.
     """
     try:
         transcript, _complete = read_transcript_from_last_boundary(
@@ -1011,8 +1019,11 @@ def emit_claude_prompt(payload: dict) -> int:
     verdict = compaction_verdict(transcript)
     if verdict is None or verdict[0] != "block":
         return 0
+    if not _marker_supported(payload.get("session_id")):
+        return 0
     path = record_disclosure_source(payload, transcript)
     if not path:
+        print(json.dumps({"systemMessage": PROMPT_WRITE_NOTICE}))
         return 0
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "UserPromptSubmit",

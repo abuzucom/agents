@@ -191,10 +191,11 @@ A manual compaction starts no model turn. In Claude Code the
 `UserPromptSubmit` hook writes the exact expected block to
 `.scratch/<session id>/compaction-disclosure.txt` on each human prompt until
 a response passes the check. The added context names the file. It never
-quotes the compaction text. An unreadable transcript gives a notice. A failed
-write gives no context. Neither case rejects the prompt. An automatic
-compaction inside a turn sends no prompt event. A blocked `Stop` check writes
-the file in every case. No other client writes it.
+quotes the compaction text. An unreadable transcript gives the human a notice.
+A failed write gives the human a notice and adds no context. Neither case
+rejects the prompt. An automatic compaction inside a turn sends no prompt
+event. A blocked `Stop` check writes the file in every case. No other client
+writes it.
 
 The Codex `Stop` hook applies the same exact-copy check to the rollout file
 named by `transcript_path`. The last line with `type` `compacted` marks the
