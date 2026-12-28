@@ -78,6 +78,17 @@ def _write_file(repo: Path, relative_path: str, content: str) -> None:
     path.write_text(content, encoding="utf-8")
 
 
+def _write_trusted_workflows(repo: Path) -> None:
+    """Copy the workflows that the repository manifest pins, with LF endings.
+
+    The pins cover the stored blob. A Windows checkout can hold CRLF.
+    """
+    for path in (WORKFLOW_PATH, WORKFLOW_ROOT / "gate-integrity.yml"):
+        target = repo / path.relative_to(REPO_ROOT)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
+
+
 def _commit_all(repo: Path, message: str) -> str:
     """Commit the complete fixture state and return its object ID."""
     _run_git(repo, "add", "--all")
@@ -313,6 +324,8 @@ class ImmutableComplianceScannerTest(unittest.TestCase):
                 repo, "update-index", "--add", "--cacheinfo",
                 f"120000,{link_blob},Dockerfile",
             )
+            _write_trusted_workflows(repo)
+            _run_git(repo, "add", ".github")
             _run_git(repo, "commit", "-qm", "test: add Dockerfile symlink")
             tree = _run_git(repo, "rev-parse", "HEAD")
 
@@ -396,10 +409,7 @@ class ImmutableComplianceScannerTest(unittest.TestCase):
         with RetryingTemporaryDirectory() as temporary:
             repo = Path(temporary)
             _initialize_repo(repo)
-            _write_file(
-                repo, ".github/workflows/immutable.yml",
-                WORKFLOW_PATH.read_text(encoding="utf-8"),
-            )
+            _write_trusted_workflows(repo)
             tree = _commit_all(repo, "test: add trusted workflow")
 
             result = _scan_tree(repo, tree)

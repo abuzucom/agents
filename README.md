@@ -673,6 +673,33 @@ The content pins carry that review. Review each pinned file before recording
 its digest. A remote reusable workflow can call further workflows that no
 pin covers. Review that chain before binding a remote target.
 
+`trusted_workflows` lists each workflow that judges the pull request itself:
+
+```json
+"trusted_workflows": {
+  ".github/workflows/gate-integrity.yml": {
+    "sha256": ["<current sha256>", "<next sha256>"],
+    "jobs": ["protected-gate-changes"]
+  }
+}
+```
+
+The tree scan fails when a listed file is absent, is a symlink, or matches
+no pin. One entry holds one pin or at most two different pins. Record the next
+version as a second pin on the base branch before the change to that workflow.
+Remove the old pin afterward.
+
+A listed file skips every `pull_request_target` rule above, including the
+permission and secret rules. The pin is the only control over that content.
+Review the whole file before recording its pin. The action pin and checkout
+credential checks still run on the file.
+
+A listed file must publish every job in its `jobs` list. No other workflow can
+use a listed job name. The check covers job IDs, display names, and names that
+an expression can complete. The check refuses a display name that holds only
+an expression. Such a name can render as any name. A pull request with an
+older copy of a listed workflow fails until the branch takes the base version.
+
 Each `rule7_excluded_trees` pattern ends with `/`. A `*` segment matches one
 directory name. The first segment must be a literal directory outside
 `scripts/` and `hooks/`. The parser refuses a segment that starts with a

@@ -12,6 +12,10 @@ CHECKER_PATH = REPO_ROOT / "scripts" / "check_compliance_tree.py"
 ALTERNATES_VARIABLE = "GIT_ALTERNATE_OBJECT_DIRECTORIES"
 ALTERNATES_RELATIVE_PATH = Path("objects") / "info" / "alternates"
 CHECKER_TIMEOUT_SECONDS = 120
+PINNED_WORKFLOWS = (
+    ".github/workflows/gate-integrity.yml",
+    ".github/workflows/immutable-conflict-check.yml",
+)
 TEST_IDENTITY = {
     "GIT_AUTHOR_NAME": "compliance test",
     "GIT_AUTHOR_EMAIL": "1234567+compliance-test@users.noreply.github.com",
@@ -52,6 +56,13 @@ def build_stale_layout(workspace: Path) -> tuple[Path, Path, str, str]:
     base_repo = workspace / "trusted-base"
     base_repo.mkdir()
     run_git(base_repo, "init", "-q", "-b", "main")
+    # The repository manifest pins the LF blobs of these files, so the scan
+    # needs both. A Windows checkout can hold CRLF.
+    for name in PINNED_WORKFLOWS:
+        target = base_repo / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((REPO_ROOT / name).read_bytes().replace(b"\r\n", b"\n"))
+        run_git(base_repo, "add", name)
     commit_file(base_repo, "README.md", "first\n", "docs: add first readme")
     run_git(base_repo, "branch", "branch-point")
     base_id = commit_file(base_repo, "NOTES.md", "base\n", "docs: add base notes")

@@ -14,9 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.94.4] (2026-12-28)
+## [2.95.0] (2026-12-28)
 
 ### Added
+- `.compliance-tree-exemptions.json` accepts a `trusted_workflows` section.
+  `scripts/check_compliance_tree.py` fails when a listed workflow is absent,
+  differs from its pinned SHA-256, or lacks a listed job. Two different pins
+  let the next version merge. No other workflow can use a listed job name.
+  The manifest lists `gate-integrity.yml` and `immutable-conflict-check.yml`.
+  A pull request with an older copy of either file fails until it takes the
+  base version. `tests/test_compliance_tree_trusted_workflows.py` backs the
+  check.
 - `tests/gate_corpus.py` holds one strict reader for gate replies in tests.
   Empty output counts as a pass only after exit code 0 with empty stderr. A
   deny needs exit code 2. An ask or an allow needs exit code 0. Every verdict
