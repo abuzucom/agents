@@ -164,7 +164,9 @@ list access and stays open without delete sharing during the read. Windows
 checks share modes only against a handle with data access.
 
 A draft holds 1 to 262144 bytes of valid UTF-8. The wrapper refuses control
-and bidi characters except tab, newline, and carriage return.
+and bidi characters except tab, newline, and carriage return. It also refuses
+invisible characters that no common text uses, such as U+200B. Joiners and
+variation selectors pass. The restricted label check ignores both groups.
 
 ## Cloud sessions
 A setup script running `pre-commit install --hook-type pre-push` restores the

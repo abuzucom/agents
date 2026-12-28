@@ -14,6 +14,16 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.91.1] (2026-12-28)
+
+### Fixed
+- `scripts/trusted_gh.py` refuses invisible characters in drafts, such as the
+  zero-width space, the byte order mark, and tag characters. The error names
+  the code point. Emoji and several languages use joiners and variation
+  selectors. Those characters pass. The restricted label check ignores every
+  such character in bodies and titles.
+  `tests/test_trusted_gh_invisible_characters.py` backs the change.
+
 ## [2.91.0] (2026-12-27)
 
 ### Changed

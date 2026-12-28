@@ -49,6 +49,23 @@ TERMINAL_CONTROL_CODEPOINTS = (
     0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A),
 )
 TERMINAL_CONTROL_TABLE = dict.fromkeys(TERMINAL_CONTROL_CODEPOINTS, "?")
+# A person who approves a draft cannot see these characters. No visible text
+# depends on them except three regional flag emoji built from tag characters.
+# Code points: zero-width space, word joiner and invisible operators,
+# deprecated format controls, byte order mark, interlinear marks, and tags.
+REFUSED_INVISIBLE_CODEPOINTS = frozenset((
+    0x200B, *range(0x2060, 0x2065), *range(0x206A, 0x2070), 0xFEFF,
+    *range(0xFFF9, 0xFFFC), *range(0xE0000, 0xE0080),
+))
+# Emoji and several languages use these invisible characters, so a draft keeps
+# them. Code points: soft hyphen, combining grapheme joiner, Hangul fillers,
+# Mongolian selectors, zero-width non-joiner and joiner, variation selectors.
+ACCEPTED_INVISIBLE_CODEPOINTS = frozenset((
+    0x00AD, 0x034F, 0x115F, 0x1160, *range(0x180B, 0x1810), 0x200C, 0x200D, 0x3164,
+    *range(0xFE00, 0xFE10), 0xFFA0, *range(0xE0100, 0xE01F0),
+))
+INVISIBLE_REMOVAL_TABLE = dict.fromkeys(
+    REFUSED_INVISIBLE_CODEPOINTS | ACCEPTED_INVISIBLE_CODEPOINTS)
 MAX_GIT_DISCOVERY_DEPTH = 100
 GH_TIMEOUT_SECONDS = 5
 # GitHub CLI exits with 4 when a command requires authentication.
@@ -755,9 +772,9 @@ def read_comment_draft(repo_root: Path, raw: str) -> tuple[Path, str]:
 
 
 def _decode_draft(body: bytes) -> str:
-    """Return strict UTF-8 draft text without terminal or bidi control characters.
+    """Return strict UTF-8 draft text without control, bidi, or refused invisible characters.
 
-    A control character can hide or reorder text in the draft that a person
+    Such a character can hide or reorder text in the draft that a person
     approves. Tab, newline, and carriage return pass.
     """
     try:
@@ -766,6 +783,9 @@ def _decode_draft(body: bytes) -> str:
         raise ValueError(f"comment body must be valid UTF-8; fix byte {error.start}") from error
     if strip_terminal_controls(text) != text:
         raise ValueError("comment body holds a control or bidi character; remove it")
+    invisible = next((char for char in text if ord(char) in REFUSED_INVISIBLE_CODEPOINTS), None)
+    if invisible is not None:
+        raise ValueError(f"comment body holds invisible character U+{ord(invisible):04X}; remove it")
     return text
 
 
@@ -773,10 +793,12 @@ def refuse_ci_label_mention(text: str, repo_root) -> None:
     """Raise ValueError when outbound text names a CI-required label (Rule 23).
 
     A branch diff that changes a line naming the label works on the label
-    check itself, so its text passes.
+    check itself, so its text passes. The check ignores invisible characters,
+    since one inside a label name leaves the displayed name unchanged.
     """
     gate_core = _load_gate_core()
-    if gate_core.ci_label_reminder_blocked(text, str(repo_root)):
+    displayed_text = text.translate(INVISIBLE_REMOVAL_TABLE)
+    if gate_core.ci_label_reminder_blocked(displayed_text, str(repo_root)):
         raise ValueError(gate_core.CI_LABEL_REASON)
 
 
