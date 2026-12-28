@@ -10,6 +10,7 @@ import sys
 import unittest
 from pathlib import Path
 
+from tests import gate_corpus
 from tests.test_staged_gate_edits import (GATE_TIMEOUT_SECONDS, INHERITED_GIT_CONFIG_PREFIX,
                                           REPOSITORY_ROOT, load_core)
 
@@ -31,9 +32,9 @@ def run_hook(gate: Path, tool: str, command: str, mode: str = "default") -> tupl
     result = subprocess.run([sys.executable, str(gate)], input=json.dumps(payload),
                             capture_output=True, text=True, cwd=REPOSITORY_ROOT,
                             env=environment, timeout=GATE_TIMEOUT_SECONDS, check=False)
-    if not result.stdout.strip():
+    details = gate_corpus.read_process_output(gate, result)
+    if details is None:
         return "", ""
-    details = json.loads(result.stdout)["hookSpecificOutput"]
     return details["permissionDecision"], details["permissionDecisionReason"]
 
 

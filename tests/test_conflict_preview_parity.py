@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gate_corpus
 import test_conflict_preview_gate as fixture
 
 HOOKS = fixture.REPOSITORY_ROOT / "hooks"
@@ -51,9 +52,9 @@ class ConflictPreviewParityTest(unittest.TestCase):
         result = subprocess.run([sys.executable, str(gate)], cwd=self.repository,
                                 env=environment, input=json.dumps(payload),
                                 capture_output=True, text=True, check=False)
-        if not result.stdout.strip():
+        output = gate_corpus.read_process_output(gate, result)
+        if output is None:
             return "", ""
-        output = json.loads(result.stdout)["hookSpecificOutput"]
         return output["permissionDecision"], output["permissionDecisionReason"]
 
     def test_shells_agree_on_conflicts(self) -> None:

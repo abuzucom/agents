@@ -9,7 +9,7 @@ import unittest
 
 from tests.test_gate_parity import BASH_HOOK, POWERSHELL_HOOK
 from tests.test_gate_parity import _gate_core as core
-from tests.test_gate_parity import bash, cmd, read_gate_output
+from tests.test_gate_parity import bash, cmd, hook_worker
 
 UNRESOLVED_REASON_TEXT = "a write to an unresolved path"
 NPM_REASON_TEXT = "sets the npm registry and its token"
@@ -82,7 +82,7 @@ def read_hook_verdict(hook, tool: str, command: str) -> tuple:
         "permission_mode": "default",
         "tool_input": {"command": command},
     }
-    output = read_gate_output(hook, payload)
+    output = hook_worker(hook).read_output(payload)
     if output is None:
         return "", ""
     return output["permissionDecision"], output["permissionDecisionReason"]

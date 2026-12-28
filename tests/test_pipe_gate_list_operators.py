@@ -49,10 +49,7 @@ def invoke_gate(tool_name: str, command: str) -> tuple:
     payload = {"hook_event_name": "PreToolUse", "tool_name": tool_name,
                "permission_mode": "default", "tool_input": {"command": command}}
     code, stdout, stderr = _WORKERS[hook].invoke(payload)
-    decision = ""
-    if stdout.strip():
-        decision = json.loads(stdout)["hookSpecificOutput"]["permissionDecision"]
-    return code, decision, stderr
+    return code, gate_corpus.read_gate_decision(hook, code, stdout, stderr), stderr
 
 
 def run_bash(command: str) -> tuple:

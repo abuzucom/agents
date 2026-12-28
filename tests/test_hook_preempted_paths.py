@@ -14,11 +14,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests import gate_corpus
 from tests.shard_guard_timeout import read_guard_timeout_seconds
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HOOKS = REPO_ROOT / "hooks"
-BLOCKING_EXIT_CODE = 2
 HOOK_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 
 
@@ -35,11 +35,7 @@ def cmd_decision(command: str) -> str:
         input=json.dumps(payload), cwd=REPO_ROOT, capture_output=True,
         text=True, timeout=HOOK_TIMEOUT_SECONDS, check=False,
     )
-    if result.returncode == BLOCKING_EXIT_CODE:
-        return "deny"
-    if not result.stdout.strip():
-        return "allow"
-    return json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
+    return gate_corpus.read_process_decision("block_destructive_cmd.py", result) or "allow"
 
 
 def load_gate_adoption_hook():

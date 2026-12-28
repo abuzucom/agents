@@ -30658,7 +30658,7 @@
         "tests/test_worktree_zone_paths.py": "d91839fea1c77be72b290eca66b6741c320e5407eb6ada96315b42e0300c463b"
       }
     },
-    "2.93.2": {
+    "2.93.3": {
       "policy": {
         "AGENTS.md": "1f02e647355ae7316e194c1f6e1404eafb366d67342dcd69e9a9b46375d9e3b1",
         "docs/agent-policy/adoption.md": "16014c40725799af7be88a808e561e643a0bb8b7932f1b7c7ee17a7dfbf26405",
@@ -30720,12 +30720,12 @@
         "skills/session-branch-recovery/SKILL.md": "ec8036e23c86868d50c494686646f5df276bfe97089ed22d6047c76a19d3bec3",
         "skills/session-handoff/SKILL.md": "f4ad6e518b9272f17e902a746e7f83661520b09cbef165cc49943c96a58426ff",
         "skills/test-defect-report/SKILL.md": "35c134d000eb843e0758c0812613c9cca792e4bd73f22342f873d408dee6cbea",
-        "tests/gate_corpus.py": "fc3f3e54560e4f712bd8bbcc32335afda5666e3514fa2725d1f772eab72473a8",
+        "tests/gate_corpus.py": "3d0ef7bdbdd1aea24bf984082b5f71aabbcaf93f683bf8bd9394d1c5a3662fca",
         "tests/json_line_worker.py": "57cbf9ed4c57506201e9c9e4ae57d6b8a330d5ede2f8fb76f0c4f72dae55fc0b",
         "tests/json_line_worker_child.py": "4a6c64a70264aebe350a83dc2908963adc87b421b0ab3648631371e6b1c6c45d",
-        "tests/test_block_destructive_bash.py": "3f67ec045d671f8e8863f05cb7135be24a35049701d499be934c9457dfdf3e7c",
-        "tests/test_block_destructive_cmd.py": "af4eab385176c44e6edb9022f8bc5fc8a94cf8dd4e42334a02866e733215cd6f",
-        "tests/test_block_destructive_powershell.py": "e02d7d11e8c6dca386d43ed5edacd7620820c88068576cb3af8c2756a04a3145",
+        "tests/test_block_destructive_bash.py": "907fb54707564ad2a31fc4252883b9f628370bb344129ba3ae422aaca1e92dcc",
+        "tests/test_block_destructive_cmd.py": "e1f9c6aaf28ee188272416fb5acfc623ba10b7471a9c0dbee52b1fe7bb4652c2",
+        "tests/test_block_destructive_powershell.py": "f14f7ad7040a8c10b1f9a8a3a7c6e14e4d14defe4d287ca249d368efeefa7ada",
         "tests/test_check_forbidden_paths.py": "e5999950b03190a9c640155b3534789561872db9beece5af9fe5cb36bf6d63fb",
         "tests/test_check_gate_adoption.py": "a675a42a97d3d35975ef9f8cb9d7e559a2e975f623ec3b8b840e84bef52c7fae",
         "tests/test_check_gate_pr_integrity.py": "de2a644cb15000fdfd27adb79fe01732f87957443e4f9b94b5273971e2c0f8b2",
@@ -30737,7 +30737,7 @@
         "tests/test_conflict_preview_clients.py": "6c7390c21db32e47db65311a43103f425d4a9d4b8dbb2bd785cdf549cdf11709",
         "tests/test_conflict_preview_failures.py": "c2cbd8d15169ae0a2b52c31a770a69e6b9e84a285fa832d114459e7b08fb1165",
         "tests/test_conflict_preview_gate.py": "14194241d9d0d84ecd2399e29090622ce98e349485696898c93805c4c5794768",
-        "tests/test_conflict_preview_parity.py": "7218bc2aa6cd6794f2eb925ee2838d1ae561943e42d4f3f39a88a064dcbf6d62",
+        "tests/test_conflict_preview_parity.py": "f613e6424397cd4bc883c8194c1ded8063ec7ceb2d33ad234652bbb3486c82d8",
         "tests/test_conflict_preview_process.py": "01da8e75321bf592a9db81adf8772a0a97c42372b4369243b678263bbd43c346",
         "tests/test_conflict_preview_reach.py": "33e225e0cb0c9ea563b7d9a151dbf55671b292f76285fb71a5a63061825e9fc1",
         "tests/test_conflict_preview_review.py": "18d24da320b106b06e704799fd7d1cf994d5287f69c16977e43a3c945a15a5b5",
@@ -30789,7 +30789,7 @@
         "tests/test_skill_command_forms.py": "bfe62a6a85a119111b1726aef67c54b4af37aead123506997fded6f236263b22",
         "tests/test_skill_module_not_executed.py": "41f9f933a731f2ce773268fa128268e990e22f6ff340ffb0f7c979f4d07cf193",
         "tests/test_skill_path_protection.py": "e536a11ba85941fa401b10a1b4770ac9e28c14460cbe3a8dda1c2e774c740feb",
-        "tests/test_staged_gate_edits.py": "8530159ef11133e92aeff3b60710db156736f61146e6ac848000639c40dbbf0f",
+        "tests/test_staged_gate_edits.py": "66574264558bb5e23ec7137855cdf445b6caa9c4d635b5c2b955e23b78b393a6",
         "tests/test_sync_skill_copy.py": "12205980af647af75bcd2a03c60a04d8e935f4b08a994eca31af2a4170445e47",
         "tests/test_trusted_test_runners.py": "387b02e8651531b6a5a1e1820d2e4b7182b213a627be87ef828efa6ee9c010ef",
         "tests/test_worktree_zone_paths.py": "d91839fea1c77be72b290eca66b6741c320e5407eb6ada96315b42e0300c463b"

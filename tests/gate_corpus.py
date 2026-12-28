@@ -15,6 +15,9 @@ these gates.
 Rows carry the reason they exist. A row without one is a row nobody can
 judge when the expected verdict changes.
 """
+import json
+from pathlib import Path
+
 try:
     from tests.json_line_worker import JsonLineWorkerProcess
 except ImportError:
@@ -26,10 +29,67 @@ except ImportError:
 DEFAULT_REQUEST_TIMEOUT_SECONDS = 30.0
 
 
+DENY = "deny"
+ASK = "ask"
+ALLOW = "allow"
+GATE_DECISIONS = (DENY, ASK, ALLOW)
+DENY_EXIT_CODE = 2
+
+
+def read_gate_output(gate_name: str, code, stdout: str, stderr: str) -> dict | None:
+    """Return the hook output of one gate reply, or None for a clean pass.
+
+    A gate that passes a command exits 0 and leaves stdout and stderr empty.
+    A deny exits 2. An ask or an allow exits 0. Every printed verdict carries
+    a reason. A printed verdict can come with stderr text. Any other reply
+    raises AssertionError with the gate name and the full reply.
+    """
+    reply = f"{gate_name} replied with exit code {code}, stdout {stdout!r}, stderr {stderr!r}"
+    if not stdout.strip():
+        if code != 0 or stderr.strip():
+            raise AssertionError(f"{reply}. The reply holds no verdict. Fix the gate failure.")
+        return None
+    try:
+        output = json.loads(stdout)["hookSpecificOutput"]
+        decision = output["permissionDecision"]
+        reason = output["permissionDecisionReason"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise AssertionError(
+            f"{reply}. The reply holds a malformed verdict. Fix the gate output.") from error
+    if decision not in GATE_DECISIONS or not isinstance(reason, str):
+        raise AssertionError(
+            f"{reply}. The reply holds a malformed verdict. Fix the gate output.")
+    expected_code = DENY_EXIT_CODE if decision == DENY else 0
+    if code != expected_code:
+        raise AssertionError(
+            f"{reply}. The verdict {decision!r} expected exit code {expected_code}. "
+            "Fix the gate exit code.")
+    return output
+
+
+def read_gate_decision(gate_name: str, code, stdout: str, stderr: str) -> str:
+    """Return the decision of one gate reply, or "" for a clean pass."""
+    output = read_gate_output(gate_name, code, stdout, stderr)
+    return "" if output is None else output["permissionDecision"]
+
+
+def read_process_output(gate_path, result) -> dict | None:
+    """Return the hook output of one completed gate process, or None for a pass."""
+    return read_gate_output(
+        Path(gate_path).name, result.returncode, result.stdout, result.stderr)
+
+
+def read_process_decision(gate_path, result) -> str:
+    """Return the decision of one completed gate process, or "" for a pass."""
+    return read_gate_decision(
+        Path(gate_path).name, result.returncode, result.stdout, result.stderr)
+
+
 class HookWorker:
     """Invoke one hook process repeatedly through a JSON-line protocol."""
 
     def __init__(self, hook_path, request_timeout: float = DEFAULT_REQUEST_TIMEOUT_SECONDS):
+        self.gate_name = Path(hook_path).name
         self.transport = JsonLineWorkerProcess(
             "hook",
             hook_path,
@@ -44,13 +104,18 @@ class HookWorker:
             raise RuntimeError(response["worker_error"])
         return response["code"], response["stdout"], response["stderr"]
 
+    def read_output(self, payload: dict) -> dict | None:
+        """Return the hook output for one payload, or None for a clean pass."""
+        return read_gate_output(self.gate_name, *self.invoke(payload))
+
+    def read_decision(self, payload: dict) -> str:
+        """Return the decision for one payload, or "" for a clean pass."""
+        return read_gate_decision(self.gate_name, *self.invoke(payload))
+
     def close(self) -> None:
         """Close the request stream and join the worker process."""
         self.transport.close()
 
-DENY = "deny"
-ASK = "ask"
-ALLOW = "allow"
 
 # (command, expected verdict, why this row exists)
 BASH_CASES = (

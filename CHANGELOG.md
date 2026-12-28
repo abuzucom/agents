@@ -14,12 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.93.2] (2026-12-28)
+## [2.93.3] (2026-12-28)
 
 ### Added
-- `tests/test_hook_verdict_exit.py` checks that the gate verdict test helpers
-  raise for a silent gate failure, for a malformed reply, and for a verdict
-  with the wrong exit code.
+- `tests/gate_corpus.py` holds one strict reader for gate replies in tests.
+  Empty output counts as a pass only after exit code 0 with empty stderr. A
+  deny needs exit code 2. An ask or an allow needs exit code 0. Every verdict
+  needs a known decision and a reason. Any other reply fails the test with the
+  gate name and the full reply. `tests/test_hook_verdict_exit.py` backs the
+  reader.
+- `tests/test_verdict_helper_failures.py` checks that the verdict helpers in
+  20 other test modules fail when a gate exits 1 and prints nothing.
 - `tests/test_compaction_prompt_exit.py` asserts exit code 0 for every Claude
   Code outcome of the `UserPromptSubmit` disclosure event. It also asserts
   that no other client writes the disclosure source file.
@@ -51,12 +56,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   error output. The first sign was a blocked reply. The notice names the
   folder to restore. The prompt still passes.
   `tests/test_compaction_prompt_source.py` backs the fix.
-- `read_hook_verdict` in `tests/test_unresolved_write_targets.py` and
-  `_decision` in `tests/test_gate_parity.py` read empty output as a pass only
-  after exit code 0 with empty stderr. The former helpers read a silent gate
-  failure as a pass. `_decision` also read a malformed reply as a pass. Both
-  helpers now require exit code 2 for a deny and exit code 0 for every other
-  printed verdict.
+- The gate verdict helpers in 22 test modules use the strict reader in
+  `tests/gate_corpus.py`. The former helpers read a silent gate failure as a
+  pass or dropped the exit code. Several also read a malformed reply as a
+  pass. The change affects tests only. No gate changes behavior.
 
 ## [2.91.0] (2026-12-27)
 

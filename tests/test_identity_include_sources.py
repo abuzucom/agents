@@ -5,7 +5,6 @@ Git loads identity keys from included config files. The gate cannot read
 the identity an included file sets, so includes on identity-recording
 commands deny. Each payload enters the real hook entrypoint without mocks.
 """
-import json
 import os
 import shutil
 import sys
@@ -52,11 +51,7 @@ def decide_command(hook: Path, tool: str, command: str, cwd: str) -> str:
         "tool_input": {"command": command},
         "cwd": cwd,
     }
-    _code, stdout, _stderr = hook_worker(hook).invoke(payload)
-    try:
-        return json.loads(stdout)["hookSpecificOutput"]["permissionDecision"]
-    except (ValueError, KeyError):
-        return ""
+    return hook_worker(hook).read_decision(payload)
 
 
 def write_repository(root: Path, config_text: str) -> str:

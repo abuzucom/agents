@@ -50,11 +50,8 @@ def run_hook(command: str, permission_mode: str = "default") -> tuple:
         "permission_mode": permission_mode,
         "tool_input": {"command": command},
     }
-    code, stdout, _stderr = hook_worker().invoke(payload)
-    decision = ""
-    if stdout.strip():
-        decision = json.loads(stdout)["hookSpecificOutput"]["permissionDecision"]
-    return code, decision
+    code, stdout, stderr = hook_worker().invoke(payload)
+    return code, gate_corpus.read_gate_decision(HOOK_PATH.name, code, stdout, stderr)
 
 
 def load_core_module(name: str):
@@ -591,11 +588,7 @@ def run_hook_in(command: str, cwd: str) -> tuple:
         [sys.executable, str(HOOK_PATH)],
         input=json.dumps(payload), capture_output=True, text=True, check=False,
         env=environment)
-    try:
-        decision = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
-    except (ValueError, KeyError):
-        decision = ""
-    return result.returncode, decision
+    return result.returncode, gate_corpus.read_process_decision(HOOK_PATH, result)
 
 
 SCRATCH_BRANCH = "feat/x"

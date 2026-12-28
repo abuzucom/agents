@@ -47,12 +47,8 @@ def run_hook(command, permission_mode: str = "default", cwd: str = "") -> tuple:
     }
     if cwd:
         payload["cwd"] = cwd
-    code, stdout, _stderr = hook_worker().invoke(payload)
-    try:
-        decision = json.loads(stdout)["hookSpecificOutput"]["permissionDecision"]
-    except (ValueError, KeyError):
-        decision = ""
-    return code, decision
+    code, stdout, stderr = hook_worker().invoke(payload)
+    return code, gate_corpus.read_gate_decision(HOOK_PATH.name, code, stdout, stderr)
 
 
 def encoded(command: str) -> str:

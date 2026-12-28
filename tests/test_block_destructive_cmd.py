@@ -6,6 +6,7 @@ import sys
 import unittest
 from pathlib import Path
 
+from tests import gate_corpus
 
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 HOOK_PATH = REPOSITORY_ROOT / "hooks" / "block_destructive_cmd.py"
@@ -33,10 +34,7 @@ def run_cmd_gate(command_text: str, permission_mode: str = "default"):
 def permission_decision(command_text: str) -> str:
     """Return the CMD hook decision for one command."""
     result = run_cmd_gate(command_text)
-    if not result.stdout.strip():
-        return "allow"
-    output = json.loads(result.stdout)
-    return output["hookSpecificOutput"]["permissionDecision"]
+    return gate_corpus.read_process_decision(HOOK_PATH, result) or "allow"
 
 
 class CommandBoundaryTest(unittest.TestCase):

@@ -1,12 +1,13 @@
 """Fail a verdict helper when a gate reply and its exit code disagree.
 
 A gate that passes a command exits 0 and leaves both output streams empty.
-A deny exits 2. Every other printed verdict exits 0. Any other reply carries
-no decision. Each case runs a real worker against a small gate file and calls
-the verdict helpers unchanged.
+A deny exits 2. An ask or an allow exits 0. Every printed verdict carries a
+reason. Any other reply carries no decision. Each case runs a real worker
+against a small gate file and calls the verdict helpers unchanged.
 """
 import json
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -15,36 +16,63 @@ from tests import test_unresolved_write_targets as targets
 
 COMMAND = "ls"
 REASON = "example reason"
+MALFORMED_TEXT = "malformed verdict"
+GATE_TEMPLATE = """import sys
 
 
-def build_reply(decision: str) -> str:
-    """Return the JSON text a gate prints for `decision`."""
+def main():
+    print({stdout!r}, end="")
+    print({stderr!r}, end="", file=sys.stderr)
+    return {code!r}
+"""
+# The gate reads the command and changes its reply between two calls.
+CHANGING_GATE = textwrap.dedent("""\
+    import json
+    import sys
+
+
+    def main():
+        command = json.load(sys.stdin)["tool_input"]["command"]
+        return 1 if command == "crash" else 0
+    """)
+
+
+def build_reply(decision, reason=REASON) -> str:
+    """Return the JSON text a gate prints for one decision and reason."""
     return json.dumps({"hookSpecificOutput": {
         "permissionDecision": decision,
-        "permissionDecisionReason": REASON,
+        "permissionDecisionReason": reason,
     }})
 
 
-# (label, body of the gate main function, text the failure message must hold)
-SILENT_FAILURES = (
-    ("nonzero exit", "return 1", "exit code 1"),
-    ("missing exit code", "return None", "exit code None"),
-    ("error output", "print('gate failure', file=sys.stderr)\n    return 0",
-     "gate failure"),
+# (label, stdout, stderr, exit code, text the failure message must hold)
+FAILED_REPLIES = (
+    ("silent nonzero exit", "", "", 1, "exit code 1"),
+    ("silent missing exit code", "", "", None, "exit code None"),
+    ("silent error output", "", "gate failure", 0, "gate failure"),
+    ("ask with exit 1", build_reply("ask"), "", 1, "expected exit code 0"),
+    ("ask with exit 2", build_reply("ask"), "", 2, "expected exit code 0"),
+    ("allow with exit 1", build_reply("allow"), "", 1, "expected exit code 0"),
+    ("deny with exit 0", build_reply("deny"), "", 0, "expected exit code 2"),
+    ("deny with exit 1", build_reply("deny"), "", 1, "expected exit code 2"),
+    ("text that is not JSON", "not json", "", 0, MALFORMED_TEXT),
+    ("two JSON documents", build_reply("ask") * 2, "", 0, MALFORMED_TEXT),
+    ("JSON list", "[]", "", 0, MALFORMED_TEXT),
+    ("verdict outside hook output", '{"permissionDecision": "ask"}', "", 0, MALFORMED_TEXT),
+    ("empty hook output", '{"hookSpecificOutput": {}}', "", 0, MALFORMED_TEXT),
+    ("missing reason", '{"hookSpecificOutput": {"permissionDecision": "ask"}}', "", 0,
+     MALFORMED_TEXT),
+    ("reason that is not text", build_reply("ask", None), "", 0, MALFORMED_TEXT),
+    ("unknown decision", build_reply("denied"), "", 0, MALFORMED_TEXT),
 )
-MISMATCHED_EXITS = (
-    ("ask with exit 1", f"print({build_reply('ask')!r})\n    return 1", "exit code 1"),
-    ("ask with exit 2", f"print({build_reply('ask')!r})\n    return 2", "exit code 2"),
-    ("deny with exit 0", f"print({build_reply('deny')!r})\n    return 0", "exit code 0"),
+# (decision, stderr, exit code)
+PRINTED_VERDICTS = (
+    ("ask", "", 0),
+    ("ask", "gate notice", 0),
+    ("allow", "", 0),
+    ("deny", "", 2),
+    ("deny", "gate notice", 2),
 )
-# (label, body of the gate main function, exact exception type)
-MALFORMED_REPLIES = (
-    ("text that is not JSON", "print('not json')\n    return 0", json.JSONDecodeError),
-    ("JSON without a verdict", "print('{}')\n    return 0", KeyError),
-    ("empty hook output", "print('{\"hookSpecificOutput\": {}}')\n    return 0", KeyError),
-)
-# (decision, exit code of a gate that prints it)
-PRINTED_VERDICTS = (("ask", 0), ("deny", 2))
 
 
 class HookVerdictExitTest(unittest.TestCase):
@@ -55,72 +83,56 @@ class HookVerdictExitTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
 
-    def write_gate(self, name: str, body: str) -> Path:
+    def write_gate(self, name: str, source: str) -> Path:
         """Write one gate file and close its worker after the test."""
         gate = self.root / f"{name.replace(' ', '_')}.py"
-        gate.write_text(f"import sys\n\n\ndef main():\n    {body}\n", encoding="utf-8")
+        gate.write_text(source, encoding="utf-8")
         self.addCleanup(parity.close_hook_worker, gate)
         return gate
 
-    def assert_both_raise(self, label: str, body: str, error_type: type,
-                          expected_texts: tuple = ()) -> None:
-        """Require each helper to raise exactly `error_type` with every text."""
-        gate = self.write_gate(label, body)
-        for helper in (targets.read_hook_verdict, parity._decision):
-            with self.subTest(case=label, helper=helper.__name__):
-                with self.assertRaises(error_type) as caught:
-                    helper(gate, "Bash", COMMAND)
-                self.assertIs(type(caught.exception), error_type)
-                for text in expected_texts:
-                    self.assertIn(text, str(caught.exception))
+    def write_reply_gate(self, name: str, stdout: str, stderr: str, code) -> Path:
+        """Write a gate that prints fixed text and returns `code`."""
+        return self.write_gate(
+            name, GATE_TEMPLATE.format(stdout=stdout, stderr=stderr, code=code))
 
-    def assert_gate_failures(self, cases: tuple) -> None:
-        """Require a failure message that names the gate and the cause."""
-        for label, body, expected_text in cases:
-            gate_name = f"{label.replace(' ', '_')}.py"
-            self.assert_both_raise(
-                label, body, AssertionError, (gate_name, expected_text))
-
-    def test_silent_failure_raises(self):
-        self.assert_gate_failures(SILENT_FAILURES)
-
-    def test_mismatched_exit_raises(self):
-        self.assert_gate_failures(MISMATCHED_EXITS)
-
-    def test_malformed_reply_raises(self):
-        for label, body, error_type in MALFORMED_REPLIES:
-            self.assert_both_raise(label, body, error_type)
-
-    def test_missing_reason_raises(self):
-        # Only read_hook_verdict returns the reason.
-        reply = json.dumps({"hookSpecificOutput": {"permissionDecision": "ask"}})
-        gate = self.write_gate("no reason", f"print({reply!r})\n    return 0")
-        with self.assertRaises(KeyError) as caught:
-            targets.read_hook_verdict(gate, "Bash", COMMAND)
-        self.assertEqual(caught.exception.args, ("permissionDecisionReason",))
-        self.assertEqual(parity._decision(gate, "Bash", COMMAND), "ask")
-
-    def test_verdict_survives_error_output(self):
-        body = (f"print({build_reply('ask')!r})\n"
-                "    print('gate notice', file=sys.stderr)\n    return 0")
-        gate = self.write_gate("noisy ask", body)
-        self.assertEqual(
-            targets.read_hook_verdict(gate, "Bash", COMMAND), ("ask", REASON))
-        self.assertEqual(parity._decision(gate, "Bash", COMMAND), "ask")
+    def test_failed_reply_raises(self):
+        for label, stdout, stderr, code, expected_text in FAILED_REPLIES:
+            gate = self.write_reply_gate(label, stdout, stderr, code)
+            for helper in (targets.read_hook_verdict, parity._decision):
+                with self.subTest(case=label, helper=helper.__name__):
+                    with self.assertRaises(AssertionError) as caught:
+                        helper(gate, "Bash", COMMAND)
+                    self.assertIn(gate.name, str(caught.exception))
+                    self.assertIn(expected_text, str(caught.exception))
 
     def test_clean_silence_passes(self):
-        gate = self.write_gate("clean", "return 0")
+        gate = self.write_reply_gate("clean", "", "", 0)
         self.assertEqual(targets.read_hook_verdict(gate, "Bash", COMMAND), ("", ""))
         self.assertEqual(parity._decision(gate, "Bash", COMMAND), "")
 
     def test_printed_verdict_is_kept(self):
-        for decision, code in PRINTED_VERDICTS:
-            body = f"print({build_reply(decision)!r})\n    return {code}"
-            gate = self.write_gate(decision, body)
-            with self.subTest(decision=decision):
+        for index, (decision, stderr, code) in enumerate(PRINTED_VERDICTS):
+            gate = self.write_reply_gate(
+                f"verdict {index}", build_reply(decision), stderr, code)
+            with self.subTest(decision=decision, stderr=stderr):
                 self.assertEqual(
                     targets.read_hook_verdict(gate, "Bash", COMMAND), (decision, REASON))
                 self.assertEqual(parity._decision(gate, "Bash", COMMAND), decision)
+
+    def test_reused_worker_reports_failure(self):
+        gate = self.write_gate("changing", CHANGING_GATE)
+        self.assertEqual(parity._decision(gate, "Bash", COMMAND), "")
+        with self.assertRaisesRegex(AssertionError, "exit code 1"):
+            parity._decision(gate, "Bash", "crash")
+
+    def test_closed_worker_is_replaced(self):
+        gate = self.write_reply_gate("closed", "", "", 0)
+        first_worker = parity.hook_worker(gate)
+        parity.close_hook_worker(gate)
+        parity.close_hook_worker(gate)
+        self.assertIsNotNone(first_worker.process.poll())
+        self.assertIsNot(parity.hook_worker(gate), first_worker)
+        self.assertEqual(parity._decision(gate, "Bash", COMMAND), "")
 
 
 if __name__ == "__main__":

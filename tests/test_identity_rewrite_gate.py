@@ -7,7 +7,6 @@ that fail the operator noreply form. Every payload enters the real hook
 entrypoint without mocks.
 """
 import importlib.util
-import json
 import os
 import re
 import sys
@@ -53,11 +52,7 @@ def decide_command(hook: Path, tool: str, command: str) -> str:
         "permission_mode": "default",
         "tool_input": {"command": command},
     }
-    _code, stdout, _stderr = hook_worker(hook).invoke(payload)
-    try:
-        return json.loads(stdout)["hookSpecificOutput"]["permissionDecision"]
-    except (ValueError, KeyError):
-        return ""
+    return hook_worker(hook).read_decision(payload)
 
 
 def load_module(name: str, path: Path):

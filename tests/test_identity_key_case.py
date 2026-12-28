@@ -6,7 +6,6 @@ identity gate must deny an uppercase or mixed-case identity key the same
 way it denies the lowercase spelling. Each payload enters the real hook
 entrypoint without mocks.
 """
-import json
 import os
 import sys
 import unittest
@@ -47,11 +46,7 @@ def decide_command(hook: Path, tool: str, command: str) -> str:
         "permission_mode": "default",
         "tool_input": {"command": command},
     }
-    _code, stdout, _stderr = hook_worker(hook).invoke(payload)
-    try:
-        return json.loads(stdout)["hookSpecificOutput"]["permissionDecision"]
-    except (ValueError, KeyError):
-        return ""
+    return hook_worker(hook).read_decision(payload)
 
 
 class IdentityKeyCaseTest(unittest.TestCase):
