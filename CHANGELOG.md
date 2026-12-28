@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.94.3] (2026-12-28)
+## [2.94.4] (2026-12-28)
 
 ### Added
 - `tests/gate_corpus.py` holds one strict reader for gate replies in tests.
@@ -74,6 +74,23 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   procedures stay the same.
 
 ### Fixed
+- `hooks/_gate_core.py` splits grouped and attached `gh` short options the way
+  `gh` does. The gate missed forms such as `-iXDELETE`, `-fname=value`, and
+  `-dl <label>`. A hosted deletion, an API write, a label change, or a token
+  display then asked for consent instead of denying. The wrapper ran these
+  forms in clients without hooks. The base branch and repository target checks read the
+  same groups. A `gh api` option outside a fixed list denies. The list omits
+  `-x` because `gh` has no such option. An option value takes one whole
+  argument, as in `gh`. `tests/test_gh_short_option_clusters.py` and
+  `tests/test_gh_option_alignment.py` back the fix.
+- `hooks/github-command-denylist.txt` denies `new` for `gh pr`, `gh issue`,
+  `gh repo`, and `gh gist`. `gh` reads `new` as `create`. The alias skipped
+  the label, base branch, repository creation, and gist checks. Use `create`.
+  `tests/test_gh_create_aliases.py` backs the fix.
+- The GitHub gate checks every `-R`, `--repo`, and `--visibility` value. `gh`
+  keeps the last value. The gate read only the first value. A second target
+  skipped the external owner prompt. A second `public` value asked instead of
+  denying. `tests/test_gh_repeated_targets.py` backs the fix.
 - `scripts/check_gate_pr_integrity.py` binds a gate approval to the last push
   of the pull request head branch. The check used the earliest check suite of
   the head commit. That suite can come from another branch. A later fast
