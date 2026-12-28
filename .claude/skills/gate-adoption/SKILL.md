@@ -75,6 +75,27 @@ through one of these paths:
 Keep one `CHANGELOG.md` entry per UTC date across the stack. Each rebased
 layer merges its lines into the same-day entry under the highest version.
 
+## Ported adopter records
+The source repository no longer keeps adopter records. Only copies of these
+four files count as ported records:
+
+- `adopters/1a2n-web-visualizer.md`
+- `adopters/prolink-go.md`
+- `adopters/viim.md`
+- `adopters/xdj-rx3-emu.md`
+
+Keep every other file under `adopters/`. Keep `docs/template-drift.md`.
+
+Remove the ported records in the update to the latest release:
+
+1. List the ported records present. Get active human authorization for the
+   exact paths under Rule 2. Then delete the files.
+2. Delete the `Adopters` section and every adopter record reference from a
+   ported `DRIFT.md`.
+3. Delete the path of each ported record from `Makefile`,
+   `.github/workflows/sync-check.yml`, and
+   `scripts/check_agent_prose_gate.py` in the same change.
+
 ## Source publishing tooling
 The source repository keeps `scripts/release.py`,
 `.github/workflows/release.yml`, and the release tests. Its
@@ -90,6 +111,6 @@ prose gate applies to every adopter.
 ## Enforcement
 
 Tier 1 for the required files through `check_gate_adoption.py` in CI.
-Tier 3 for the digest and diff review steps.
+Tier 3 for the digest and diff review steps and the adopter record cleanup.
 
 Tiers: `docs/enforcement-matrix.md`.

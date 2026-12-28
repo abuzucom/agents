@@ -36,8 +36,7 @@ cause beside the effect.
 | File | Repository | Owns |
 |---|---|---|
 | `DRIFT.md` | `abuzucom/agents` | Drift policy. |
-| `adopters/<repo>.md` | `abuzucom/agents` | Adopted-at commit and taken or declined files. |
-| `docs/template-drift.md` | the adopting repository | Local differences and reasons. |
+| `docs/template-drift.md` | the adopting repository | Local differences, declined files, and reasons. |
 
 Keep each field in the owning file. Cross-reference records with stable
 locations.
@@ -58,7 +57,7 @@ checkout free of false drift reports for line endings.
 Generic exclusions include repository-specific settings, CI, CODEOWNERS,
 repository-owned checks, declined files, and coverage baselines for suites that
 differ. When local changes exclude an adopted file, record true drift in the
-adopter record and the adopting repository's drift record.
+adopting repository's drift record.
 
 ## Prose policy bundle
 
@@ -78,9 +77,8 @@ titles and descriptions. The pull request checker also uses
 
 New adoption snapshots must take or decline the four prose policy files as one
 unit. Subsequent policy changes require coordinated updates to all adopted
-bundle files. Historical adopter records retain explicit decisions from each
-adoption snapshot. Later bundle files remain outside an adopted snapshot until
-an explicit decision records each status.
+bundle files. Later bundle files remain outside an adopted snapshot until an
+explicit decision records each status.
 
 ## Opening a drift issue
 
@@ -88,9 +86,3 @@ For true drift, open an issue in `abuzucom/agents`. Name the file. Describe the
 change and reason. Link the local drift record. State an upstreaming
 recommendation. The template maintainer adopts or declines the change. The
 template maintainer then closes the issue.
-
-## Adopters
-
-- [`1a2n-web-visualizer`](adopters/1a2n-web-visualizer.md)
-- [`prolink-go`](adopters/prolink-go.md)
-- [`viim`](adopters/viim.md)
