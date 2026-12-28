@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.95.0] (2026-12-28)
+## [2.95.1] (2026-12-28)
 
 ### Added
 - `.compliance-tree-exemptions.json` accepts a `trusted_workflows` section.
@@ -126,6 +126,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/gate_corpus.py`. The former helpers read a silent gate failure as a
   pass or dropped the exit code. Several also read a malformed reply as a
   pass. The change affects tests only. No gate changes behavior.
+- `scripts/trusted_gh.py` stops a GitHub CLI command after 120 seconds. A
+  stalled command held the session without a limit. The error calls the result
+  unknown and asks for a check on GitHub before a retry. A watch command also
+  stops at the limit. `tests/test_trusted_gh_command_timeout.py` backs the fix.
 
 ## [2.91.0] (2026-12-27)
 
