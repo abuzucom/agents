@@ -51,14 +51,23 @@ PROTECTED_FILES = frozenset({
     "docs/CODEOWNERS",
     "requirements-checkers.txt",
     "shared-files.json",
-    # The trusted tree checker loads this module for each 64-character pin.
+    # Trusted base jobs load these modules and data files.
+    # tests/test_trusted_script_protection.py walks the imports and fails on
+    # a loaded module that this set omits.
+    "scripts/_commit_trailers.py",
     "scripts/_hash_algorithm.py",
+    "scripts/_skill_sync.py",
+    "scripts/_yaml_lines.py",
     "scripts/banned_models.txt",
+    "scripts/branch_name_bans.txt",
     "scripts/check_agent_prose_gate.py",
     "scripts/check_banned_agents.py",
     "scripts/check_branch_name.py",
     "scripts/check_commit_attribution.py",
+    "scripts/check_commit_message.py",
     "scripts/check_compliance_tree.py",
+    "scripts/check_conflict_markers.py",
+    "scripts/check_dockerfile_root.py",
     "scripts/check_gate_adoption.py",
     "scripts/check_gate_pr_integrity.py",
     "scripts/check_git_identity.py",
@@ -66,7 +75,17 @@ PROTECTED_FILES = frozenset({
     "scripts/check_hook_launchers.py",
     "scripts/check_native_hook_launchers.py",
     "scripts/check_local_paths.py",
+    "scripts/check_persist_credentials.py",
+    "scripts/check_policy_size.py",
+    "scripts/check_pr_base.py",
+    "scripts/check_secrets_heuristic.py",
+    "scripts/check_weak_hashing.py",
     "scripts/complete_gate_adoption.py",
+    "scripts/delete_zone_path.py",
+    "scripts/handoff_policy.py",
+    "scripts/merge_checked.py",
+    "scripts/prose_bans.txt",
+    "scripts/prose_policy.py",
     "scripts/read_git_state.py",
     "scripts/release.py",
     "scripts/run_tests.py",
@@ -74,6 +93,7 @@ PROTECTED_FILES = frozenset({
     "scripts/trusted_bot_identities.py",
     "scripts/trusted_gh.py",
     "scripts/trusted_git.py",
+    "scripts/verify_gate_modules.py",
     "tests/test_check_local_paths.py",
 })
 FETCH_TIMEOUT_SECONDS = 30
@@ -198,6 +218,16 @@ def _validate_event(event: object) -> None:
     _timestamp(event.get("created_at"))
 
 
+def _validate_push(push: object) -> None:
+    """Reject one head branch push record without a commit ID or a time."""
+    if not isinstance(push, dict):
+        raise ValueError("head push must be an object")
+    after = push.get("after")
+    if not isinstance(after, str) or not SHA_PATTERN.fullmatch(after):
+        raise ValueError("head push names no commit")
+    _timestamp(push.get("timestamp"))
+
+
 def load_timeline(path: Path) -> dict:
     """Read one bounded approval timeline and reject incomplete data."""
     with open(path, "rb") as handle:
@@ -211,25 +241,45 @@ def load_timeline(path: Path) -> dict:
     suite_times = document.get("head_suite_times")
     if not isinstance(events, list) or not isinstance(suite_times, list):
         raise ValueError("timeline data lacks events or head suite times")
+    pushes = document.get("head_pushes")
+    if not isinstance(pushes, list):
+        raise ValueError("timeline data lacks head pushes. Update the gate integrity workflow")
     for event in events:
         _validate_event(event)
+    for push in pushes:
+        _validate_push(push)
     for value in suite_times:
         _timestamp(value)
     return document
 
 
-def approval_is_current(document: dict) -> bool:
+def _head_pushed_at(pushes: list, head: str):
+    """Return when the head branch last moved, or None when it moved to another commit.
+
+    Two pushes can share one second. Every push in the newest second must
+    then name the head, because the record order carries no proof.
+    """
+    if not pushes:
+        return None
+    newest = max(_timestamp(push["timestamp"]) for push in pushes)
+    last_commits = {push["after"] for push in pushes if _timestamp(push["timestamp"]) == newest}
+    return newest if last_commits == {head} else None
+
+
+def approval_is_current(document: dict, head: str = "") -> bool:
     """Return whether a person applied the label after the head last changed.
 
-    The earliest check suite for the head SHA stands in for its push time,
-    because the timeline omits ordinary pushes and commit dates are
+    GitHub records each push to the head branch with its time and commit.
+    A check suite time alone proves nothing, because the same commit can
+    gain a suite earlier through another branch. Commit dates are
     author-controlled.
     """
+    pushed_at = _head_pushed_at(document.get("head_pushes", []), head)
     suite_times = [_timestamp(value) for value in document["head_suite_times"]]
-    if not suite_times:
+    if pushed_at is None or not suite_times:
         return False
     events = document["events"]
-    barriers = [min(suite_times)] + [
+    barriers = [pushed_at, min(suite_times)] + [
         _timestamp(event["created_at"]) for event in events
         if event["event"] == "head_ref_force_pushed"]
     approvals = [
@@ -247,7 +297,7 @@ def approval_is_current(document: dict) -> bool:
 
 
 def _approval_failure(paths: list[str], labels: list[str], timeline,
-                      local_entries: tuple = ((), frozenset())) -> str:
+                      local_entries: tuple = ((), frozenset()), head: str = "") -> str:
     """Return why protected changes lack current approval, or an empty string."""
     extra_prefixes, extra_files = local_entries
     if not requires_approval(paths, extra_prefixes, extra_files):
@@ -256,7 +306,7 @@ def _approval_failure(paths: list[str], labels: list[str], timeline,
         return f"protected gate changes require the {APPROVAL_LABEL} label"
     if timeline is None:
         return MISSING_TIMELINE_MESSAGE
-    if not approval_is_current(timeline):
+    if not approval_is_current(timeline, head):
         return STALE_APPROVAL_MESSAGE
     return ""
 
@@ -355,7 +405,7 @@ def main(argv: list[str]) -> int:
     except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
         print(f"gate integrity check failed: {error}", file=sys.stderr)
         return 1
-    failure = _approval_failure(paths, labels, timeline, local_entries)
+    failure = _approval_failure(paths, labels, timeline, local_entries, head)
     if failure:
         print(failure, file=sys.stderr)
         return 1

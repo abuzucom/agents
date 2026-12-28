@@ -19,6 +19,8 @@ AFTER_PUSH = "2026-09-30T11:00:00Z"
 LATER = "2026-09-30T12:00:00Z"
 NON_STRING_ACTOR_TYPE = 7
 SHA_HEX_LENGTH = 40
+# TimelineCliTest passes the same commit as --head.
+HEAD = "b" * SHA_HEX_LENGTH
 
 
 def labeled(created_at: str, actor_type: str = "User", label: str = LABEL) -> dict:
@@ -27,44 +29,50 @@ def labeled(created_at: str, actor_type: str = "User", label: str = LABEL) -> di
 
 
 def timeline(events: list, suite_times: tuple = (PUSHED,)) -> dict:
-    """Return one reduced approval timeline."""
-    return {"events": events, "head_suite_times": list(suite_times)}
+    """Return one reduced approval timeline whose head arrived at PUSHED."""
+    return {"events": events, "head_suite_times": list(suite_times),
+            "head_pushes": [{"after": HEAD, "timestamp": PUSHED}]}
+
+
+def is_current(document: dict) -> bool:
+    """Return the approval verdict for the fixture head."""
+    return integrity.approval_is_current(document, HEAD)
 
 
 class ApprovalTimelineTest(unittest.TestCase):
     """A present label counts only when a person applied it after the last push."""
 
     def test_label_after_push_is_current(self) -> None:
-        self.assertTrue(integrity.approval_is_current(timeline([labeled(AFTER_PUSH)])))
+        self.assertTrue(is_current(timeline([labeled(AFTER_PUSH)])))
 
     def test_label_before_push_is_stale(self) -> None:
-        self.assertFalse(integrity.approval_is_current(timeline([labeled(BEFORE_PUSH)])))
+        self.assertFalse(is_current(timeline([labeled(BEFORE_PUSH)])))
 
     def test_force_push_label_stale(self) -> None:
         force_push = {"event": "head_ref_force_pushed", "created_at": LATER,
                       "label": None, "actor_type": "User"}
-        self.assertFalse(integrity.approval_is_current(
+        self.assertFalse(is_current(
             timeline([labeled(AFTER_PUSH), force_push])))
 
     def test_unlabeled_after_label_is_stale(self) -> None:
         removal = {"event": "unlabeled", "created_at": LATER, "label": LABEL, "actor_type": "User"}
-        self.assertFalse(integrity.approval_is_current(timeline([labeled(AFTER_PUSH), removal])))
+        self.assertFalse(is_current(timeline([labeled(AFTER_PUSH), removal])))
 
     def test_relabel_after_removal_is_current(self) -> None:
         removal = {"event": "unlabeled", "created_at": LATER, "label": LABEL, "actor_type": "User"}
         relabel = labeled("2026-09-30T13:00:00Z")
-        self.assertTrue(integrity.approval_is_current(
+        self.assertTrue(is_current(
             timeline([labeled(AFTER_PUSH), removal, relabel])))
 
     def test_bot_label_is_ignored(self) -> None:
-        self.assertFalse(integrity.approval_is_current(timeline([labeled(AFTER_PUSH, "Bot")])))
+        self.assertFalse(is_current(timeline([labeled(AFTER_PUSH, "Bot")])))
 
     def test_other_label_is_ignored(self) -> None:
-        self.assertFalse(integrity.approval_is_current(
+        self.assertFalse(is_current(
             timeline([labeled(AFTER_PUSH, label="gate-change-approved-now")])))
 
     def test_missing_suite_times_fail_closed(self) -> None:
-        self.assertFalse(integrity.approval_is_current(timeline([labeled(AFTER_PUSH)], ())))
+        self.assertFalse(is_current(timeline([labeled(AFTER_PUSH)], ())))
 
 
 class TimelineParsingTest(unittest.TestCase):
@@ -79,7 +87,7 @@ class TimelineParsingTest(unittest.TestCase):
 
     def test_valid_file_loads(self) -> None:
         path = self.write(json.dumps(timeline([labeled(AFTER_PUSH)])))
-        self.assertTrue(integrity.approval_is_current(integrity.load_timeline(path)))
+        self.assertTrue(is_current(integrity.load_timeline(path)))
 
     def test_invalid_documents_are_rejected(self) -> None:
         for content in (
