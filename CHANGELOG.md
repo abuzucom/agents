@@ -14,12 +14,29 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.91.2] (2026-12-28)
+## [2.92.0] (2026-12-28)
 
 ### Added
 - `tests/test_compaction_prompt_exit.py` asserts exit code 0 for every Claude
   Code outcome of the `UserPromptSubmit` disclosure event. It also asserts
   that no other client writes the disclosure source file.
+
+### Changed
+- `scripts/trusted_gh.py` accepts UTF-8 drafts of up to 262144 bytes for
+  comment, issue, and pull request bodies. The former rules refused every
+  non-ASCII byte and every body above 65536 bytes. An edit now keeps existing
+  non-ASCII text byte for byte. The wrapper refuses invalid UTF-8. It also
+  refuses control and bidi characters except tab, newline, and carriage
+  return. `tests/test_trusted_gh_body_encoding.py` backs the change.
+- `scripts/trusted_gh.py` refuses invisible characters in drafts, such as the
+  zero-width space, the byte order mark, and tag characters. The error names
+  the code point. Emoji and several languages use joiners and variation
+  selectors. Those characters pass. The restricted label check ignores every
+  such character in bodies and titles.
+  `tests/test_trusted_gh_invisible_characters.py` backs the change.
+- `scripts/trusted_gh.py` applies the control, bidi, and invisible character
+  rule to titles in REST write forms. Such a title also holds one line.
+  `tests/test_trusted_gh_title_characters.py` backs the change.
 
 ### Fixed
 - Claude Code shows the human a notice when the `UserPromptSubmit` event

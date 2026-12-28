@@ -66,7 +66,7 @@ class CommentTargetTest(unittest.TestCase):
 
 
 class CommentBodyTest(unittest.TestCase):
-    """A body file must be a plain ASCII draft under .comment-drafts/."""
+    """A body file must be a plain UTF-8 draft under .comment-drafts/."""
 
     def setUp(self):
         self.repository = DraftRepository(self)
@@ -158,7 +158,7 @@ class CommentBodyTest(unittest.TestCase):
     def test_invalid_bodies_are_rejected(self):
         bodies = {
             "empty.md": b"",
-            "accent.md": "caf\xe9\n".encode("utf-8"),
+            "accent.md": b"caf\xe9\n",
             "escape.md": b"first\\nsecond\n",
             "large.md": b"a" * OVERSIZED_BODY_BYTES,
         }
