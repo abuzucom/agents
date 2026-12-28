@@ -2,7 +2,7 @@
   "note": "SHA-256 of every file that must stay byte-identical across the repositories adopting these gates. Line endings are normalized before hashing. Regenerate with scripts/sync.py --write-shared and commit the result in every one of them.",
   "shared": {
     "docs/enforcement-matrix.md": "7f9840a3e5d8aaf621f0bfdd9a4ea554d36ea642d84eb212b0bca3e656efc65a",
-    "docs/gate-internals.md": "d8ef7193ebd780f008cb1a292fd6c0b65f2b21c09320c835a0b5b0ba13070cdb",
+    "docs/gate-internals.md": "76aaba81c9a0eecb84d9efb7d53df8e5b54ad887eaae3223519c5f897d2a66c6",
     "hooks/_bash_parser.py": "847feca9bcff3d473e28076ef3c95378a0feac4734f820cdd9739aee7b9ced3d",
     "hooks/_cmd_parser.py": "246febca4007230c77f0980bec98ee94e14e14b21d5dddf5567101a38c7d80b3",
     "hooks/_gate_core.py": "82c0767a4a1f69a07ede7cc75e7de3cb47b8109b4b73f51999912786eeb5a089",
@@ -30,7 +30,7 @@
     "scripts/_skill_sync.py": "473a2ab90b7c42fc0693a260322e0ae0568f5628e533de024531b416fe1bcd9b",
     "scripts/check_forbidden_paths.py": "dda385daec08da15b4d695666e1e44c32f2d6654d8b727525009bcb907a6eef5",
     "scripts/check_gate_adoption.py": "883855308a7aa2bed0cc894b84a586c0406ba6c0d07c11ab4b8adda80835d6ec",
-    "scripts/check_gate_pr_integrity.py": "5c8c3dcd2f5c8c67ae332831675bf806a5d6c88e0f790d5cd2ebd2049b000464",
+    "scripts/check_gate_pr_integrity.py": "ecbfe28afba9a5193946f023fb179079c5c9734c853fd942aabb4173c38c022a",
     "scripts/check_handoff_content.py": "722d9434760576550b4e1c9d2b613906a86dffe2a3e7b641b30ad2e3803d73a7",
     "scripts/check_hook_launchers.py": "5b2ae4a8df377dc308ce2f0e36892126f57f5e5c4b9dd5be11ea22708b730f0d",
     "scripts/check_local_paths.py": "9b12d12d3da1f44ca6756f331b22586ba32bf907af1e1703c0f91cace0f9db11",

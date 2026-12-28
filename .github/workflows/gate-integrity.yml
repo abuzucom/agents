@@ -35,8 +35,9 @@ jobs:
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         with:
           python-version: '3.14'
-      # The approval binds to the head only through GitHub-recorded times:
-      # label events, force pushes, and check-suite creation for the head SHA.
+      # The approval binds to the head only through GitHub-recorded data:
+      # label events, force pushes, check-suite creation for the head SHA, and
+      # the pushes to the head branch.
       - name: Read approval timeline
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
@@ -76,9 +77,28 @@ jobs:
                 per_page: 100,
               },
             );
+            // The push records come newest first, so one page holds the last
+            // push. A read failure leaves the list empty. The checker then
+            // rejects the approval and still passes an unprotected change.
+            let pushes = [];
+            const headRepository = pullRequest.head.repo;
+            if (headRepository) {
+              try {
+                const response = await github.request("GET /repos/{owner}/{repo}/activity", {
+                  owner: headRepository.owner.login,
+                  repo: headRepository.name,
+                  ref: `refs/heads/${pullRequest.head.ref}`,
+                  per_page: 100,
+                });
+                pushes = response.data;
+              } catch (error) {
+                core.warning(`head push records are unavailable (HTTP ${error.status})`);
+              }
+            }
             const document = {
               events,
               head_suite_times: suites.map((suite) => suite.created_at),
+              head_pushes: pushes.map(({ after, timestamp }) => ({ after, timestamp })),
             };
             fs.writeFileSync(
               path.join(process.env.RUNNER_TEMP, "gate-timeline.json"),

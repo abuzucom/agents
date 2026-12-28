@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.94.1] (2026-12-28)
+## [2.94.3] (2026-12-28)
 
 ### Added
 - `tests/gate_corpus.py` holds one strict reader for gate replies in tests.
@@ -74,6 +74,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   procedures stay the same.
 
 ### Fixed
+- `scripts/check_gate_pr_integrity.py` binds a gate approval to the last push
+  of the pull request head branch. The check used the earliest check suite of
+  the head commit. That suite can come from another branch. A later fast
+  forward to such a commit kept an older approval. `gate-integrity.yml` now
+  passes the push records in `head_pushes`. An adopter updates the workflow
+  and the checker together. `tests/test_gate_push_approval.py` backs the fix.
+- The same checker requires approval for 18 more files. Trusted jobs and gate
+  helpers load each file. `tests/test_trusted_script_protection.py` walks the
+  imports and fails on an unprotected script.
 - The `pr-steward` base sync act pointed to fetch and merge commands that the
   shell gates deny. The act now follows the Merge section of the
   `commit-and-draft-pr` skill.

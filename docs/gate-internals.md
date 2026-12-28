@@ -292,6 +292,12 @@ job runs the base copy of `scripts/check_pr_base.py`. It fails a base outside
 the stable branches. Configure GitHub branch protection to require this job.
 Repository files cannot enforce the branch rule.
 
+The approval counts only when a person applied it after the last push to the
+head branch. The last push must name the head commit. The workflow reads the
+push records from the GitHub repository activity endpoint. Unavailable records
+reject the approval. A label names no commit. A push that lands seconds before
+the click still gains that approval. Compare the head commit after approving.
+
 ## Windows test environment
 Hooks must not label execution as elevated without a client runtime approval
 result. Missing or contradictory approval metadata fails closed. Repository
