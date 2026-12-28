@@ -166,7 +166,8 @@ checks share modes only against a handle with data access.
 A draft holds 1 to 262144 bytes of valid UTF-8. The wrapper refuses control
 and bidi characters except tab, newline, and carriage return. It also refuses
 invisible characters that no common text uses, such as U+200B. Joiners and
-variation selectors pass. The restricted label check ignores both groups.
+variation selectors pass. The restricted label check ignores both groups. A
+title in a REST write form follows the same character rule and holds one line.
 
 ## Cloud sessions
 A setup script running `pre-commit install --hook-type pre-push` restores the

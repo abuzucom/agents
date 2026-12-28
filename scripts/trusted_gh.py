@@ -51,19 +51,23 @@ TERMINAL_CONTROL_CODEPOINTS = (
 TERMINAL_CONTROL_TABLE = dict.fromkeys(TERMINAL_CONTROL_CODEPOINTS, "?")
 # A person who approves a draft cannot see these characters. No visible text
 # depends on them except three regional flag emoji built from tag characters.
-# Code points: zero-width space, word joiner and invisible operators,
-# deprecated format controls, byte order mark, interlinear marks, and tags.
+# Code points: zero-width space, word joiner and invisible operators with the
+# unassigned U+2065, deprecated format controls, byte order mark, interlinear
+# marks, musical format controls, and tags.
 REFUSED_INVISIBLE_CODEPOINTS = frozenset((
-    0x200B, *range(0x2060, 0x2065), *range(0x206A, 0x2070), 0xFEFF,
-    *range(0xFFF9, 0xFFFC), *range(0xE0000, 0xE0080),
+    0x200B, *range(0x2060, 0x2066), *range(0x206A, 0x2070), 0xFEFF,
+    *range(0xFFF9, 0xFFFC), *range(0x1D173, 0x1D17B), *range(0xE0000, 0xE0080),
 ))
 # Emoji and several languages use these invisible characters, so a draft keeps
 # them. Code points: soft hyphen, combining grapheme joiner, Hangul fillers,
-# Mongolian selectors, zero-width non-joiner and joiner, variation selectors.
+# Mongolian selectors, zero-width non-joiner and joiner, the blank that spaces
+# Braille text, and variation selectors.
 ACCEPTED_INVISIBLE_CODEPOINTS = frozenset((
-    0x00AD, 0x034F, 0x115F, 0x1160, *range(0x180B, 0x1810), 0x200C, 0x200D, 0x3164,
+    0x00AD, 0x034F, 0x115F, 0x1160, *range(0x180B, 0x1810), 0x200C, 0x200D, 0x2800, 0x3164,
     *range(0xFE00, 0xFE10), 0xFFA0, *range(0xE0100, 0xE01F0),
 ))
+# A body allows these characters. A title holds one line, so it refuses them.
+LINE_CHARACTERS = frozenset("\t\n\r")
 INVISIBLE_REMOVAL_TABLE = dict.fromkeys(
     REFUSED_INVISIBLE_CODEPOINTS | ACCEPTED_INVISIBLE_CODEPOINTS)
 MAX_GIT_DISCOVERY_DEPTH = 100
@@ -781,12 +785,25 @@ def _decode_draft(body: bytes) -> str:
         text = body.decode("utf-8")
     except UnicodeDecodeError as error:
         raise ValueError(f"comment body must be valid UTF-8; fix byte {error.start}") from error
+    refuse_hidden_characters(text, "comment body")
+    return text
+
+
+def refuse_hidden_characters(text: str, field: str) -> None:
+    """Raise ValueError when the named field holds a control, bidi, or refused invisible character."""
     if strip_terminal_controls(text) != text:
-        raise ValueError("comment body holds a control or bidi character; remove it")
+        raise ValueError(f"{field} holds a control or bidi character; remove it")
     invisible = next((char for char in text if ord(char) in REFUSED_INVISIBLE_CODEPOINTS), None)
     if invisible is not None:
-        raise ValueError(f"comment body holds invisible character U+{ord(invisible):04X}; remove it")
-    return text
+        raise ValueError(f"{field} holds invisible character U+{ord(invisible):04X}; remove it")
+
+
+def refuse_unsafe_title(title: str, repo_root) -> None:
+    """Raise ValueError when a title spans lines, hides characters, or names a CI-required label."""
+    if not LINE_CHARACTERS.isdisjoint(title):
+        raise ValueError("title holds a control or bidi character; remove it")
+    refuse_hidden_characters(title, "title")
+    refuse_ci_label_mention(title, _find_git_entry(Path(repo_root)).parent)
 
 
 def refuse_ci_label_mention(text: str, repo_root) -> None:
@@ -1069,7 +1086,7 @@ def _rest_call(repo_root, method: str, path: str, payload: dict,
     title = payload.get("title")
     if isinstance(title, str):
         try:
-            refuse_ci_label_mention(title, _find_git_entry(Path(repo_root)).parent)
+            refuse_unsafe_title(title, repo_root)
         except ValueError as error:
             raise RestWriteError(str(error)) from error
     if repository is not None and repository not in UPSTREAM_ISSUE_REPOSITORIES:
