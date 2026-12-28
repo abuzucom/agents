@@ -42,15 +42,31 @@ def hook_worker(hook: Path):
     return worker
 
 
+def close_hook_worker(hook: Path) -> None:
+    """Close and forget the cached worker for `hook` when one started."""
+    worker = _HOOK_WORKERS.pop(hook, None)
+    if worker is not None:
+        worker.close()
+
+
 def read_gate_output(hook: Path, payload: dict) -> dict | None:
     """Return the gate's hook output, or None for a clean pass.
 
-    A gate that passes a command exits 0 and prints nothing. Any other silent
-    reply holds no decision and fails the test. A malformed reply raises.
+    A gate that passes a command exits 0 and leaves stdout and stderr empty.
+    A deny exits 2. Every other printed verdict exits 0. A printed verdict
+    can come with stderr text. A reply that breaks these rules fails the
+    test. A malformed reply raises.
     """
     code, stdout, stderr = hook_worker(hook).invoke(payload)
     if stdout.strip():
-        return json.loads(stdout)["hookSpecificOutput"]
+        output = json.loads(stdout)["hookSpecificOutput"]
+        decision = output["permissionDecision"]
+        expected = _gate_core.POLICY_DENIAL_EXIT_CODE if decision == "deny" else 0
+        if code != expected:
+            raise AssertionError(
+                f"{hook.name} printed {decision!r} with exit code {code}, "
+                f"expected {expected}, stderr {stderr!r}. Fix the gate exit code.")
+        return output
     if code != 0 or stderr.strip():
         raise AssertionError(
             f"{hook.name} printed no verdict: exit code {code}, stderr {stderr!r}. "

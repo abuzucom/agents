@@ -14,11 +14,12 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.93.1] (2026-12-28)
+## [2.93.2] (2026-12-28)
 
 ### Added
 - `tests/test_hook_verdict_exit.py` checks that the gate verdict test helpers
-  raise for a silent gate failure and for a malformed reply.
+  raise for a silent gate failure, for a malformed reply, and for a verdict
+  with the wrong exit code.
 - `tests/test_compaction_prompt_exit.py` asserts exit code 0 for every Claude
   Code outcome of the `UserPromptSubmit` disclosure event. It also asserts
   that no other client writes the disclosure source file.
@@ -53,7 +54,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `read_hook_verdict` in `tests/test_unresolved_write_targets.py` and
   `_decision` in `tests/test_gate_parity.py` read empty output as a pass only
   after exit code 0 with empty stderr. The former helpers read a silent gate
-  failure as a pass. `_decision` also read a malformed reply as a pass.
+  failure as a pass. `_decision` also read a malformed reply as a pass. Both
+  helpers now require exit code 2 for a deny and exit code 0 for every other
+  printed verdict.
 
 ## [2.91.0] (2026-12-27)
 
