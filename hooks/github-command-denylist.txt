@@ -28,8 +28,12 @@ path auth refresh
 path auth setup-git
 path auth switch
 path auth token
+# gh reads `new` as `create`. The gates check only the canonical command.
+path gist new
+path issue new
 path pr lock
 path pr merge
+path pr new
 path pr ready
 path pr revert
 path pr unlock
@@ -39,6 +43,7 @@ path repo create
 path repo delete
 path repo deploy-key
 path repo fork
+path repo new
 path repo rename
 path repo unarchive
 path run cancel

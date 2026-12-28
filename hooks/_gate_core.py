@@ -5929,7 +5929,34 @@ CI_LABEL_REASON = ("Never mention a CI-required label unless the active human as
                    "Remove the label reminder and retry.")
 GH_LABEL_OPTIONS = ("--label", "--add-label", "--remove-label")
 GH_LABEL_SHORT_OPTION = "-l"
-GH_API_METHOD_OPTIONS = frozenset({"--method", "-X", "-x"})
+GH_API_METHOD_OPTIONS = frozenset({"--method", "-X"})
+GH_API_FIELD_OPTIONS = frozenset({"--field", "-F", "--raw-field", "-f", "--input"})
+# Every option `gh api` accepts. An option outside both sets denies, so a new
+# gh option stays blocked until a reviewed change lists it.
+GH_API_VALUE_OPTIONS = GH_API_METHOD_OPTIONS | GH_API_FIELD_OPTIONS | frozenset({
+    "--header", "-H", "--jq", "-q", "--template", "-t", "--preview", "-p",
+    "--cache", "--hostname",
+})
+GH_API_FLAG_OPTIONS = frozenset({
+    "--include", "-i", "--paginate", "--slurp", "--silent", "--verbose", "--help",
+})
+# Letters that take a value. gh reads the rest of a short option group as the
+# value of the first such letter. Every other letter in the group is a flag.
+GH_API_VALUE_LETTERS = frozenset(
+    option[1] for option in GH_API_VALUE_OPTIONS if not option.startswith("--"))
+GH_AUTH_VALUE_LETTERS = frozenset("hpsu")
+GH_WRITE_VALUE_LETTERS = frozenset("abBFHlmprRtT")
+# In these commands some of the letters above are flags or are absent. A
+# letter read as a value would hide the options after it in the group.
+GH_COMMAND_VALUE_LETTERS = {
+    ("pr", "review"): frozenset("bFR"),
+    ("pr", "comment"): frozenset("bFR"),
+    ("issue", "comment"): frozenset("bFR"),
+    ("pr", "close"): frozenset("cR"),
+    ("pr", "reopen"): frozenset("cR"),
+    ("issue", "close"): frozenset("crR"),
+    ("issue", "reopen"): frozenset("cR"),
+}
 GH_FALLBACK_CONFIG = "agents.githubfallback=confirmed"
 GH_COMMAND_DENYLIST = Path(__file__).with_name("github-command-denylist.txt")
 
@@ -6152,7 +6179,11 @@ def _option_value(args: list, names: frozenset) -> str:
 
 
 def _option_values(args: list, names: frozenset) -> list:
-    """Return every value of a command option in separate or joined form."""
+    """Return every value of a command option.
+
+    The caller first splits short groups with `_expand_short_options`. An
+    attached short value such as `-Rowner/repo` stays unread without it.
+    """
     values = []
     for index, token in enumerate(args):
         for name in names:
@@ -6163,24 +6194,104 @@ def _option_values(args: list, names: frozenset) -> list:
                 values.append(args[index + 1] if index + 1 < len(args) else "")
             elif target.startswith(option_name + "="):
                 values.append(token[len(option_name) + 1:])
-            elif is_short and target.startswith(option_name) and len(token) > SHORT_OPTION_LENGTH:
-                values.append(token[SHORT_OPTION_LENGTH:])
     return values
+
+
+def _split_short_group(token: str, value_letters: frozenset) -> tuple:
+    """Return the options and the attached value of one short option group.
+
+    gh accepts `-iXDELETE`, `-iX=DELETE`, and `-iX DELETE` for `-i -X DELETE`.
+    The value is None when the token attaches none. gh drops an `=` only
+    ahead of more text, so `-t=` attaches the value `=`. An `=` after a flag
+    letter ends the group too, as in `-at=true`.
+    """
+    options = []
+    for index, letter in enumerate(token[1:], 1):
+        if letter == "=" and options:
+            return options, token[index + 1:]
+        options.append("-" + letter)
+        if letter in value_letters:
+            attached = token[index + 1:]
+            value = attached.removeprefix("=") or attached
+            return options, value or None
+    return options, None
+
+
+def _is_short_group(token: str) -> bool:
+    """Return whether a token holds one or more short options."""
+    return token.startswith("-") and not token.startswith("--") and len(token) > 1
+
+
+def _expand_short_options(args: list, value_letters: frozenset) -> list:
+    """Return gh arguments with every short option group split into options.
+
+    The result suits only a scan for the presence of an option. A value that
+    looks like a group splits too, so its tokens do not align with gh. gh
+    refuses a group with a space or a symbol before the value, so such a
+    token is text and stays whole.
+    """
+    expanded = []
+    for token in args:
+        if not _is_short_group(token):
+            expanded.append(token)
+            continue
+        options, value = _split_short_group(token, value_letters)
+        letters = "".join(option[1:] for option in options)
+        if not (letters.isascii() and letters.isalnum()):
+            expanded.append(token)
+            continue
+        expanded.extend(options if value is None else [*options, value])
+    return expanded
+
+
+def _read_api_token(token: str) -> tuple:
+    """Return the options and the attached value of one `gh api` option token."""
+    if _is_short_group(token):
+        return _split_short_group(token, GH_API_VALUE_LETTERS)
+    name, separator, value = token.partition("=")
+    return [name], value if separator else None
+
+
+def _read_api_options(args: list):
+    """Return (option, value) pairs of one `gh api` call, or None for an unlisted option.
+
+    A value option without an attached value takes the next raw argument
+    whole, as gh does. A split of that argument would shift every option
+    after it.
+    """
+    options = []
+    index = 0
+    while index < len(args) and args[index] != "--":
+        token = args[index]
+        index += 1
+        if not token.startswith("-"):
+            continue
+        names, value = _read_api_token(token)
+        if not GH_API_FLAG_OPTIONS.issuperset(names[:-1]):
+            return None
+        if names[-1] in GH_API_VALUE_OPTIONS and value is None:
+            value = args[index] if index < len(args) else ""
+            index += 1
+        elif names[-1] not in GH_API_VALUE_OPTIONS | GH_API_FLAG_OPTIONS:
+            return None
+        options.append((names[-1], value))
+    return options
 
 
 def _github_api_verdict(args: list) -> tuple:
     """Deny state-changing REST and GraphQL API requests."""
+    options = _read_api_options(args)
+    if options is None:
+        return "deny", "gh api carries an option outside the gate's reviewed list"
     lowered = [token.lower() for token in args]
     # gh keeps the last method option, so every value must be GET.
-    methods = [value.upper() for value in _option_values(args, GH_API_METHOD_OPTIONS)]
+    methods = [value.upper() for name, value in options if name in GH_API_METHOD_OPTIONS]
     if any(method != "GET" for method in methods):
         return "deny", "gh api can mutate hosted GitHub resources"
-    if any(token in {"-f", "-F", "--field", "--raw-field", "--input"}
-           or token.startswith(("-f=", "-F=", "--field=", "--raw-field=",
-                                "--input=")) for token in args):
-        # Fields without an explicit GET turn the request into a POST.
-        if not methods:
-            return "deny", "gh api fields default to a state-changing request"
+    has_fields = any(name in GH_API_FIELD_OPTIONS for name, _value in options)
+    # Fields without an explicit GET turn the request into a POST.
+    if has_fields and not methods:
+        return "deny", "gh api fields default to a state-changing request"
     if "graphql" in lowered and any("mutation" in token for token in lowered):
         return "deny", "GraphQL mutations can change hosted GitHub resources"
     return "", ""
@@ -6188,6 +6299,7 @@ def _github_api_verdict(args: list) -> tuple:
 
 def _github_auth_verdict(args: list) -> tuple:
     """Protect GitHub credentials and broad authorization scopes."""
+    args = _expand_short_options(args, GH_AUTH_VALUE_LETTERS)
     if any(token in ("-t", "--show-token") or token.startswith("--show-token=")
            for token in args):
         return "deny", "gh auth prints the account token into agent context"
@@ -6303,9 +6415,14 @@ def _external_target_verdict(args: list, command: list, noun: str,
         return "", ""
     # -R and --repo are global options, so _github_command_args already
     # removed them: the target has to come from the original arguments.
-    target = _option_value(args, frozenset({"--repo", "-R"}))
-    if target:
-        owner = _repository_target_owner(target)
+    letters = GH_COMMAND_VALUE_LETTERS.get((noun, action), GH_WRITE_VALUE_LETTERS)
+    targets = _option_values(_expand_short_options(args, letters), frozenset({"--repo", "-R"}))
+    if targets:
+        # gh keeps the last target. The gate is stricter than gh. One external
+        # or unreadable name decides the verdict at any position, because an
+        # option value can also look like a target.
+        owners = [_repository_target_owner(target) for target in targets]
+        owner = next((name for name in owners if name.lower() != repo_owner.lower()), owners[0])
         if not owner:
             # An explicit target this gate cannot read is not clearance.
             return "ask", (f"{sanitize(noun)} {sanitize(action)} names a "
@@ -6340,7 +6457,7 @@ def _external_target_verdict(args: list, command: list, noun: str,
 
 def _has_label_option(command: list) -> bool:
     """Return whether gh arguments carry a label option in any form."""
-    for token in command:
+    for token in _expand_short_options(command, GH_WRITE_VALUE_LETTERS):
         lowered = token.lower()
         if lowered in GH_LABEL_OPTIONS or lowered.startswith(
                 tuple(option + "=" for option in GH_LABEL_OPTIONS)):
@@ -6368,8 +6485,10 @@ def github_cli_verdict(args: list, *, repo_owner: str = "") -> tuple:
     if noun == "auth":
         return _github_auth_verdict(command)
     if noun == "repo" and action == "edit":
-        visibility = _option_value(command, frozenset({"--visibility"})).lower()
-        if visibility == "public" or is_ambiguous(visibility):
+        # gh keeps the last value. The gate is stricter than gh. One public or
+        # unreadable value denies at any position.
+        levels = _option_values(command, frozenset({"--visibility"}))
+        if any(level.lower() == "public" or is_ambiguous(level) for level in levels):
             return "deny", "public repository visibility can expose private content"
         return "ask", "repository edits change hosted settings"
     if noun == "gist" and action in ("create", "edit"):
@@ -6558,7 +6677,8 @@ def pull_request_base_verdict(args: list, repository: str) -> tuple:
     command = _github_command_args(args)
     if tuple(_github_command_path(command)[:GH_COMMAND_PATH_WORDS]) not in GH_PULL_BASE_COMMANDS:
         return "", ""
-    bases = _option_values(command, GH_PULL_BASE_OPTIONS)
+    expanded = _expand_short_options(command, GH_WRITE_VALUE_LETTERS)
+    bases = _option_values(expanded, GH_PULL_BASE_OPTIONS)
     if not bases:
         return "", ""
     try:
