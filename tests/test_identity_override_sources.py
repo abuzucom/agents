@@ -6,7 +6,6 @@ repository config. Git also reads identity from GIT_CONFIG_COUNT vectors
 and GIT_CONFIG_PARAMETERS. Each payload enters the real hook entrypoint
 without mocks. A temporary repository supplies the operator identity.
 """
-import json
 import os
 import shutil
 import sys
@@ -54,11 +53,7 @@ def decide_command(hook: Path, tool: str, command: str, cwd: str) -> str:
         "tool_input": {"command": command},
         "cwd": cwd,
     }
-    _code, stdout, _stderr = hook_worker(hook).invoke(payload)
-    try:
-        return json.loads(stdout)["hookSpecificOutput"]["permissionDecision"]
-    except (ValueError, KeyError):
-        return ""
+    return hook_worker(hook).read_decision(payload)
 
 
 def write_repository(root: Path, config_text: str) -> str:
@@ -164,13 +159,12 @@ class InheritedVariableTest(OverrideSourceCase):
                 "tool_input": {"command": "git status"},
                 "cwd": self.operator_repo,
             }
-            _code, stdout, _stderr = worker.invoke(payload)
+            decision = worker.read_decision(payload)
         finally:
             if previous is None:
                 os.environ.pop("GIT_AUTHOR_EMAIL", None)
             else:
                 os.environ["GIT_AUTHOR_EMAIL"] = previous
-        decision = json.loads(stdout)["hookSpecificOutput"]["permissionDecision"] if stdout.strip() else ""
         self.assertNotEqual(decision, DENY)
 
 

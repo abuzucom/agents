@@ -5,7 +5,6 @@ shell expands it. The startup file check cannot rule out either file. The
 write requests consent. A source operand that holds an expansion does not
 decide the write destination. That command still passes.
 """
-import json
 import unittest
 
 from tests.test_gate_parity import BASH_HOOK, POWERSHELL_HOOK
@@ -83,12 +82,9 @@ def read_hook_verdict(hook, tool: str, command: str) -> tuple:
         "permission_mode": "default",
         "tool_input": {"command": command},
     }
-    _code, stdout, _stderr = hook_worker(hook).invoke(payload)
-    # A gate that passes a command prints nothing. Any other reply must hold
-    # a complete verdict. A malformed reply raises and fails the test.
-    if not stdout.strip():
+    output = hook_worker(hook).read_output(payload)
+    if output is None:
         return "", ""
-    output = json.loads(stdout)["hookSpecificOutput"]
     return output["permissionDecision"], output["permissionDecisionReason"]
 
 

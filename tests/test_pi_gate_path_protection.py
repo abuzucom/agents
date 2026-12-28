@@ -34,12 +34,9 @@ def bash_verdict(command: str) -> str:
         payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash",
                    "permission_mode": "default", "cwd": str(REPO_ROOT),
                    "tool_input": {"command": command}}
-        _code, stdout, _stderr = worker.invoke(payload)
+        return worker.read_decision(payload)
     finally:
         worker.close()
-    if not stdout.strip():
-        return ""
-    return json.loads(stdout)["hookSpecificOutput"]["permissionDecision"]
 
 
 class LabelGateTest(unittest.TestCase):
@@ -79,9 +76,7 @@ class FileToolGateTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(CONSENT_HOOK)], input=json.dumps(payload),
             capture_output=True, text=True, check=False, env=environment)
-        if not result.stdout.strip():
-            return ""
-        return json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
+        return gate_corpus.read_process_decision(CONSENT_HOOK, result)
 
     def test_pi_path_edits_ask(self) -> None:
         for relative in PI_PATHS:

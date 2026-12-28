@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests import gate_corpus
 from tests.test_gate_parity import (BASH_HOOK, CMD_HOOK, POWERSHELL_HOOK, _decision,
                                     bash, cmd, powershell)
 from tests.shard_guard_timeout import read_guard_timeout_seconds
@@ -174,10 +175,7 @@ def run_with_environment(hook: Path, tool: str, command: str, mode: str,
         [sys.executable, str(hook)], input=json.dumps(payload),
         capture_output=True, text=True, env=environment, check=False,
         timeout=HOOK_TIMEOUT_SECONDS)
-    try:
-        return json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
-    except (ValueError, KeyError):
-        return ""
+    return gate_corpus.read_process_decision(hook, result)
 
 
 class InheritedEnvironmentTest(unittest.TestCase):

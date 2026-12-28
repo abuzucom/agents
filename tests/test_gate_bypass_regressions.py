@@ -40,10 +40,7 @@ def shell_verdict(hook_path: Path, tool_name: str, command: str) -> str:
         "cwd": str(REPO_ROOT),
         "tool_input": {"command": command},
     }
-    _code, stdout, _stderr = worker.invoke(payload)
-    if not stdout.strip():
-        return ""
-    return json.loads(stdout)["hookSpecificOutput"]["permissionDecision"]
+    return worker.read_decision(payload)
 
 
 def bash_verdict(command: str) -> str:
@@ -225,10 +222,7 @@ class PolicyEditConsentTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(CONSENT_HOOK)], input=json.dumps(payload),
             capture_output=True, text=True, check=False, env=environment)
-        if not result.stdout.strip():
-            return ""
-        parsed = json.loads(result.stdout)
-        return parsed["hookSpecificOutput"]["permissionDecision"]
+        return gate_corpus.read_process_decision(CONSENT_HOOK, result)
 
     def test_policy_edits_ask(self):
         for relative in ("AGENTS.md", "CLAUDE.md", "docs/agent-policy/github.md"):

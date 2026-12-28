@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests import gate_corpus
+
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 GATE_NAME = "enforce_staged_gate_edits.py"
 GATE_PATH = REPOSITORY_ROOT / "hooks" / GATE_NAME
@@ -264,9 +266,9 @@ def run_shell_gate(command: str, cwd: Path) -> tuple:
     result = subprocess.run([sys.executable, str(BASH_GATE)], input=json.dumps(payload),
                             capture_output=True, text=True, cwd=cwd, env=environment,
                             timeout=GATE_TIMEOUT_SECONDS, check=False)
-    if not result.stdout.strip():
+    details = gate_corpus.read_process_output(BASH_GATE, result)
+    if details is None:
         return "", ""
-    details = json.loads(result.stdout)["hookSpecificOutput"]
     return details["permissionDecision"], details["permissionDecisionReason"]
 
 

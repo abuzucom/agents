@@ -11,7 +11,6 @@ form exists in only one shell, the pair repeats the same string. The
 pair still asserts that both gates read it identically.
 """
 import importlib.util
-import json
 import os
 import tempfile
 import subprocess
@@ -42,6 +41,13 @@ def hook_worker(hook: Path):
     return worker
 
 
+def close_hook_worker(hook: Path) -> None:
+    """Close and forget the cached worker for `hook` when one started."""
+    worker = _HOOK_WORKERS.pop(hook, None)
+    if worker is not None:
+        worker.close()
+
+
 def _decision(hook: Path, tool: str, command, mode: str = "default",
               cwd: str = "") -> str:
     """Return the permission decision one gate reaches for `command`."""
@@ -53,11 +59,7 @@ def _decision(hook: Path, tool: str, command, mode: str = "default",
     }
     if cwd:
         payload["cwd"] = cwd
-    _code, stdout, _stderr = hook_worker(hook).invoke(payload)
-    try:
-        return json.loads(stdout)["hookSpecificOutput"]["permissionDecision"]
-    except (ValueError, KeyError):
-        return ""
+    return hook_worker(hook).read_decision(payload)
 
 
 def bash(command, mode: str = "default") -> str:

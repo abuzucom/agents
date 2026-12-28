@@ -61,12 +61,9 @@ def bash_verdict(command: str) -> str:
         payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash",
                    "permission_mode": "default", "cwd": str(REPO_ROOT),
                    "tool_input": {"command": command}}
-        _code, stdout, _stderr = worker.invoke(payload)
+        return worker.read_decision(payload)
     finally:
         worker.close()
-    if not stdout.strip():
-        return ""
-    return json.loads(stdout)["hookSpecificOutput"]["permissionDecision"]
 
 
 class LabelGateTest(unittest.TestCase):
