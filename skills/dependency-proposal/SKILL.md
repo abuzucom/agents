@@ -1,6 +1,6 @@
 ---
 name: dependency-proposal
-description: Propose a dependency change with fixed facts and wait for approval.
+description: Propose a dependency change with fixed facts and wait for approval. Use before adding, removing, upgrading, or pinning a package, action, or reusable workflow.
 ---
 
 # Dependency proposal

@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.93.0] (2026-12-28)
+## [2.94.0] (2026-12-28)
 
 ### Added
 - `tests/test_compaction_prompt_exit.py` asserts exit code 0 for every Claude
@@ -41,8 +41,27 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   full before acting on feedback or reporting readiness. A summary alone does
   not suffice. The skill lists the read command for review bodies, inline
   comments, and conversation comments.
+- The `pr-steward` skill lists the read commands for check runs and job logs.
+  It names the chat report as the place to account for review findings.
+- The `commit-and-draft-pr` skill lists the validation commands to run before
+  a push. It also requires a notice when the diff touches a protected path.
+- The `policy-change-proposal` skill covers skill edits.
+- The `destructive-act-authorization` skill names
+  `scripts/delete_zone_path.py` for zone deletes. It tells agents not to
+  request approval for an act that the hooks refuse.
+- Every skill description states when to use the skill.
+- Nine skills drop needless words, passive voice, and joined clauses. The
+  procedures stay the same.
 
 ### Fixed
+- The `pr-steward` base sync act pointed to fetch and merge commands that the
+  shell gates deny. The act now follows the Merge section of the
+  `commit-and-draft-pr` skill.
+- The `commit-and-draft-pr` skill allowed `git pull --ff-only`. The shell
+  gates deny every pull. The skill now states that.
+- The `session-branch-recovery` skill counted commits before the branch
+  recovery. The policy blocks that read on an invalid branch. The count now
+  follows the recovery.
 - Claude Code shows the human a notice when the `UserPromptSubmit` event
   cannot write the disclosure source file. The failure reached only the hook
   error output. The first sign was a blocked reply. The notice names the

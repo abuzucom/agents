@@ -1,12 +1,12 @@
 ---
 name: destructive-act-authorization
-description: Ask for and record authorization before any Rule 2 destructive act.
+description: Ask for and record authorization before any Rule 2 destructive act. Use before deleting files, dropping data, resetting, or rewriting history.
 ---
 
 # Destructive act authorization
 
-Rule 2 gates every target. That includes scratch folders and clones from
-the current session.
+Rule 2 gates every target, including scratch folders and clones from the
+current session.
 
 ## Steps
 
@@ -16,6 +16,16 @@ the current session.
 4. After approval, run only that command.
 5. Record the authorization, the command, and the UTC execution time in
    the session report.
+
+## Zone deletes
+
+Delete inside the session's own `.scratch/<id>/` or `.worktrees/<id>/` only
+with `python scripts/delete_zone_path.py --session <id> <path>`. The command
+gate asks for consent.
+
+## Refused targets
+
+The hooks refuse some targets and command families despite approval. Do not ask for approval of a refused act. Report it and stop.
 
 ## Client map
 
