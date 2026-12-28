@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.92.0] (2026-12-28)
+## [2.93.0] (2026-12-28)
 
 ### Added
 - `tests/test_compaction_prompt_exit.py` asserts exit code 0 for every Claude
@@ -37,6 +37,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `scripts/trusted_gh.py` applies the control, bidi, and invisible character
   rule to titles in REST write forms. Such a title also holds one line.
   `tests/test_trusted_gh_title_characters.py` backs the change.
+- The `pr-steward` skill requires agents to read every review and comment in
+  full before acting on feedback or reporting readiness. A summary alone does
+  not suffice. The skill lists the read command for review bodies, inline
+  comments, and conversation comments.
 
 ### Fixed
 - Claude Code shows the human a notice when the `UserPromptSubmit` event
