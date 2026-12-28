@@ -42,6 +42,22 @@ def hook_worker(hook: Path):
     return worker
 
 
+def read_gate_output(hook: Path, payload: dict) -> dict | None:
+    """Return the gate's hook output, or None for a clean pass.
+
+    A gate that passes a command exits 0 and prints nothing. Any other silent
+    reply holds no decision and fails the test. A malformed reply raises.
+    """
+    code, stdout, stderr = hook_worker(hook).invoke(payload)
+    if stdout.strip():
+        return json.loads(stdout)["hookSpecificOutput"]
+    if code != 0 or stderr.strip():
+        raise AssertionError(
+            f"{hook.name} printed no verdict: exit code {code}, stderr {stderr!r}. "
+            "Fix the gate failure before reading its decision.")
+    return None
+
+
 def _decision(hook: Path, tool: str, command, mode: str = "default",
               cwd: str = "") -> str:
     """Return the permission decision one gate reaches for `command`."""
@@ -53,11 +69,8 @@ def _decision(hook: Path, tool: str, command, mode: str = "default",
     }
     if cwd:
         payload["cwd"] = cwd
-    _code, stdout, _stderr = hook_worker(hook).invoke(payload)
-    try:
-        return json.loads(stdout)["hookSpecificOutput"]["permissionDecision"]
-    except (ValueError, KeyError):
-        return ""
+    output = read_gate_output(hook, payload)
+    return "" if output is None else output["permissionDecision"]
 
 
 def bash(command, mode: str = "default") -> str:
