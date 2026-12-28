@@ -52,13 +52,14 @@ Read-only inspection for the plan stays allowed.
 - Claude Code and Codex: the Stop hook checks the disclosure block for an
   exact copy of the compaction text. A rejection names a divergence class
   and a character offset.
-- Claude Code: a blocked Stop check writes the expected block to
-  `.scratch/<session id>/compaction-disclosure.txt`. A compact
-  `SessionStart` event writes no file and states that the Stop check
-  writes it. `scripts/check_compaction_disclosure.py` compares a draft in
+- Claude Code: each human prompt after an undisclosed compaction writes the
+  expected block to `.scratch/<session id>/compaction-disclosure.txt` and
+  names the file. A blocked Stop check also writes it. A compact
+  `SessionStart` event writes no file and names both later events.
+  `scripts/check_compaction_disclosure.py` compares a draft in
   the same folder with it and prints short excerpts of the compaction
   text. The command gate asks before each checker run. No hook deletes the
-  file. The next blocked Stop overwrites it. A person deletes it by hand.
+  file. The next write overwrites it. A person deletes it by hand.
 - Gemini: the `AfterAgent` hook checks only that the response holds a closed,
   non-empty disclosure block. Gemini hooks receive no compaction text.
 - Antigravity and Pi: no check.

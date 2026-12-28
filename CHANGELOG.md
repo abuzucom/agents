@@ -14,6 +14,38 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.91.2] (2026-12-28)
+
+### Added
+- `tests/test_compaction_prompt_exit.py` asserts exit code 0 for every Claude
+  Code outcome of the `UserPromptSubmit` disclosure event. It also asserts
+  that no other client writes the disclosure source file.
+
+### Fixed
+- Claude Code shows the human a notice when the `UserPromptSubmit` event
+  cannot write the disclosure source file. The failure reached only the hook
+  error output. The first sign was a blocked reply. The notice names the
+  folder to restore. The prompt still passes.
+  `tests/test_compaction_prompt_source.py` backs the fix.
+
+## [2.91.0] (2026-12-27)
+
+### Added
+- `scripts/check_gate_adoption.py` requires a `UserPromptSubmit` registration
+  of `hooks/reinject_agents_policy.py` for Claude Code. Adopters add it to
+  `.claude/settings.json`. `hooks/claude-code-settings.example.json` holds the
+  registration.
+
+### Fixed
+- Claude Code writes the disclosure source file before the first reply that
+  follows a manual compaction. The compact `SessionStart` event fires before
+  the summary reaches the transcript. The Stop check wrote the file only
+  after a block. A summary with its own code fence then failed the first
+  reply. The `UserPromptSubmit` event now writes the exact block to
+  `.scratch/<session id>/compaction-disclosure.txt` and names the file. A
+  transcript or write failure never rejects the prompt.
+  `tests/test_compaction_prompt_source.py` backs the fix.
+
 ## [2.90.0] (2026-12-26)
 
 ### Added

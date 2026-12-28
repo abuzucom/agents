@@ -84,9 +84,9 @@ DIVERGENCE_ADDED = "added text"
 DIVERGENCE_CHANGED = "changed span"
 # A Markdown fence needs at least three fence characters.
 MINIMUM_FENCE_LENGTH = 3
-# A blocked Stop check writes the exact expected disclosure block to this file
-# below `.scratch/<session id>/`. No hook deletes it. The next blocked
-# Stop overwrites it. A person deletes it by hand.
+# The Claude prompt event and a blocked Stop check write the exact expected
+# disclosure block to this file below `.scratch/<session id>/`. No hook deletes
+# it. The next write overwrites it. A person deletes it by hand.
 DISCLOSURE_SOURCE_NAME = "compaction-disclosure.txt"
 # A session file write goes to this temporary name first. The rename onto the
 # target then replaces the whole file at once, so a failed write leaves the
@@ -98,12 +98,25 @@ SOURCE_FILE_NOTE = (
     "the next disclosure, save the draft reply below .scratch/ and run python "
     "scripts/check_compaction_disclosure.py --expected {path} --disclosure "
     "<draft path>. Report the checker output.")
+# This text precedes SOURCE_FILE_NOTE in the prompt context. It never names the
+# tool list tag, because the transcript scan collects that element.
+PROMPT_SOURCE_LEAD = (
+    "The hook wrote the exact disclosure block for the last compaction. "
+    "Include the block with both of its fence lines in the next reply. The "
+    "fence is longer than any fence inside the compaction text.")
+# A failed write on the prompt event gives the human this fixed notice. It
+# holds no compaction text and no payload value.
+PROMPT_WRITE_NOTICE = (
+    "The hook could not write the compaction disclosure source file. "
+    "Restore .scratch/<session id>/ as a folder. The Stop check still "
+    "verifies the disclosure.")
 # A compact SessionStart fires before the new summary reaches the transcript.
 # The last summary there belongs to an earlier compaction. The hook therefore
 # writes no file at restart and gives this note.
 PENDING_SOURCE_NOTE = (
     "The transcript does not hold the new compaction summary yet.\n"
-    "The Stop check writes the disclosure source file on its first block.\n\n")
+    "The Stop check writes the disclosure source file on its first block.\n"
+    "The next human prompt writes it earlier when the transcript holds the summary.\n\n")
 # Codex writes each compaction as a rollout line of this type. Its
 # `payload.message` holds the text the model sees after the compaction.
 CODEX_COMPACTED_TYPE = "compacted"
@@ -988,6 +1001,37 @@ def emit_claude_stop(payload: dict) -> int:
     return _print_stop_verdict(payload, verdict)
 
 
+def emit_claude_prompt(payload: dict) -> int:
+    """Write the disclosure source file for an undisclosed compaction and name it.
+
+    A manual compaction starts no model turn, so this event precedes the
+    first reply. Exit code 2 rejects the human's prompt here. A transcript
+    or write failure therefore gives a notice and returns 0. The Stop check
+    still runs. A session id or platform that rules out the write gives no
+    notice, because no human action changes that outcome.
+    """
+    try:
+        transcript, _complete = read_transcript_from_last_boundary(
+            payload.get("transcript_path"))
+    except (OSError, ValueError) as error:
+        print(json.dumps({"systemMessage": _unreadable_notice(error)}))
+        return 0
+    verdict = compaction_verdict(transcript)
+    if verdict is None or verdict[0] != "block":
+        return 0
+    if not _marker_supported(payload.get("session_id")):
+        return 0
+    path = record_disclosure_source(payload, transcript)
+    if not path:
+        print(json.dumps({"systemMessage": PROMPT_WRITE_NOTICE}))
+        return 0
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "UserPromptSubmit",
+        "additionalContext": PROMPT_SOURCE_LEAD + SOURCE_FILE_NOTE.format(path=path),
+    }}))
+    return 0
+
+
 def _with_source_file(payload: dict, transcript: str, verdict: tuple) -> tuple:
     """Return the disclosure block verdict with the written source file named."""
     path = record_disclosure_source(payload, transcript)
@@ -999,7 +1043,7 @@ def _with_source_file(payload: dict, transcript: str, verdict: tuple) -> tuple:
 def record_disclosure_source(payload: dict, transcript: str) -> str:
     """Write the expected block for the last compaction and return its relative path.
 
-    The only caller runs after a block verdict. `compaction_verdict` blocks
+    Each caller runs after a block verdict. `compaction_verdict` blocks
     only when a summary follows the last boundary, so the scan finds one.
     Returns an empty string when the session id or platform rules out a
     link-safe write, or when the write fails.
@@ -1024,9 +1068,9 @@ def compact_source_note(payload: dict) -> str:
     """Return the compact SessionStart note for the disclosure source file.
 
     The event fires before the new summary reaches the transcript. The hook
-    writes no file at restart. The Stop check writes it on its first block.
-    A session id the hook rules out gets no note, since the Stop check
-    writes no file for it either.
+    writes no file at restart. The next human prompt or the first Stop block
+    writes it. A session id the hook rules out gets no note, since neither
+    event writes a file for it.
     """
     if not _marker_supported(payload.get("session_id")):
         return ""
@@ -1235,6 +1279,8 @@ def run_hook(args: argparse.Namespace, payload: dict) -> int:
     event = payload.get("hook_event_name")
     if args.client == "claude" and event == "Stop":
         return emit_claude_stop(payload)
+    if args.client == "claude" and event == "UserPromptSubmit":
+        return emit_claude_prompt(payload)
     if args.client == "codex" and event == "Stop":
         return emit_codex_stop(payload)
     if args.client == "gemini" and event in GEMINI_DISCLOSURE_EVENTS:
