@@ -284,8 +284,10 @@ The `gate-adoption` skill holds the template upgrade merge order and the
 source publishing tooling rule.
 
 ## Gate integrity CI
-`gate-integrity.yml` uses read-only `pull_request` execution and checks out the
-exact base and head revisions. The job executes no pull request code. Without a
+`gate-integrity.yml` runs on `pull_request_target` with a read-only token. The
+default branch supplies the workflow file. A pull request cannot edit its own
+check. The job checks out the exact base revision only. The checker fetches a
+fork head as Git objects. The job executes no pull request code. Without a
 base checker, the job requires the label. It runs the base branch copy of
 `scripts/check_gate_pr_integrity.py` against the pull request diff. The same
 job runs the base copy of `scripts/check_pr_base.py`. It fails a base outside

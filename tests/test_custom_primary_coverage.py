@@ -103,7 +103,7 @@ class GateIntegrityStepTest(unittest.TestCase):
     def test_base_change_reruns_check(self):
         # A base branch change fires the edited activity.
         triggers = workflow_triggers(load_workflow("gate-integrity.yml"))
-        self.assertIn("edited", triggers["pull_request"]["types"])
+        self.assertIn("edited", triggers["pull_request_target"]["types"])
 
     def test_base_ref_stays_in_env(self):
         step = self.base_check_step()

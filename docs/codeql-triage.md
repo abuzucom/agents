@@ -33,9 +33,11 @@ names a shell word from the parsed command. It never names a credential.
 
 ## Untrusted checkout (`actions/untrusted-checkout/medium`)
 
-`.github/workflows/immutable-conflict-check.yml` runs on
-`pull_request_target` and checks out the pull request head into `pr-head`.
-No code from that checkout runs:
+An adopted `.github/workflows/immutable-conflict-check.yml` from before version
+2.95.3 runs on `pull_request_target` and checks out the pull request head into
+`pr-head`. Later versions check out the base only and read the head as Git
+objects. That form holds no untrusted checkout. No code from the earlier
+checkout runs:
 
 - The workflow and every action come from the base branch. Each action
   pins a full commit SHA.
@@ -54,7 +56,7 @@ No code from that checkout runs:
 - Both checkouts set `persist-credentials: false`. The job grants
   `contents: read`. `GH_TOKEN` reaches only the checker step.
 
-The checker reads no head working tree file. A checkout without a working
-tree would remove the pattern entirely. That change touches the workflow
-and the step schema in `_trusted_steps()` of `check_compliance_tree.py`
-together. Both files sit on the protected path list.
+The checker reads no head working tree file. An upgrade to the later form
+removes the pattern. Upgrade `check_compliance_tree.py` first. Its step schema
+in `_trusted_steps()` accepts both forms. The base checker then accepts the
+workflow change. Both files sit on the protected path list.

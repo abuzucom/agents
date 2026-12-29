@@ -73,15 +73,29 @@ TRUSTED_ENVIRONMENT = {
     "PR_BASE_REPOSITORY": "${{ github.event.pull_request.base.repo.full_name }}",
     "PR_BASE_SHA": "${{ github.event.pull_request.base.sha }}",
     "PR_HEAD_BRANCH": "${{ github.event.pull_request.head.ref }}",
-    "PR_HEAD_REPOSITORY": "${{ github.event.pull_request.head.repo.full_name }}",
     "PR_HEAD_SHA": "${{ github.event.pull_request.head.sha }}",
+    "PR_NUMBER": "${{ github.event.pull_request.number }}",
     "PR_AUTHOR": "${{ github.event.pull_request.user.login }}",
-    "PR_REPO": "pr-head",
+    "PR_REPO": "trusted-base",
     "TRUSTED_CHECKER": "trusted-base/scripts/check_compliance_tree.py",
+}
+# The base checker judges a workflow change, so an adopter upgrades the checker
+# first. The template also accepts the earlier form. That form checks out the
+# head beside the base and fails for a fork.
+HEAD_CHECKOUT_ENVIRONMENT = {
+    **{name: value for name, value in TRUSTED_ENVIRONMENT.items() if name != "PR_NUMBER"},
+    "PR_HEAD_REPOSITORY": "${{ github.event.pull_request.head.repo.full_name }}",
+    "PR_REPO": "pr-head",
     "GIT_ALTERNATE_OBJECT_DIRECTORIES": (
         "${{ github.workspace }}/trusted-base/.git/objects"
     ),
 }
+TRUSTED_FETCH_COMMAND = (
+    'git -C trusted-base cat-file -e "$PR_HEAD_SHA^{commit}" '
+    '|| git -C trusted-base fetch --no-tags origin "refs/pull/$PR_NUMBER/head"'
+)
+# Depth zero makes the checkout action fetch every branch with full history.
+FULL_FETCH_DEPTH = 0
 ALTERNATES_VARIABLE = "GIT_ALTERNATE_OBJECT_DIRECTORIES"
 SUPPORTED_ENTRIES = {
     (b"100644", b"blob"),
@@ -874,7 +888,7 @@ def _pull_target_trigger(document: dict) -> bool:
     return isinstance(trigger, dict) and "pull_request_target" in trigger
 
 
-def _checkout_step(base: bool) -> dict:
+def _checkout_step(base: bool, fetch_depth: int) -> dict:
     """Return one exact trusted checkout step schema."""
     role = "trusted base" if base else "pull request head"
     prefix = "BASE" if base else "HEAD"
@@ -886,19 +900,29 @@ def _checkout_step(base: bool) -> dict:
             "ref": f"${{{{ env.PR_{prefix}_SHA }}}}",
             "path": "trusted-base" if base else "pr-head",
             "persist-credentials": False,
-            "fetch-depth": CHECKOUT_FETCH_DEPTH,
+            "fetch-depth": fetch_depth,
         },
     }
 
 
-def _trusted_steps(install_command: str = TRUSTED_WHEEL_COMMAND) -> list[dict]:
+def _source_steps(checks_out_head: bool) -> list[dict]:
+    """Return the two steps that provide the base files and the head objects."""
+    if checks_out_head:
+        return [_checkout_step(True, CHECKOUT_FETCH_DEPTH),
+                _checkout_step(False, CHECKOUT_FETCH_DEPTH)]
+    return [_checkout_step(True, FULL_FETCH_DEPTH),
+            {"name": "Fetch the exact pull request head objects", "run": TRUSTED_FETCH_COMMAND}]
+
+
+def _trusted_steps(install_command: str = TRUSTED_WHEEL_COMMAND,
+                   checks_out_head: bool = False) -> list[dict]:
     """Return the exact privileged step sequence allowed for promotion.
 
     `install_command` must be one of TRUSTED_REQUIREMENTS_COMMANDS.
+    `checks_out_head` selects the earlier form with a head checkout.
     """
     return [
-        _checkout_step(True),
-        _checkout_step(False),
+        *_source_steps(checks_out_head),
         {
             "name": "Set up Python",
             "uses": SETUP_PYTHON_ACTION,
@@ -1074,10 +1098,12 @@ def _pull_target_violations(
     raw_jobs = document.get("jobs")
     candidate_job = raw_jobs.get("immutable-compliance") if isinstance(raw_jobs, dict) else None
     install_command = _candidate_install_command(candidate_job)
+    checks_out_head = document.get("env") == HEAD_CHECKOUT_ENVIRONMENT
+    environment = HEAD_CHECKOUT_ENVIRONMENT if checks_out_head else TRUSTED_ENVIRONMENT
     expected_job = {
         "runs-on": "ubuntu-latest",
         "permissions": {"contents": "read"},
-        "steps": _trusted_steps(install_command),
+        "steps": _trusted_steps(install_command, checks_out_head),
     }
     trusted_job = dict(expected_job)
     if isinstance(candidate_job, dict):
@@ -1095,7 +1121,7 @@ def _pull_target_violations(
                 python_step["with"] = {"python-version": version_text}
                 candidate_steps[SETUP_PYTHON_STEP_INDEX] = python_step
                 candidate_job["steps"] = candidate_steps
-                trusted_steps = _trusted_steps(install_command)
+                trusted_steps = _trusted_steps(install_command, checks_out_head)
                 trusted_steps[SETUP_PYTHON_STEP_INDEX] = dict(trusted_steps[SETUP_PYTHON_STEP_INDEX])
                 trusted_steps[SETUP_PYTHON_STEP_INDEX]["with"] = {"python-version": version_text}
                 trusted_job["steps"] = trusted_steps
@@ -1112,7 +1138,7 @@ def _pull_target_violations(
     checks = (
         (set(document).issubset(PULL_TARGET_TOP_KEYS), "has unsupported top-level keys"),
         (document.get("permissions") == {"contents": "read"}, "permissions are not read-only"),
-        (document.get("env") == TRUSTED_ENVIRONMENT, "does not bind exact trusted inputs"),
+        (document.get("env") == environment, "does not bind exact trusted inputs"),
         (job_schema_ok, "job schema is not trusted"),
         (re.search(r"secrets\s*(?:\.|\[)", text, re.IGNORECASE) is None, "references secrets"),
     )

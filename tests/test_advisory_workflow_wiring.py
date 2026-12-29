@@ -72,8 +72,9 @@ class AdvisoryWorkflowTest(unittest.TestCase):
 
     def test_integrity_workflow_base_code(self):
         text = INTEGRITY_WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("pull_request", text)
-        self.assertNotIn("pull_request_target", text)
+        # The default branch supplies the workflow file only under this trigger.
+        self.assertIn("\n  pull_request_target:\n", text)
+        self.assertNotIn("\n  pull_request:\n", text)
         self.assertIn("github.event.pull_request.base.sha", text)
         self.assertIn("python scripts/check_gate_pr_integrity.py", text)
         self.assertIn("persist-credentials: false", text)
