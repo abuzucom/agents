@@ -14,9 +14,20 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.95.2] (2026-12-29)
+## [2.95.3] (2026-12-29)
 
 ### Fixed
+- `gate-integrity.yml` runs on `pull_request_target`. The former
+  `pull_request` trigger ran the copy from the pull request. A pull request
+  could edit its own check. The default branch now supplies the file.
+- `gate-integrity.yml` and `immutable-conflict-check.yml` check out the base
+  only and read the pull request head as Git objects. `immutable-compliance`
+  failed for every fork. `scripts/check_compliance_tree.py` accepts the former
+  and the new form. An adopter upgrades that checker before the workflow.
+  `tests/test_trusted_workflow_fork_head.py` backs both changes.
+- `.compliance-tree-exemptions.json` drops the pins of the former versions of
+  both workflows. A branch with an older copy fails until it takes the base
+  version.
 - `.compliance-tree-exemptions.json` pins the next versions of
   `gate-integrity.yml` and `immutable-conflict-check.yml`. Both check out the
   base only. `actions/checkout` refuses the head of a fork under
