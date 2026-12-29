@@ -72,6 +72,8 @@ INVISIBLE_REMOVAL_TABLE = dict.fromkeys(
     REFUSED_INVISIBLE_CODEPOINTS | ACCEPTED_INVISIBLE_CODEPOINTS)
 MAX_GIT_DISCOVERY_DEPTH = 100
 GH_TIMEOUT_SECONDS = 5
+# The limit covers one requested command. A watch command past it stops too.
+GH_COMMAND_TIMEOUT_SECONDS = 120
 # GitHub CLI exits with 4 when a command requires authentication.
 GH_AUTH_REQUIRED_EXIT = 4
 AUTHENTICATION_FAILURE = re.compile(r"HTTP 401\b")
@@ -102,6 +104,12 @@ CONNECTIVITY_ERROR_MESSAGE = (
 TIMEOUT_ERROR_MESSAGE = (
     "error: GitHub CLI timed out; "
     "verify connectivity and request approved external network access or retry"
+)
+# GitHub can finish a write after the local client stops. A repeated comment
+# or create command would then run twice.
+COMMAND_TIMEOUT_ERROR_MESSAGE = (
+    f"error: GitHub CLI stopped at the {GH_COMMAND_TIMEOUT_SECONDS} second limit; the result is "
+    "unknown. Check on GitHub whether a write took effect before a retry"
 )
 LOGIN = re.compile(r"\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\Z")
 TEXT_OPTIONS = frozenset(("--body", "--title"))
@@ -611,8 +619,12 @@ def _sanitize_config_directory(environment: dict, repository: Path) -> None:
     environment["GH_CONFIG_DIR"] = str(resolved)
 
 
-def run_gh(repo_root, arguments: list[str], *, runner=None, timeout=None, input_text=None):
-    """Run trusted GitHub CLI from outside the repository, with optional stdin."""
+def run_gh(repo_root, arguments: list[str], *, runner=None,
+           timeout=GH_COMMAND_TIMEOUT_SECONDS, input_text=None):
+    """Run trusted GitHub CLI from outside the repository, with optional stdin.
+
+    A command past `timeout` seconds stops and raises TimeoutExpired.
+    """
     repository = Path(repo_root).resolve()
     executable = Path(resolve_gh(repository))
     environment = dict(os.environ)
@@ -1447,6 +1459,7 @@ def _execute(repo_root, arguments: list[str], gate_core=None, input_text=None,
     to an optional stderr note.
     """
     rest_request = None
+    timeout_message = TIMEOUT_ERROR_MESSAGE
     try:
         effective_arguments = arguments
         if gate_core is not None:
@@ -1466,12 +1479,13 @@ def _execute(repo_root, arguments: list[str], gate_core=None, input_text=None,
         if rest_request is not None:
             effective_arguments, input_text = rest_request
         verify_account(repo_root)
+        timeout_message = COMMAND_TIMEOUT_ERROR_MESSAGE
         if input_text is None:
             result = run_gh(repo_root, effective_arguments)
         else:
             result = run_gh(repo_root, effective_arguments, input_text=input_text)
     except subprocess.TimeoutExpired:
-        print(TIMEOUT_ERROR_MESSAGE, file=sys.stderr)
+        print(timeout_message, file=sys.stderr)
         return 1
     except RestWriteError as error:
         print(f"error: {_bounded_path(error)}", file=sys.stderr)
