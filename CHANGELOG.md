@@ -14,6 +14,15 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.95.2] (2026-12-29)
+
+### Fixed
+- `.compliance-tree-exemptions.json` pins the next versions of
+  `gate-integrity.yml` and `immutable-conflict-check.yml`. Both check out the
+  base only. `actions/checkout` refuses the head of a fork under
+  `pull_request_target`. The former next version of `gate-integrity.yml` held
+  that checkout. The current `immutable-conflict-check.yml` holds it too.
+
 ## [2.95.1] (2026-12-28)
 
 ### Added
