@@ -25,6 +25,12 @@ each append and each chain check. Parallel decisions keep one chain. A
 request that fails to read, decode, parse, or validate still gets a deny
 record under the digest of its raw bytes. A request must be strict UTF-8.
 
+A log of `MAX_LOG_BYTES` moves to a numbered archive before the next append.
+Its whole chain must verify first. The first record of the new log carries the
+last digest of that archive. A decision reads the current log and the end of
+the newest archive. A missing or changed end denies the decision. `status`
+reads every archive in full. The broker removes and replaces no archive.
+
 Both mechanisms detect only edits that leave the recorded digests unchanged.
 The agent's user can run `pin`, rewrite the snapshot and `pin.json`, rewrite
 the log, and recompute every digest. Removal of the newest records leaves a
@@ -66,6 +72,12 @@ MAX_REQUEST_BYTES = 65536
 MAX_REASON_CHARACTERS = 512
 MAX_CONTEXT_CHARACTERS = 8192
 MAX_AUDIT_LINE_BYTES = 65536
+# Every decision reads the whole current log under the decision lock. The
+# bound keeps that read well below LOCK_WAIT_SECONDS.
+MAX_LOG_BYTES = 4 * 1024 * 1024
+# One full line and its line ending always fit in this many bytes.
+LOG_TAIL_BYTES = MAX_AUDIT_LINE_BYTES + 2
+ARCHIVE_NAME = re.compile(r"decisions\.([0-9]{6,12})\.jsonl")
 MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024
 LOCK_WAIT_SECONDS = 10
 LOCK_POLL_SECONDS = 0.05
@@ -173,6 +185,20 @@ def pin_path(directory: Path) -> Path:
 def log_path(directory: Path) -> Path:
     """Return the path of the audit log."""
     return directory / "decisions.jsonl"
+
+
+def archive_path(directory: Path, number: int) -> Path:
+    """Return the path of one numbered archive."""
+    return directory / f"decisions.{number:06d}.jsonl"
+
+
+def list_archives(directory: Path) -> list:
+    """Return the number and path of every archive in chain order."""
+    if not directory.is_dir():
+        return []
+    named = [(ARCHIVE_NAME.fullmatch(path.name), path) for path in directory.iterdir()]
+    return sorted((int(match.group(1)), path) for match, path in named
+                  if match and path.is_file() and not path.is_symlink())
 
 
 def snapshot_path(directory: Path, commit: str) -> Path:
@@ -687,15 +713,76 @@ def decide(request: dict, snapshot: Path) -> tuple:
     return decision, reason, "", ""
 
 
+def read_last_record(path: Path) -> dict:
+    """Return the last record of one log, or an empty mapping for an empty log."""
+    with open(path, "rb") as handle:
+        size = handle.seek(0, os.SEEK_END)
+        handle.seek(max(0, size - LOG_TAIL_BYTES))
+        lines = [line for line in handle.read().splitlines() if line.strip()]
+    if not lines:
+        return {}
+    record = json.loads(lines[-1].decode("utf-8"))
+    if not isinstance(record, dict):
+        raise ValueError(f"the log {path.name} ends with a record that is not an object")
+    return record
+
+
+def read_chain_start(directory: Path) -> str:
+    """Return the digest that the first record of the current log must carry.
+
+    Without an archive the chain starts empty. The last record of the newest
+    archive must match its own digest. Any other end raises ValueError.
+    """
+    archives = list_archives(directory)
+    if not archives:
+        return ""
+    newest = archives[-1][1]
+    try:
+        record = read_last_record(newest)
+    except ValueError as error:
+        raise ValueError(f"the archive {newest.name} ends with a record that cannot be "
+                         "read") from error
+    digest = record.get("digest")
+    previous = record.get("previous")
+    body = {key: value for key, value in record.items() if key != "digest"}
+    if not isinstance(digest, str) or not isinstance(previous, str) \
+            or line_digest(body, previous) != digest:
+        raise ValueError(f"the archive {newest.name} ends with a record that does not match "
+                         "its digest")
+    return digest
+
+
+def rotate_full_log(directory: Path) -> None:
+    """Move a full log to the next archive number. The caller holds the decision lock.
+
+    A log with a broken chain stays in place, so the next decision still
+    reports the break. A crash after the rename leaves no current log. The
+    next append then starts one from the archive.
+    """
+    path = log_path(directory)
+    if not path.is_file() or path.stat().st_size < MAX_LOG_BYTES:
+        return
+    if verify_audit_chain(directory):
+        return
+    archives = list_archives(directory)
+    target = archive_path(directory, archives[-1][0] + 1 if archives else 1)
+    if os.path.lexists(target):
+        raise OSError(f"the archive name {target.name} is taken. Move that entry elsewhere, "
+                      "then run the command again")
+    try:
+        os.rename(path, target)
+    except OSError as error:
+        # Windows refuses the rename while another process reads the log. The
+        # record then goes to the current log, and the next append tries again.
+        print(f"warning: the broker could not archive the audit log: "
+              f"{bounded_reason(str(error))}. The next decision tries again", file=sys.stderr)
+
+
 def append_record(path: Path, record: dict) -> str:
     """Append one record to a file and return the digest of the line."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    previous = ""
-    if path.is_file():
-        with open(path, "r", encoding="utf-8") as handle:
-            for line in handle:
-                if line.strip():
-                    previous = json.loads(line).get("digest", "")
+    last = read_last_record(path) if path.is_file() else {}
+    previous = last.get("digest", "") if last else read_chain_start(path.parent)
     body = dict(record)
     body["previous"] = previous
     body["digest"] = line_digest(body, previous)
@@ -742,11 +829,39 @@ def verify_audit_chain(directory: Path) -> str:
     A changed, reordered, or interior removed record breaks the chain. A log
     that lost its first lines breaks it as well. A log that lost its newest
     lines still verifies. A writer that recomputes every digest also passes.
+    The first record must carry the last digest of the newest archive.
     """
+    try:
+        start = read_chain_start(directory)
+    except (OSError, ValueError) as error:
+        return bounded_reason(str(error))
     path = log_path(directory)
     if not path.is_file():
         return ""
+    return read_chain(path, start, "the audit log")[0]
+
+
+def verify_archives(directory: Path) -> str:
+    """Return a reason when an archive is missing or its chain is broken.
+
+    The current log detects a missing newest archive, because its first
+    record names that archive's last digest.
+    """
     previous = ""
+    for expected, (number, path) in enumerate(list_archives(directory), start=1):
+        if number != expected:
+            return f"the archive {archive_path(directory, expected).name} is missing"
+        failure, previous = read_chain(path, previous, f"the archive {path.name}")
+        if failure:
+            return failure
+    return ""
+
+
+def read_chain(path: Path, previous: str, label: str) -> tuple:
+    """Return a failure reason and the last digest of one log file.
+
+    `previous` is the digest that the first record must carry.
+    """
     try:
         with open(path, "r", encoding="utf-8") as handle:
             for line in handle:
@@ -755,21 +870,21 @@ def verify_audit_chain(directory: Path) -> str:
                 try:
                     record = json.loads(line)
                 except ValueError:
-                    return "the audit log holds a record that cannot be read"
+                    return f"{label} holds a record that cannot be read", previous
                 if not isinstance(record, dict):
-                    return "the audit log holds a record that is not an object"
+                    return f"{label} holds a record that is not an object", previous
                 if record.get("previous") != previous:
-                    return "the audit log chain is broken"
+                    return f"{label} chain is broken", previous
                 digest = record.get("digest")
                 if not isinstance(digest, str) or not digest:
-                    return "the audit log holds a record without a digest"
+                    return f"{label} holds a record without a digest", previous
                 body = {key: value for key, value in record.items() if key != "digest"}
                 if line_digest(body, previous) != digest:
-                    return "the audit log holds a record that does not match its digest"
+                    return f"{label} holds a record that does not match its digest", previous
                 previous = digest
-    except OSError as error:
-        return f"the audit log cannot be read: {bounded_reason(str(error))}"
-    return ""
+    except (OSError, UnicodeDecodeError) as error:
+        return f"{label} cannot be read: {bounded_reason(str(error))}", previous
+    return "", previous
 
 
 def decide_command(request: dict) -> int:
@@ -806,6 +921,7 @@ def report_decision(directory: Path, digest: str, tool: str, outcome: tuple) -> 
         "reason": reason[:MAX_REASON_CHARACTERS],
     }
     with state_lock(directory, DECISION_LOCK):
+        rotate_full_log(directory)
         append_record(log_path(directory), record)
     print(json.dumps({"decision": decision, "reason": reason[:MAX_REASON_CHARACTERS],
                       "context": context[:MAX_CONTEXT_CHARACTERS],
@@ -853,21 +969,44 @@ def decide_entry() -> int:
         return record_request_failure(raw, error)
 
 
+def count_records(path: Path) -> int:
+    """Return the number of records in one log file."""
+    if not path.is_file():
+        return 0
+    with open(path, "rb") as handle:
+        return sum(1 for line in handle if line.strip())
+
+
+def read_audit_status(directory: Path) -> dict:
+    """Return the chain state and the record count of the log and its archives.
+
+    The lock keeps a rotation from moving the log between two reads. No
+    broker changes an archive, so the long archive reads need no lock.
+    """
+    if not directory.is_dir():
+        return {"chain_failure": "", "archive_failure": "", "records": 0, "archives": 0}
+    with state_lock(directory, DECISION_LOCK):
+        chain_failure = verify_audit_chain(directory)
+        records = count_records(log_path(directory))
+        archives = [path for _number, path in list_archives(directory)]
+    return {
+        "chain_failure": chain_failure,
+        "archive_failure": verify_archives(directory),
+        "records": records + sum(count_records(path) for path in archives),
+        "archives": len(archives),
+    }
+
+
 def status_command() -> int:
-    """Report the pin and the audit log."""
+    """Report the pin, the audit log, and its archives."""
     directory = state_directory()
     pin = read_pin(directory)
-    lines = 0
-    if log_path(directory).is_file():
-        with open(log_path(directory), "r", encoding="utf-8") as handle:
-            lines = sum(1 for line in handle if line.strip())
     print(json.dumps({
         "state": str(directory),
         "pinned": bool(pin),
         "commit": pin.get("commit", ""),
         "pin_failure": verify_pin(directory),
-        "chain_failure": verify_audit_chain(directory),
-        "records": lines,
+        **read_audit_status(directory),
     }))
     return 0
 
