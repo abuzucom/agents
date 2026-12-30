@@ -14,9 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.96.1] (2026-12-30)
+## [2.96.2] (2026-12-30)
 
 ### Fixed
+- Eleven checkout steps in `agents-compliance.yml`, `policy-size-report.yml`,
+  `release.yml`, and `sync-check.yml` pin `actions/checkout` v7.0.1. The
+  v4.4.0 pin created a SHA-1 repository. Every fetch from a SHA-256
+  repository then failed with exit code 128. `gate-integrity.yml` and
+  `immutable-conflict-check.yml` keep v4.4.0 for now.
+  `.compliance-tree-exemptions.json` lists the digest of each file with the
+  v7.0.1 pin. The trusted checker reads that manifest from the base branch.
+  `tests/test_checkout_sha256_pin.py` backs the fix.
 - `broker/pi_broker.py` leaves a full decision log in place when
   `decisions.jsonl` is a symbolic link. A rename moved the link. The chain then
   lost those records. The next full log denied every pi decision. The broker
