@@ -14,6 +14,15 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.96.1] (2026-12-30)
+
+### Fixed
+- `broker/pi_broker.py` leaves a full decision log in place when
+  `decisions.jsonl` is a symbolic link. A rename moved the link. The chain then
+  lost those records. The next full log denied every pi decision. The broker
+  now writes a warning to standard error.
+  `tests/test_pi_broker_log_rotation.py` backs the fix.
+
 ## [2.96.0] (2026-12-29)
 
 ### Added

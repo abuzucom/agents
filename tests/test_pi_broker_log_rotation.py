@@ -125,6 +125,20 @@ class RotationTest(RotationFixture):
         self.assertEqual(len(self.archives()), 1)
         self.assertEqual(self.broker.verify_audit_chain(self.state), "")
 
+    @unittest.skipIf(os.name == "nt", "a link needs a privilege on this platform")
+    def test_linked_log_stays(self) -> None:
+        # A rename would move the link and leave its records out of the chain.
+        target = self.state / "elsewhere.jsonl"
+        target.touch()
+        self.log.symlink_to(target)
+        with contextlib.redirect_stderr(io.StringIO()) as warning:
+            self.record(RECORD_COUNT)
+        self.assertIn("is a symbolic link", warning.getvalue())
+        self.assertEqual(self.archives(), [])
+        self.assertTrue(self.log.is_symlink())
+        self.assertEqual(len(read_records(target)), RECORD_COUNT)
+        self.assertEqual(self.broker.verify_audit_chain(self.state), "")
+
 
 class ArchiveIntegrityTest(RotationFixture):
     """A changed or missing archive breaks the chain."""

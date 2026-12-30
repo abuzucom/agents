@@ -757,10 +757,17 @@ def rotate_full_log(directory: Path) -> None:
 
     A log with a broken chain stays in place, so the next decision still
     reports the break. A crash after the rename leaves no current log. The
-    next append then starts one from the archive.
+    next append then starts one from the archive. A linked log stays in place.
     """
     path = log_path(directory)
     if not path.is_file() or path.stat().st_size < MAX_LOG_BYTES:
+        return
+    if path.is_symlink():
+        # A rename moves the link and not its target. The archive list skips
+        # links, so the chain would lose every record behind this one.
+        print("warning: the broker could not archive the audit log: "
+              f"{path.name} is a symbolic link. Replace it with its target file. "
+              "Set PI_BROKER_STATE to keep the state elsewhere", file=sys.stderr)
         return
     if verify_audit_chain(directory):
         return
