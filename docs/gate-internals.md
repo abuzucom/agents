@@ -158,6 +158,17 @@ The broker records every decision with its tool name and reason in
 elsewhere. `PI_BROKER_STATE` overrides it. Read the log to find the denial
 behind a stopped session.
 
+A log of 4 MiB moves to a numbered archive beside it, such as
+`decisions.000001.jsonl`. The next log continues the digest chain. A decision
+reads the current log and the end of the newest archive. It denies when that
+archive is missing or its end changed. Restore the archive to recover. The
+`status` command reads every archive and reports a defect in
+`archive_failure`. The broker removes no archive. Archives add up without
+a limit. An operator can move old archives elsewhere. Keep the newest one in
+place. `status` then reports the first missing number. A `decisions.jsonl`
+that is a symbolic link stays in place and keeps growing. The broker writes a
+warning to standard error. Use `PI_BROKER_STATE` in place of a link.
+
 On Windows, `scripts/trusted_gh.py` reads `.comment-drafts/` files through
 handles that open a reparse point itself. The drafts directory opens with
 list access and stays open without delete sharing during the read. Windows

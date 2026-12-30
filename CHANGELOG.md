@@ -14,9 +14,27 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.95.3] (2026-12-29)
+## [2.96.1] (2026-12-30)
 
 ### Fixed
+- `broker/pi_broker.py` leaves a full decision log in place when
+  `decisions.jsonl` is a symbolic link. A rename moved the link. The chain then
+  lost those records. The next full log denied every pi decision. The broker
+  now writes a warning to standard error.
+  `tests/test_pi_broker_log_rotation.py` backs the fix.
+
+## [2.96.0] (2026-12-29)
+
+### Added
+- The `status` command of `broker/pi_broker.py` reports `archives` and
+  `archive_failure`. `records` counts the archived records too.
+
+### Fixed
+- `broker/pi_broker.py` moves a decision log of 4 MiB to a numbered archive.
+  The log grew without a limit. Every pi decision read all of it twice under
+  the lock. The next log continues the digest chain. A decision denies when the
+  newest archive is missing or its end changed. The broker removes no archive.
+  `tests/test_pi_broker_log_rotation.py` backs the fix.
 - `gate-integrity.yml` runs on `pull_request_target`. The former
   `pull_request` trigger ran the copy from the pull request. A pull request
   could edit its own check. The default branch now supplies the file.
@@ -32,7 +50,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `gate-integrity.yml` and `immutable-conflict-check.yml`. Both check out the
   base only. `actions/checkout` refuses the head of a fork under
   `pull_request_target`. The former next version of `gate-integrity.yml` held
-  that checkout. The current `immutable-conflict-check.yml` holds it too.
+  that checkout. The former `immutable-conflict-check.yml` held it too.
 
 ## [2.95.1] (2026-12-28)
 
