@@ -14,9 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.96.1] (2026-12-30)
+## [2.96.2] (2026-12-30)
 
 ### Fixed
+- The pi extension in `integrations/pi/` lets an accepted act run. The former
+  copy asked `broker/pi_broker.py` for an `approve` command. The broker has no
+  such command, and every accepted act stayed blocked. The dialog now shows the
+  tool, the directory, and the arguments. The extension asks the broker again
+  after an accept. Only the pi terminal interface accepts an act. The copy
+  comes from `abuzucom/pi-neapple-pizza` commit
+  `032a371f976e781a566a70b54ed0d942d04e5086`.
+  `integrations/pi/agents-gate.test.ts` backs the fix.
 - `broker/pi_broker.py` leaves a full decision log in place when
   `decisions.jsonl` is a symbolic link. A rename moved the link. The chain then
   lost those records. The next full log denied every pi decision. The broker
