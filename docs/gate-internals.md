@@ -100,7 +100,7 @@ and Antigravity expose neither to hooks.
 Run pi through its extension with `broker/pi_broker.py`. This repository
 ships a pinned copy of the extension under `integrations/pi/`. The copy
 comes from `abuzucom/pi-neapple-pizza` at commit
-`65f441a5f3f872fddaee7dd72d06fe15bdcfc17b`. `integrations/pi/pin.json` names
+`032a371f976e781a566a70b54ed0d942d04e5086`. `integrations/pi/pin.json` names
 that commit and the SHA-256 digest of each extension file.
 `scripts/check_pi_extension_pin.py` fails when a file below
 `integrations/pi/` is extra, missing, or changed. CI runs it and runs
@@ -133,7 +133,11 @@ repositories. `broker/` ships in this repository but sits outside the
 shared file set. An adopter copies `broker/` with the extension. The broker
 pin covers the gate closure, and `GATE_PATHS` includes `integrations/pi`.
 The broker snapshot therefore holds the extension files. The extension
-shows a consent dialog for an ask. The bare `hooks/pi_client_gate.py` command has
+shows a consent dialog for an ask. The dialog names the tool, the directory,
+and the arguments. After an accept the extension asks the broker again. A deny
+or a changed request blocks the act. Only the pi terminal interface accepts an
+act. RPC mode and sessions without an interface block it. A shell command that
+does not fit the dialog blocks too. The bare `hooks/pi_client_gate.py` command has
 no consent channel. It turns every ask into a deny. That reason starts with
 the missing consent prompt and then quotes the gate reason. Branch recovery,
 pull request creation, comments, and other consent acts then stop.

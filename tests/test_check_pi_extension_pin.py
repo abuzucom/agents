@@ -20,7 +20,7 @@ CHECKER = REPO_ROOT / "scripts" / "check_pi_extension_pin.py"
 EXTENSION_DIRECTORY = Path("integrations") / "pi"
 MANIFEST_NAME = "pin.json"
 SOURCE_REPOSITORY = "abuzucom/pi-neapple-pizza"
-SOURCE_COMMIT = "65f441a5f3f872fddaee7dd72d06fe15bdcfc17b"
+SOURCE_COMMIT = "032a371f976e781a566a70b54ed0d942d04e5086"
 CHECKER_TIMEOUT_SECONDS = 60
 FIXTURE_FILES = {"agents-gate.ts": b"export {};\n", "README.md": b"# pi\n"}
 
