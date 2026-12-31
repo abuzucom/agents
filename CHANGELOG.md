@@ -14,9 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.96.4] (2026-12-31)
+## [2.96.5] (2026-12-31)
 
 ### Fixed
+- Pin all persona review workflows to agents-personas 1.20.8 at commit
+  `4b2624956d78c5bdbc9c3c9671e514bb90273bb6`. The former 1.6.2 engine failed
+  the check when a retry reply broke the report contract. The euler and
+  freeman reviews of pull request 352 ended that way. The new engine records
+  NEEDS-HUMAN for such a reply and concludes neutral. The retry also shows
+  the model its rejected reply. The wrappers keep the same inputs, secrets,
+  and permissions. Version 1.20.8 adds no new persona. Active human approval
+  covers the pin edit in three wiring tests.
 - The checkout steps in `gate-integrity.yml` and
   `immutable-conflict-check.yml` pin `actions/checkout` v7.0.1. Both jobs
   failed checkout on a SHA-256 repository under the v4.4.0 pin.
