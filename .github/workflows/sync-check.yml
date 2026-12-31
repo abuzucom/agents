@@ -159,6 +159,9 @@ jobs:
         run: python scripts/check_gate_adoption.py
       - name: Check the pinned pi extension copy
         run: python scripts/check_pi_extension_pin.py
+      # The pin names a commit of a public repository. The fetch needs no token.
+      - name: Check the pi extension pin against its source
+        run: python scripts/check_pi_extension_source.py
       - name: Check the shared gate files against the manifest
         run: python scripts/sync.py --check-shared
       - name: Run style lint

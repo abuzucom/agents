@@ -112,9 +112,12 @@ directory. That text predates `.pi/settings.json`.
 The extension lives in both repositories. A change to it lands in both. A
 change made here goes to `abuzucom/pi-neapple-pizza`. A change made there
 comes back here. Each side then pins the commit that holds the change. The
-pin check proves only that the copy here matches `pin.json`. No check
-proves that the named commit holds the same change in
-`abuzucom/pi-neapple-pizza`. Review covers that step.
+pin check proves only that the copy here matches `pin.json`.
+`scripts/check_pi_extension_source.py` proves that the named commit holds the
+same bytes. It fetches `main` of `abuzucom/pi-neapple-pizza` and compares the
+SHA-256 digest of each pinned file. It fails when the fetch fails, when `main`
+does not hold the commit, or when the commit lacks a file. A pin update
+passes only after the change merges there. The `check-sync` CI job runs it.
 
 `.pi/settings.json` lists `../integrations/pi/agents-gate.ts`. pi resolves
 project settings paths from the `.pi` directory. pi loads project settings
