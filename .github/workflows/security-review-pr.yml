@@ -137,11 +137,11 @@ jobs:
       checks: write
       contents: read
       pull-requests: write
-    # agents-personas 1.6.2. Keep the uses: pin and personas_ref on the same
+    # agents-personas 1.20.8. Keep the uses: pin and personas_ref on the same
     # commit.
-    uses: abuzucom/agents-personas/.github/workflows/foucault-security-review.yml@9d9b9e719975ee42e0add010fb51ac068f5eeda8
+    uses: abuzucom/agents-personas/.github/workflows/foucault-security-review.yml@4b2624956d78c5bdbc9c3c9671e514bb90273bb6
     with:
-      personas_ref: "9d9b9e719975ee42e0add010fb51ac068f5eeda8"
+      personas_ref: "4b2624956d78c5bdbc9c3c9671e514bb90273bb6"
       pr_comment: true
       fail_on_block: true
       pr_number: ${{ needs.resolve-pr.outputs.pr_number }}

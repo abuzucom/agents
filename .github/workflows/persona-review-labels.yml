@@ -36,11 +36,11 @@ jobs:
       checks: write
       contents: read
       pull-requests: write
-    # agents-personas 1.6.2. Keep every uses: pin and personas_ref on the
+    # agents-personas 1.20.8. Keep every uses: pin and personas_ref on the
     # same commit.
-    uses: abuzucom/agents-personas/.github/workflows/adorno-ui-review.yml@9d9b9e719975ee42e0add010fb51ac068f5eeda8
+    uses: abuzucom/agents-personas/.github/workflows/adorno-ui-review.yml@4b2624956d78c5bdbc9c3c9671e514bb90273bb6
     with:
-      personas_ref: "9d9b9e719975ee42e0add010fb51ac068f5eeda8"
+      personas_ref: "4b2624956d78c5bdbc9c3c9671e514bb90273bb6"
     secrets:
       MODEL_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
 
@@ -52,9 +52,9 @@ jobs:
       checks: write
       contents: read
       pull-requests: write
-    uses: abuzucom/agents-personas/.github/workflows/generay-time-review.yml@9d9b9e719975ee42e0add010fb51ac068f5eeda8
+    uses: abuzucom/agents-personas/.github/workflows/generay-time-review.yml@4b2624956d78c5bdbc9c3c9671e514bb90273bb6
     with:
-      personas_ref: "9d9b9e719975ee42e0add010fb51ac068f5eeda8"
+      personas_ref: "4b2624956d78c5bdbc9c3c9671e514bb90273bb6"
     secrets:
       MODEL_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
 
@@ -66,9 +66,9 @@ jobs:
       checks: write
       contents: read
       pull-requests: write
-    uses: abuzucom/agents-personas/.github/workflows/havel-privacy-review.yml@9d9b9e719975ee42e0add010fb51ac068f5eeda8
+    uses: abuzucom/agents-personas/.github/workflows/havel-privacy-review.yml@4b2624956d78c5bdbc9c3c9671e514bb90273bb6
     with:
-      personas_ref: "9d9b9e719975ee42e0add010fb51ac068f5eeda8"
+      personas_ref: "4b2624956d78c5bdbc9c3c9671e514bb90273bb6"
       # This repository handles no personal data of its own. An empty scope
       # reviews the baseline classes alone and notes the unchecked regimes.
       regimes: ""

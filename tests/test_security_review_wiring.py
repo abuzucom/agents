@@ -8,8 +8,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW_PATH = ROOT / ".github" / "workflows" / "security-review-pr.yml"
-# agents-personas 1.6.2. The uses: pin and personas_ref must name this commit.
-PINNED_COMMIT = "9d9b9e719975ee42e0add010fb51ac068f5eeda8"
+# agents-personas 1.20.8. The uses: pin and personas_ref must name this commit.
+PINNED_COMMIT = "4b2624956d78c5bdbc9c3c9671e514bb90273bb6"
 REUSABLE_WORKFLOW = (
     "abuzucom/agents-personas/.github/workflows/foucault-security-review.yml"
 )
