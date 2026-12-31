@@ -56,7 +56,10 @@ class CheckoutPinTest(unittest.TestCase):
         missing = []
         for relative_path, entry in sorted(read_trusted_workflows().items()):
             content = (REPOSITORY_ROOT / relative_path).read_bytes()
-            upgraded = content.replace(LEGACY_PIN_LINE.encode(), FIXED_PIN_LINE.encode())
+            # The trusted checker hashes the Git blob. A Windows checkout
+            # converts line endings, so hash the LF form of the file.
+            blob_content = content.replace(b"\r\n", b"\n")
+            upgraded = blob_content.replace(LEGACY_PIN_LINE.encode(), FIXED_PIN_LINE.encode())
             digest = hashlib.sha256(upgraded).hexdigest()
             if digest not in entry["sha256"]:
                 missing.append(f"{relative_path}: {digest}")

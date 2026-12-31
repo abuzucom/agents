@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.96.3] (2026-12-30)
+## [2.96.3] (2026-12-31)
 
 ### Fixed
 - Eleven checkout steps in `agents-compliance.yml`, `policy-size-report.yml`,
@@ -25,6 +25,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `.compliance-tree-exemptions.json` lists the digest of each file with the
   v7.0.1 pin. The trusted checker reads that manifest from the base branch.
   `tests/test_checkout_sha256_pin.py` backs the fix.
+
+## [2.96.2] (2026-12-30)
+
+### Fixed
 - The pi extension in `integrations/pi/` lets an accepted act run. The former
   copy asked `broker/pi_broker.py` for an `approve` command. The broker has no
   such command, and every accepted act stayed blocked. The dialog now shows the
