@@ -25,6 +25,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   file with the v7.0.1 pin. A pull request tree that holds either file with
   the v4.4.0 pin now fails the trusted digest check.
   `tests/test_trusted_checkout_pin.py` backs the fix.
+  `tests/test_trusted_old_pin_tree.py` feeds the digest check a tree with the
+  v4.4.0 pin restored.
 - Eleven checkout steps in `agents-compliance.yml`, `policy-size-report.yml`,
   `release.yml`, and `sync-check.yml` pin `actions/checkout` v7.0.1. The
   v4.4.0 pin created a SHA-1 repository. Every fetch from a SHA-256
