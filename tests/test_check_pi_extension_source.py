@@ -29,6 +29,7 @@ FIRST_BYTES = b"export const version = 1;\n"
 SECOND_BYTES = b"export const version = 2;\n"
 ABSENT_COMMIT = "0" * 40
 GIT_TIMEOUT_SECONDS = 60
+OUTSIDE_MAIN = "is not part of main"
 # A limit in the past expires before any Git command can finish.
 EXPIRED_TIMEOUT_SECONDS = -1
 
@@ -109,13 +110,13 @@ class SourceFixtureTest(unittest.TestCase):
 
     def test_absent_commit_fails(self) -> None:
         self.write_pin(ABSENT_COMMIT, {EXTENSION_NAME: SECOND_BYTES})
-        self.assert_one_problem(ABSENT_COMMIT)
+        self.assert_one_problem(ABSENT_COMMIT, OUTSIDE_MAIN)
 
     def test_unmerged_commit_fails(self) -> None:
         run_git(self.source, "checkout", "-q", "-b", "feat/unmerged")
         unmerged = self.commit_extension(b"export const version = 3;\n")
         self.write_pin(unmerged, {EXTENSION_NAME: b"export const version = 3;\n"})
-        self.assert_one_problem(unmerged)
+        self.assert_one_problem(unmerged, OUTSIDE_MAIN)
 
     def test_file_missing_from_commit_fails(self) -> None:
         self.write_pin(self.second_commit,
