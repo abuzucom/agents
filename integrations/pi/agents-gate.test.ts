@@ -9,11 +9,11 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join, relative } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import agentsGate from "./agents-gate.ts";
 
@@ -109,6 +109,7 @@ test("the extension allows an ordinary shell command", async () => {
 	assert.ok(handler);
 	const result = await handler({ toolName: "bash", input: { command: "echo hello" } }, context(repository, []));
 	assert.equal(result, undefined);
+	assert.deepEqual(summarizeRecords(), [["bash", "allow"]]);
 });
 
 test("the extension blocks a tool with no canonical inspection path", async () => {
@@ -129,6 +130,20 @@ test("the session start reports a compliant branch", async () => {
 	assert.ok(handler);
 	await handler({ reason: "startup" }, context(repository, notifications));
 	assert.deepEqual(notifications, []);
+	assert.deepEqual(summarizeRecords(), [["session", "allow"]]);
+});
+
+test("the session start reports a broker deny", async () => {
+	const repository = createRepository();
+	runGit(repository, "checkout", "-q", "main");
+	pinBroker();
+	const { handlers, notifications } = registerExtension();
+	const handler = handlers.get("session_start");
+	assert.ok(handler);
+	await handler({ reason: "startup" }, context(repository, notifications));
+	assert.equal(notifications.length, 1);
+	assert.match(notifications[0], /pi policy gate blocked this session/);
+	assert.deepEqual(summarizeRecords(), [["session", "deny"]]);
 });
 
 interface Dialog {
@@ -164,12 +179,17 @@ function dialogContext(cwd: string, dialog: Dialog, overrides: Record<string, un
 	return { cwd, hasUI: true, mode: "tui", ui: { notify: (): void => {}, confirm }, ...overrides };
 }
 
-function readRecords(): { decision: string; request: string }[] {
+function readRecords(): { decision: string; request: string; tool: string }[] {
 	const log = readFileSync(join(process.env.PI_BROKER_STATE ?? "", "decisions.jsonl"), "utf8");
 	return log
 		.trim()
 		.split("\n")
 		.map((line) => JSON.parse(line));
+}
+
+/** Return the tool and the decision of every broker record. */
+function summarizeRecords(): string[][] {
+	return readRecords().map((record) => [record.tool, record.decision]);
 }
 
 function assertBlocked(result: unknown, reason: RegExp): void {
@@ -279,4 +299,148 @@ test("an overlong shell command blocks without a dialog", async () => {
 		/too long to show/,
 	);
 	assert.equal(dialog.prompts.length, 0);
+});
+
+const ALLOWED_CALL = { toolName: "bash", input: { command: "echo hello" } };
+// The stub broker replaces this text with the identifier of the request it read.
+const REQUEST_ID_MARK = "REQUEST-ID";
+const STUB_BROKER = `import json, pathlib, sys
+request = json.loads(sys.stdin.read())
+answer = (pathlib.Path(__file__).parent / "answer.txt").read_text(encoding="utf-8")
+print(answer.replace("${REQUEST_ID_MARK}", str(request.get("requestId"))))
+`;
+
+/** Return the tool call handler of an extension copy whose broker prints a fixed answer. */
+async function createStubHandler(answer: string, broker = STUB_BROKER): Promise<ToolCallHandler> {
+	const root = createFixtureDirectory(tmpdir(), "pi-stub-broker-");
+	const extension = join(root, "integrations", "pi", "agents-gate.ts");
+	mkdirSync(dirname(extension), { recursive: true });
+	mkdirSync(join(root, "broker"));
+	writeFileSync(join(root, "package.json"), '{"type":"module"}\n');
+	writeFileSync(join(root, "broker", "pi_broker.py"), broker);
+	writeFileSync(join(root, "broker", "answer.txt"), answer);
+	copyFileSync(join(ROOT, "integrations", "pi", "agents-gate.ts"), extension);
+	const copy = (await import(pathToFileURL(extension).href)) as { default: typeof agentsGate };
+	const handlers = new Map<string, ToolCallHandler>();
+	const pi: FakePi = {
+		on: (name, handler): void => {
+			handlers.set(name, handler);
+		},
+	};
+	copy.default(pi as unknown as ExtensionAPI);
+	const handler = handlers.get("tool_call");
+	assert.ok(handler);
+	return handler;
+}
+
+/** Run one body with changed environment variables and restore them afterwards. */
+async function withEnvironment(changes: Record<string, string>, body: () => Promise<void>): Promise<void> {
+	const previous = Object.keys(changes).map((name): [string, string | undefined] => [name, process.env[name]]);
+	Object.assign(process.env, changes);
+	try {
+		await body();
+	} finally {
+		for (const [name, value] of previous) {
+			if (value === undefined) {
+				delete process.env[name];
+			} else {
+				process.env[name] = value;
+			}
+		}
+	}
+}
+
+/** Create a directory whose Python files cannot run as an interpreter. */
+function createBrokenInterpreters(parent: string): string {
+	const directory = createFixtureDirectory(parent, "pi-broken-python-");
+	for (const name of ["python", "python3", "python.exe", "python3.exe"]) {
+		writeFileSync(join(directory, name), "no interpreter\n", { mode: 0o755 });
+	}
+	return directory;
+}
+
+function prependPath(directory: string): Record<string, string> {
+	return { PATH: `${directory}${delimiter}${process.env.PATH ?? ""}` };
+}
+
+test("an answer that names the request allows the call", async () => {
+	const handler = await createStubHandler(`{"decision":"allow","requestId":"${REQUEST_ID_MARK}"}`);
+	assert.equal(await handler(ALLOWED_CALL, context(ROOT, [])), undefined);
+});
+
+test("an answer that names another request blocks the call", async () => {
+	const handler = await createStubHandler('{"decision":"allow","requestId":"another-request"}');
+	assertBlocked(await handler(ALLOWED_CALL, context(ROOT, [])), /another request/);
+});
+
+test("an answer that names no request blocks the call", async () => {
+	const handler = await createStubHandler('{"decision":"allow"}');
+	assertBlocked(await handler(ALLOWED_CALL, context(ROOT, [])), /another request/);
+});
+
+test("an ask that names another request shows no dialog", async () => {
+	const handler = await createStubHandler('{"decision":"ask","record":"r","requestId":"another-request"}');
+	const dialog: Dialog = { prompts: [], answer: () => true };
+	assertBlocked(await handler(ALLOWED_CALL, dialogContext(ROOT, dialog)), /another request/);
+	assert.equal(dialog.prompts.length, 0);
+});
+
+test("a deny keeps its reason without a request identifier", async () => {
+	const handler = await createStubHandler('{"decision":"deny","reason":"the stub denied the call"}');
+	assertBlocked(await handler(ALLOWED_CALL, context(ROOT, [])), /the stub denied the call/);
+});
+
+test("an unreadable broker answer blocks the call", async () => {
+	const handler = await createStubHandler("no decision");
+	assertBlocked(await handler(ALLOWED_CALL, context(ROOT, [])), /no readable decision/);
+});
+
+test("a broker that fails blocks the call with its error", async () => {
+	const handler = await createStubHandler("", 'raise SystemExit("the stub broker failed")\n');
+	assertBlocked(await handler(ALLOWED_CALL, context(ROOT, [])), /the stub broker failed/);
+});
+
+test("a broker without a pin blocks the call", async () => {
+	const repository = createRepository();
+	process.env.PI_BROKER_STATE = createFixtureDirectory(tmpdir(), "pi-broker-test-");
+	const handler = registerExtension().handlers.get("tool_call");
+	assert.ok(handler);
+	assertBlocked(await handler(ALLOWED_CALL, context(repository, [])), /pin/);
+});
+
+test("an interpreter outside the fixed names blocks the call", async () => {
+	const repository = createRepository();
+	pinBroker();
+	const handler = registerExtension().handlers.get("tool_call");
+	assert.ok(handler);
+	for (const value of [process.execPath, "node", "./python", "python "]) {
+		await withEnvironment({ PI_POLICY_PYTHON: value }, async () => {
+			assertBlocked(await handler(ALLOWED_CALL, context(repository, [])), /PI_POLICY_PYTHON/);
+		});
+	}
+	assert.equal(existsSync(join(process.env.PI_BROKER_STATE ?? "", "decisions.jsonl")), false);
+});
+
+test("an interpreter below the repository never runs the broker", async () => {
+	const repository = createRepository();
+	pinBroker();
+	const handler = registerExtension().handlers.get("tool_call");
+	assert.ok(handler);
+	const planted = createBrokenInterpreters(STAGING);
+	for (const directory of [planted, relative(ROOT, planted)]) {
+		await withEnvironment(prependPath(directory), async () => {
+			assert.equal(await handler(ALLOWED_CALL, context(repository, [])), undefined);
+		});
+	}
+	assert.deepEqual(summarizeRecords(), [
+		["bash", "allow"],
+		["bash", "allow"],
+	]);
+});
+
+test("a path without an interpreter blocks the call", async () => {
+	const handler = await createStubHandler(`{"decision":"allow","requestId":"${REQUEST_ID_MARK}"}`);
+	await withEnvironment({ PATH: createFixtureDirectory(tmpdir(), "pi-empty-path-") }, async () => {
+		assertBlocked(await handler(ALLOWED_CALL, context(ROOT, [])), /no Python interpreter/);
+	});
 });

@@ -70,6 +70,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MAX_REQUEST_BYTES = 65536
 MAX_REASON_CHARACTERS = 512
+MAX_IDENTIFIER_CHARACTERS = 128
+REQUEST_IDENTIFIER_FIELD = "requestId"
 MAX_CONTEXT_CHARACTERS = 8192
 MAX_AUDIT_LINE_BYTES = 65536
 # Every decision reads the whole current log under the decision lock. The
@@ -690,6 +692,23 @@ def validate_request(request: dict) -> dict:
     return validated
 
 
+def read_identifier(request: dict) -> dict:
+    """Return the answer fields that name the request.
+
+    The client matches an answer to its own request through this value. The
+    digest of a validated request excludes it. A repeated request keeps its
+    digest. A request without the field gets an answer without it.
+    """
+    if REQUEST_IDENTIFIER_FIELD not in request:
+        return {}
+    identifier = request[REQUEST_IDENTIFIER_FIELD]
+    if not isinstance(identifier, str) or not identifier.isascii() \
+            or not identifier.isprintable() \
+            or not 0 < len(identifier) <= MAX_IDENTIFIER_CHARACTERS:
+        raise ValueError("the request identifier is malformed")
+    return {REQUEST_IDENTIFIER_FIELD: identifier}
+
+
 def load_adapter(snapshot: Path):
     """Return the adapter module loaded from one verified snapshot."""
     adapter = snapshot / ADAPTER_PATH
@@ -911,14 +930,19 @@ def decide_command(request: dict) -> int:
         # the operator sees the integrity failure first.
         return record_denial(directory, request, failure)
     validated = validate_request(request)
+    identifier = read_identifier(request)
     snapshot = snapshot_path(directory, pin["commit"])
     outcome = decide(validated, snapshot)
     return report_decision(directory, request_digest(validated),
-                           validated.get("tool", "session"), outcome)
+                           validated.get("tool", "session"), outcome, identifier)
 
 
-def report_decision(directory: Path, digest: str, tool: str, outcome: tuple) -> int:
-    """Record one decision in the audit log, print it, and return the exit code."""
+def report_decision(directory: Path, digest: str, tool: str, outcome: tuple,
+                    identifier: dict | None = None) -> int:
+    """Record one decision in the audit log, print it, and return the exit code.
+
+    `identifier` holds the answer fields that name the request.
+    """
     decision, reason, context, warning = outcome
     record = {
         "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -933,7 +957,7 @@ def report_decision(directory: Path, digest: str, tool: str, outcome: tuple) -> 
     print(json.dumps({"decision": decision, "reason": reason[:MAX_REASON_CHARACTERS],
                       "context": context[:MAX_CONTEXT_CHARACTERS],
                       "warning": warning[:MAX_CONTEXT_CHARACTERS],
-                      "record": record["request"]}))
+                      "record": record["request"], **(identifier or {})}))
     return 0 if decision in ("allow", "ask") else 2
 
 

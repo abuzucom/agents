@@ -92,7 +92,7 @@ events. Register the check when Antigravity exposes an event after a reply.
 Pi runs repository gates through `broker/pi_broker.py` and
 `hooks/pi_client_gate.py`. The extension in `integrations/pi/` is a pinned
 copy of `abuzucom/pi-neapple-pizza` commit
-`032a371f976e781a566a70b54ed0d942d04e5086`. It subscribes to
+`1e7089bf05aef3025b1907d2a49b9f2fabea6c3b`. It subscribes to
 `session_start` and `tool_call` only. The broker log
 `decisions.jsonl` records the tool name, decision, and reason of each call.
 It holds no tool output.

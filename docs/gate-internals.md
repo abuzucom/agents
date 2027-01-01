@@ -100,14 +100,12 @@ and Antigravity expose neither to hooks.
 Run pi through its extension with `broker/pi_broker.py`. This repository
 ships a pinned copy of the extension under `integrations/pi/`. The copy
 comes from `abuzucom/pi-neapple-pizza` at commit
-`032a371f976e781a566a70b54ed0d942d04e5086`. `integrations/pi/pin.json` names
+`1e7089bf05aef3025b1907d2a49b9f2fabea6c3b`. `integrations/pi/pin.json` names
 that commit and the SHA-256 digest of each extension file.
 `scripts/check_pi_extension_pin.py` fails when a file below
 `integrations/pi/` is extra, missing, or changed. CI runs it and runs
 `node --test integrations/pi/agents-gate.test.ts` on Linux, macOS, and
-Windows. The pinned files keep the source text byte for byte. The pinned
-README and docstring still say that the repository adopts no `.pi`
-directory. That text predates `.pi/settings.json`.
+Windows. The pinned files keep the source text byte for byte.
 
 The extension lives in both repositories. A change to it lands in both. A
 change made here goes to `abuzucom/pi-neapple-pizza`. A change made there
@@ -132,9 +130,20 @@ pinned chain. A change to that format needs a matching change in both
 repositories. `broker/` ships in this repository but sits outside the
 shared file set. An adopter copies `broker/` with the extension. The broker
 pin covers the gate closure, and `GATE_PATHS` includes `integrations/pi`.
-The broker snapshot therefore holds the extension files. The extension
-shows a consent dialog for an ask. The dialog names the tool, the directory,
-and the arguments. After an accept the extension asks the broker again. A deny
+The broker snapshot therefore holds the extension files.
+
+The extension sends a fresh `requestId` with each request. The broker returns
+it with the decision. The extension blocks an allow or an ask that does not
+return it. A change to one side alone blocks each allowed pi call.
+
+The extension runs the first `python` on the path outside this repository.
+`PI_POLICY_PYTHON` accepts `python` and `python3`. Any other value blocks each
+call. Run `python broker/pi_broker.py pin` with that same interpreter. Another
+Python version writes other bytecode. Every decision then denies. The search
+skips a virtual environment inside this repository.
+
+The extension shows a consent dialog for an ask. The dialog names the tool,
+the directory, and the arguments. After an accept the extension asks the broker again. A deny
 or a changed request blocks the act. Only the pi terminal interface accepts an
 act. RPC mode and sessions without an interface block it. A shell command that
 does not fit the dialog blocks too. The bare `hooks/pi_client_gate.py` command has
