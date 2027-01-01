@@ -127,6 +127,22 @@ def _expand_env_split(tokens: list, index: int):
 
 def strip_prefixes(tokens: list) -> tuple:
     """Return executable tokens, assignments, and complete prefix parsing."""
+    executable, assignments, complete, _prefix = _split_prefixes(tokens)
+    return executable, assignments, complete
+
+
+def prefix_tokens(tokens: list) -> list:
+    """Return the tokens that run before the executable of one segment.
+
+    env -S replaces its operand with several words. A length comparison of
+    the segment and its executable therefore cannot locate the prefix.
+    """
+    return _split_prefixes(tokens)[-1]
+
+
+def _split_prefixes(tokens: list) -> tuple:
+    """Return (executable tokens, assignments, complete, prefix tokens)."""
+    consumed = []
     index = 0
     wrapper = ""
     wrapper_index = -1
@@ -148,8 +164,9 @@ def strip_prefixes(tokens: list) -> tuple:
             continue
         expanded, complete = _expand_env_split(tokens, index) if wrapper == "env" else (None, True)
         if expanded is not None:
+            consumed.extend(tokens[:index])
             if not complete:
-                return [], assignments, False
+                return [], assignments, False, consumed
             tokens = expanded
             index = 0
             wrapper = ""
@@ -164,8 +181,8 @@ def strip_prefixes(tokens: list) -> tuple:
     if index >= len(tokens) and wrapper_index >= 0:
         # A wrapper with no program runs itself: a bare `env` prints the
         # whole environment.
-        return [tokens[wrapper_index]], assignments, True
-    return tokens[index:], assignments, True
+        return [tokens[wrapper_index]], assignments, True, consumed + tokens[:-1]
+    return tokens[index:], assignments, True, consumed + tokens[:index]
 
 
 def is_process_substitution(token: str) -> bool:

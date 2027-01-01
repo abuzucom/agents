@@ -204,7 +204,7 @@ def _xargs_verdict(original: list, executable: list) -> tuple:
     check as a bare `rm` with no operands. The operands arrive on standard
     input at run time. Only the xargs view of the segment shows that input.
     """
-    prefix = original[:len(original) - len(executable)]
+    prefix = bash_parser.prefix_tokens(original)
     if not any(os.path.basename(token).lower() == "xargs" for token in prefix):
         return "", ""
     return core.mass_operation_verdict("xargs", executable)
@@ -297,7 +297,7 @@ def _program_verdict(tokens: list, redirects: list,
                       core.protected_write_verdict(
                           program, args, redirects, _CWD[0], environment),
                       core.cmd_delete_verdict(program, args),
-                      core.test_write_verdict(program, args, redirects)):
+                      core.test_write_verdict(program, args, redirects, _CWD[0])):
         verdict = core.strongest(verdict, candidate)
     if verdict[0]:
         return verdict

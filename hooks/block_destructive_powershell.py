@@ -309,7 +309,7 @@ def _program_verdict(tokens: list, redirects: list, depth: int) -> tuple:
                       core.protected_write_verdict(
                           program, args, redirects, _CWD[0]),
                       core.cmd_delete_verdict(program, args),
-                      core.test_write_verdict(program, args, redirects)):
+                      core.test_write_verdict(program, args, redirects, _CWD[0])):
         verdict = core.strongest(verdict, candidate)
     return verdict
 

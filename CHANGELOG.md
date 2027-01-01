@@ -14,6 +14,27 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.96.6] (2027-01-01)
+
+### Fixed
+- The shared Git verdict reads option spellings the way Git reads them. Only
+  an exact leading control flag marks an operation in progress. The clean
+  check tells a dry-run option from an exclude pattern. A `git grep` that
+  starts a program asks for consent. Plan mode and stable branches deny it.
+  `tests/test_git_option_verdict_gaps.py` backs the fix.
+- The shell gates see every file that `cp`, `mv`, `tee`, and `sed` write. A
+  copy into a directory counts as a write to each file below it. A copy or
+  move into a test directory now asks for consent, for a new file as well.
+  `tests/test_write_target_operands.py` backs the fix.
+- The `git apply` check decodes quoted header names and ignores header
+  timestamps. A name that the gate cannot decode denies.
+  `tests/test_git_apply_header_names.py` backs the fix.
+- The wrapper checks read every word before an `env -S` expansion.
+  `tests/test_env_split_prefix.py` backs the fix.
+- Repository discovery stops at a directory that is itself a Git directory.
+  The gates then read the config and the branch of that directory.
+  `tests/test_bare_repository_config.py` backs the fix.
+
 ## [2.96.5] (2026-12-31)
 
 ### Fixed
