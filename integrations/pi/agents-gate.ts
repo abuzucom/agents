@@ -19,15 +19,22 @@
  * and the request did not change. The log records each ask and holds no
  * record of the answer.
  *
- * Load the extension without a project resource directory:
+ * Each request carries a fresh identifier. An allow or an ask counts only when
+ * the broker returns that identifier.
+ *
+ * Load the extension by path:
  *
  *     pi -e integrations/pi/agents-gate.ts
  *
- * The repository does not adopt a `.pi` directory, so the extension ships in
- * the repository tree and the operator names it on the command line.
+ * A checkout can also list the extension in `.pi/settings.json`. pi then loads
+ * it without `-e` after the operator trusts the project. An untrusted project
+ * and a session with `--no-approve` or `--no-extensions` skip that entry. Such
+ * a session runs no pi gate unless `-e` names the extension.
  */
 import { spawn } from "node:child_process";
-import { dirname, join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { accessSync, constants, lstatSync, realpathSync, statSync } from "node:fs";
+import { delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type {
 	ExtensionAPI,
@@ -42,6 +49,9 @@ const BROKER_TIMEOUT_MS = 120000;
 const MAX_OUTPUT_CHARACTERS = 1048576;
 const MAX_DIAGNOSTIC_CHARACTERS = 4096;
 const DEFAULT_PYTHON = "python";
+const PYTHON_NAMES: ReadonlySet<string> = new Set([DEFAULT_PYTHON, "python3"]);
+const IS_WINDOWS = process.platform === "win32";
+const EXECUTABLE_SUFFIX = IS_WINDOWS ? ".exe" : "";
 const MAX_DISPLAY_CHARACTERS = 2000;
 const MAX_ARGUMENT_CHARACTERS = 4000;
 const MAX_ARGUMENT_LINES = 60;
@@ -60,6 +70,7 @@ export interface BrokerDecision {
 	warning?: string;
 	approval?: string;
 	record?: string;
+	requestId?: string;
 }
 
 interface PolicyRequest extends Record<string, unknown> {
@@ -68,8 +79,60 @@ interface PolicyRequest extends Record<string, unknown> {
 	cwd: string;
 }
 
-function pythonExecutable(): string {
-	return process.env.PI_POLICY_PYTHON || DEFAULT_PYTHON;
+/** Return whether a path is this repository or sits below it. */
+function isBelowRoot(path: string): boolean {
+	const offset = relative(realpathSync(ROOT), realpathSync(path));
+	return offset === "" || (offset !== ".." && !offset.startsWith(`..${sep}`) && !isAbsolute(offset));
+}
+
+/** Return whether a path names a file that the operating system can start. */
+function isExecutableFile(path: string): boolean {
+	try {
+		if (IS_WINDOWS) {
+			// Node cannot follow the alias that a Microsoft Store Python installs.
+			return !lstatSync(path).isDirectory();
+		}
+		accessSync(path, constants.X_OK);
+		return statSync(path).isFile();
+	} catch {
+		// An absent or unreadable entry names no interpreter.
+		return false;
+	}
+}
+
+/** Return whether one search directory can hold a trusted interpreter. */
+function isTrustedDirectory(directory: string): boolean {
+	if (!isAbsolute(directory)) {
+		return false;
+	}
+	try {
+		return !isBelowRoot(directory);
+	} catch {
+		// An absent directory holds no interpreter.
+		return false;
+	}
+}
+
+/**
+ * Return the absolute path of the Python interpreter that runs the broker.
+ *
+ * `PI_POLICY_PYTHON` selects one of the fixed names and never a path. The
+ * search skips relative entries and entries below the repository, because a
+ * tool call can write there. The operating system search would also read the
+ * broker working directory. The operator owns the remaining path entries.
+ */
+function findPython(): string {
+	const name = process.env.PI_POLICY_PYTHON || DEFAULT_PYTHON;
+	if (!PYTHON_NAMES.has(name)) {
+		throw new Error(`PI_POLICY_PYTHON must name ${[...PYTHON_NAMES].join(" or ")}. Unset it or correct it`);
+	}
+	for (const directory of (process.env.PATH ?? "").split(delimiter)) {
+		const candidate = join(directory, `${name}${EXECUTABLE_SUFFIX}`);
+		if (isTrustedDirectory(directory) && isExecutableFile(candidate)) {
+			return candidate;
+		}
+	}
+	throw new Error(`the path holds no Python interpreter named ${name} outside the repository`);
 }
 
 /**
@@ -81,8 +144,16 @@ function pythonExecutable(): string {
  * cannot clear must not reach the operating system.
  */
 export function runBroker(command: "decide" | "approve", request: Record<string, unknown>): Promise<BrokerDecision> {
+	let python: string;
+	try {
+		python = findPython();
+	} catch (error) {
+		const detail = error instanceof Error ? error.message : String(error);
+		return Promise.resolve({ decision: "deny", reason: `the policy broker could not run: ${detail}` });
+	}
+	const requestId = randomUUID();
 	return new Promise<BrokerDecision>((resolve) => {
-		const child = spawn(pythonExecutable(), ["-E", "-s", BROKER_SCRIPT, command], {
+		const child = spawn(python, ["-E", "-s", BROKER_SCRIPT, command], {
 			cwd: ROOT,
 			stdio: ["pipe", "pipe", "pipe"],
 		});
@@ -129,12 +200,12 @@ export function runBroker(command: "decide" | "approve", request: Record<string,
 				});
 				return;
 			}
-			finish(parsed);
+			finish(matchRequest(parsed, requestId));
 		});
 		child.stdin.on("error", () => {
 			// The broker can exit before reading the request.
 		});
-		child.stdin.end(JSON.stringify(request));
+		child.stdin.end(JSON.stringify({ ...request, requestId }));
 	});
 }
 
@@ -157,6 +228,22 @@ function parseDecision(stdout: string): BrokerDecision | undefined {
 		return undefined;
 	}
 	return candidate;
+}
+
+/**
+ * Return the decision, or a deny when it answers another request.
+ *
+ * A deny passes without an identifier. It blocks the call either way, and its
+ * reason names the failure.
+ */
+function matchRequest(decision: BrokerDecision, requestId: string): BrokerDecision {
+	if (decision.decision === "deny" || decision.requestId === requestId) {
+		return decision;
+	}
+	return {
+		decision: "deny",
+		reason: "the policy broker answered another request. Update the broker and the extension together",
+	};
 }
 
 function denialText(decision: BrokerDecision): string {

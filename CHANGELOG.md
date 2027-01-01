@@ -14,6 +14,25 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.96.6] (2027-01-01)
+
+### Security
+- The pi extension in `integrations/pi/` selects the broker interpreter by a
+  fixed name. `PI_POLICY_PYTHON` accepts `python` and `python3`. Any other
+  value blocks each call. The search skips relative `PATH` entries and
+  entries below the repository.
+- `broker/pi_broker.py` returns the `requestId` of a request with its decision.
+  The extension sends a fresh value with each request. It blocks an allow or
+  an ask that does not return that value.
+  `tests/test_pi_broker_request_identifier.py` backs the broker change.
+  `integrations/pi/agents-gate.test.ts` backs the extension change.
+
+### Changed
+- The extension copy comes from `abuzucom/pi-neapple-pizza` commit
+  `1e7089bf05aef3025b1907d2a49b9f2fabea6c3b`. Its README describes
+  `.pi/settings.json`, project trust, `--no-approve`, and `--no-extensions`.
+  Its test reads the broker record and covers broker failures.
+
 ## [2.96.5] (2026-12-31)
 
 ### Fixed
