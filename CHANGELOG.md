@@ -17,8 +17,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [2.96.6] (2027-01-01)
 
 ### Fixed
-- The shared Git verdict reads option spellings the way Git reads them. Only
-  an exact leading control flag marks an operation in progress. The clean
+- The shared Git verdict follows the option spelling rules of Git. Only an
+  exact leading control flag marks an operation in progress. The clean
   check tells a dry-run option from an exclude pattern. A `git grep` that
   starts a program asks for consent. Plan mode and stable branches deny it.
   `tests/test_git_option_verdict_gaps.py` backs the fix.
@@ -32,8 +32,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The wrapper checks read every word before an `env -S` expansion.
   `tests/test_env_split_prefix.py` backs the fix.
 - Repository discovery stops at a directory that is itself a Git directory.
-  The gates then read the config and the branch of that directory.
-  `tests/test_bare_repository_config.py` backs the fix.
+  The gates then read the config and the branch of that directory. The check
+  validates HEAD, objects, and refs as Git does. A Git read that sets
+  `GIT_OBJECT_DIRECTORY` asks for consent.
+  `tests/test_bare_repository_config.py` and
+  `tests/test_git_directory_validation.py` back the fix.
+- The Git argument parsers recognize every option end marker that Git
+  recognizes. `tests/test_option_end_marker.py` backs the fix.
+- `tests/test_gate_option_edges.py` covers the less common option spellings.
 
 ## [2.96.5] (2026-12-31)
 

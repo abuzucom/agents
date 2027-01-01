@@ -1042,6 +1042,8 @@ def _git_branch_verdict(rest: list) -> tuple:
     return "", ""
 
 
+# Git reads every word after either marker as an operand.
+OPTION_END_MARKERS = frozenset({"--", "--end-of-options"})
 CLEAN_PATTERN_FLAG = "e"
 CLEAN_REPORT_FLAG = "n"
 
@@ -1050,11 +1052,11 @@ def _clean_only_reports(rest: list) -> bool:
     """Return True when the last dry-run option of a git clean turns it on.
 
     An exclude pattern can look like a flag. The scan skips each pattern and
-    stops at `--`, because Git reads no option after it.
+    stops at an end marker, because Git reads no option after it.
     """
     reports = False
     index = 0
-    while index < len(rest) and rest[index] != "--":
+    while index < len(rest) and rest[index] not in OPTION_END_MARKERS:
         token = rest[index]
         index += 1
         if is_short_group(token):
@@ -1652,7 +1654,7 @@ def _split_preview_arguments(rest: list, value_options: frozenset) -> tuple:
     index = 0
     while index < len(rest):
         token = rest[index]
-        if token == "--":
+        if token in OPTION_END_MARKERS:
             operands.extend(rest[index + 1:])
             break
         name, separator, value = token.partition("=")
@@ -4708,17 +4710,41 @@ def _dot_git_status(dot_git: str) -> str:
     return DOT_GIT_PRESENT
 
 
+# Git reads this many HEAD bytes to decide whether a directory is a repository.
+HEAD_CHECK_BYTES = 256
+# A symbolic ref below refs/, or a full object ID of either hash length.
+HEAD_CONTENT = re.compile(rb"ref:\s*refs/|[0-9a-fA-F]{40}")
+
+
+def _has_valid_head(path: str) -> bool:
+    """Return True when the HEAD entry of `path` passes Git's repository check."""
+    head = os.path.join(path, "HEAD")
+    try:
+        if os.path.islink(head) and os.readlink(head).startswith("refs/"):
+            return True
+        # A FIFO would block the open, so only a regular file counts.
+        if not stat.S_ISREG(os.stat(head).st_mode):
+            return False
+        with open(head, "rb") as handle:
+            return bool(HEAD_CONTENT.match(handle.read(HEAD_CHECK_BYTES)))
+    except OSError:
+        return False
+
+
 def _is_git_directory(path: str) -> bool:
     """Return True when Git accepts `path` itself as a Git directory.
 
     A linked worktree directory keeps its objects and refs in the directory
-    that its commondir file names.
+    that its commondir file names. An unreadable commondir counts as a Git
+    directory, so the config read that follows fails closed.
     """
-    if not os.path.lexists(os.path.join(path, "HEAD")):
+    if not _has_valid_head(path):
         return False
-    if os.path.lexists(os.path.join(path, "commondir")):
+    common = _read_gitdir_pointer(os.path.join(path, "commondir"), "")
+    if common is None:
         return True
-    return all(os.path.isdir(os.path.join(path, name)) for name in ("objects", "refs"))
+    store = os.path.join(path, common)
+    return all(os.path.isdir(os.path.join(store, name)) for name in ("objects", "refs"))
 
 
 def _discover_dot_git(cwd: str) -> tuple:
@@ -4873,6 +4899,7 @@ def is_relevant_git_environment(name: str) -> bool:
         "GIT_CONFIG_GLOBAL", "GIT_CONFIG_LOCAL", "GIT_CONFIG_WORKTREE",
         "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_AUTHOR_NAME",
         "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL",
+        "GIT_OBJECT_DIRECTORY",
     } or name.startswith("GIT_CONFIG_KEY_")
         or name.startswith("GIT_CONFIG_VALUE_"))
 
@@ -4908,6 +4935,8 @@ def git_read_verdict(args: list, cwd: str, assignments: list) -> tuple:
     environment = _git_environment(assignments)
     if "GIT_CONFIG_PARAMETERS" in environment:
         return "ask", "GIT_CONFIG_PARAMETERS cannot be inspected safely"
+    if "GIT_OBJECT_DIRECTORY" in environment:
+        return "ask", "GIT_OBJECT_DIRECTORY changes which directory Git accepts as a repository"
     state, reason = _git_global_state(args, cwd, environment)
     if state is None:
         return "ask", reason
