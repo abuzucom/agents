@@ -29,12 +29,15 @@ FIRST_BYTES = b"export const version = 1;\n"
 SECOND_BYTES = b"export const version = 2;\n"
 ABSENT_COMMIT = "0" * 40
 GIT_TIMEOUT_SECONDS = 60
+# A limit in the past expires before any Git command can finish.
+EXPIRED_TIMEOUT_SECONDS = -1
 
 
 def run_git(repository: Path, *arguments: str) -> str:
     """Run one Git command in a fixture repository and return its output."""
     environment = {key: value for key, value in os.environ.items()
                    if not key.startswith("GIT_")}
+    environment.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
     identity = ("-c", "user.name=Test User", "-c", "user.email=test@example.com",
                 "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false")
     result = subprocess.run(["git", *identity, *arguments], cwd=repository, env=environment,
@@ -77,11 +80,20 @@ class SourceFixtureTest(unittest.TestCase):
         """Return the problems of the current pin against the fixture source."""
         return check_pi_extension_source.find_source_problems(self.root, self.source.as_uri())
 
-    def assert_one_problem(self, text: str) -> None:
-        """Require exactly one problem that holds the text."""
+    def assert_one_problem(self, *texts: str) -> None:
+        """Require exactly one problem that holds every text."""
         problems = self.find_problems()
         self.assertEqual(len(problems), 1, problems)
-        self.assertIn(text, problems[0])
+        for text in texts:
+            self.assertIn(text, problems[0])
+
+    def assert_git_failure(self) -> None:
+        """Require one problem that names the source and a failed exit code."""
+        self.assert_one_problem(check_pi_extension_source.SOURCE_REPOSITORY,
+                                "Check that Git runs")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(
+                check_pi_extension_source.main(["--root", str(self.root)]), 1)
 
     def test_main_commit_passes(self) -> None:
         self.write_pin(self.second_commit, {EXTENSION_NAME: SECOND_BYTES})
@@ -93,7 +105,7 @@ class SourceFixtureTest(unittest.TestCase):
 
     def test_other_digest_fails(self) -> None:
         self.write_pin(self.first_commit, {EXTENSION_NAME: SECOND_BYTES})
-        self.assert_one_problem(EXTENSION_NAME)
+        self.assert_one_problem(EXTENSION_NAME, "has another SHA-256 digest")
 
     def test_absent_commit_fails(self) -> None:
         self.write_pin(ABSENT_COMMIT, {EXTENSION_NAME: SECOND_BYTES})
@@ -108,12 +120,32 @@ class SourceFixtureTest(unittest.TestCase):
     def test_file_missing_from_commit_fails(self) -> None:
         self.write_pin(self.second_commit,
                        {EXTENSION_NAME: SECOND_BYTES, "extra.ts": b"export {};\n"})
-        self.assert_one_problem("extra.ts")
+        self.assert_one_problem("extra.ts", "could not read")
 
     def test_unreachable_source_fails(self) -> None:
         self.write_pin(self.second_commit, {EXTENSION_NAME: SECOND_BYTES})
         self.source.rename(self.source.with_name("moved"))
         self.assert_one_problem("fetch")
+
+    def test_missing_git_fails(self) -> None:
+        self.write_pin(self.second_commit, {EXTENSION_NAME: SECOND_BYTES})
+        with mock.patch.dict(os.environ, {"PATH": str(self.root)}):
+            self.assert_git_failure()
+
+    def test_hanging_git_fails(self) -> None:
+        self.write_pin(self.second_commit, {EXTENSION_NAME: SECOND_BYTES})
+        with mock.patch.object(check_pi_extension_source, "GIT_TIMEOUT_SECONDS",
+                               EXPIRED_TIMEOUT_SECONDS):
+            self.assert_one_problem("timed out")
+            self.assert_git_failure()
+
+    def test_manifest_read_once(self) -> None:
+        self.write_pin(self.second_commit, {EXTENSION_NAME: SECOND_BYTES})
+        with mock.patch.object(Path, "read_text", autospec=True,
+                               side_effect=Path.read_text) as read_text:
+            self.assertEqual(self.find_problems(), [])
+        manifest = self.root / EXTENSION_DIRECTORY / "pin.json"
+        self.assertEqual([call.args[0] for call in read_text.call_args_list], [manifest])
 
     def test_malformed_manifest_fails(self) -> None:
         (self.root / EXTENSION_DIRECTORY / "pin.json").write_text("{", encoding="utf-8")
@@ -141,6 +173,26 @@ class SourceFixtureTest(unittest.TestCase):
             passed = check_pi_extension_source.main(["--root", str(self.root)])
         self.assertEqual((failed, passed), (1, 0))
         self.assertIn(EXTENSION_NAME, output.getvalue())
+
+
+class FailureTextTest(unittest.TestCase):
+    """The error text of a Git command stays short and printable."""
+
+    def describe(self, stderr: bytes) -> str:
+        """Return the failure text for one Git error output."""
+        result = subprocess.CompletedProcess(["git"], 1, b"", stderr)
+        return check_pi_extension_source.describe_failure(result)
+
+    def test_control_characters_removed(self) -> None:
+        self.assertEqual(self.describe(b"fatal:\r\n  \x1b[31mno\x00 access\x07\n"),
+                         "fatal: [31mno access")
+
+    def test_long_text_truncated(self) -> None:
+        limit = check_pi_extension_source.MAX_DIAGNOSTIC_CHARACTERS
+        self.assertEqual(self.describe(b"x" * (limit + 1)), "x" * limit)
+
+    def test_invalid_bytes_decoded(self) -> None:
+        self.assertEqual(self.describe(b"fatal \xff"), "fatal \ufffd")
 
 
 class SourceWiringTest(unittest.TestCase):

@@ -17,7 +17,6 @@ including a failed fetch. Exit 2 on a usage error.
 """
 import argparse
 import hashlib
-import json
 import os
 import subprocess
 import sys
@@ -26,10 +25,12 @@ from pathlib import Path
 
 try:
     from scripts.check_pi_extension_pin import (
-        EXTENSION_DIRECTORY, MANIFEST_NAME, SOURCE_REPOSITORY, read_manifest)
+        EXTENSION_DIRECTORY, MANIFEST_NAME, SOURCE_REPOSITORY, load_manifest,
+        validate_manifest)
 except ImportError:
     from check_pi_extension_pin import (
-        EXTENSION_DIRECTORY, MANIFEST_NAME, SOURCE_REPOSITORY, read_manifest)
+        EXTENSION_DIRECTORY, MANIFEST_NAME, SOURCE_REPOSITORY, load_manifest,
+        validate_manifest)
 
 SOURCE_URL = f"https://github.com/{SOURCE_REPOSITORY}"
 SOURCE_BRANCH = "refs/heads/main"
@@ -108,11 +109,13 @@ def compare_source(repository: Path, commit: str, pinned: dict) -> list:
 def find_source_problems(root: Path, url: str) -> list:
     """Return every mismatch between the pin below `root` and the source at `url`."""
     directory = root / EXTENSION_DIRECTORY
-    pinned, problems = read_manifest(directory)
+    manifest, problems = load_manifest(directory)
     if problems:
         return problems
-    # read_manifest has already required a full commit ID in this document.
-    manifest = json.loads((directory / MANIFEST_NAME).read_text(encoding="utf-8"))
+    pinned, problems = validate_manifest(manifest, directory / MANIFEST_NAME)
+    if problems:
+        return problems
+    # validate_manifest has already required a full commit ID in this document.
     commit = manifest["source"]["commit"]
     with tempfile.TemporaryDirectory(prefix="pi-extension-source-") as scratch:
         repository = Path(scratch)

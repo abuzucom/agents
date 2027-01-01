@@ -14,6 +14,16 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.97.1] (2027-01-01)
+
+### Fixed
+- `scripts/check_pi_extension_source.py` reads `pin.json` once. The pinned
+  commit and the pinned digests come from the same bytes.
+  `tests/test_check_pi_extension_source.py` covers a missing Git, an expired
+  Git command, and the bounded error text. Its fixtures ignore the Git
+  configuration of the machine. The digest case and the absent file case
+  check the reported reason.
+
 ## [2.97.0] (2026-12-31)
 
 ### Added

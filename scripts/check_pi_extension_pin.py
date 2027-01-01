@@ -38,8 +38,8 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def read_manifest(directory: Path) -> tuple:
-    """Return (file digests, problems) read from the pin manifest."""
+def load_manifest(directory: Path) -> tuple:
+    """Return (parsed document, problems) of the pin manifest."""
     path = directory / MANIFEST_NAME
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
@@ -48,7 +48,15 @@ def read_manifest(directory: Path) -> tuple:
                     "from the pinned commit"]
     if not isinstance(document, dict):
         return {}, [f"{path.as_posix()} holds no JSON object. Restore it from the pinned commit"]
-    return validate_manifest(document, path)
+    return document, []
+
+
+def read_manifest(directory: Path) -> tuple:
+    """Return (file digests, problems) read from the pin manifest."""
+    document, problems = load_manifest(directory)
+    if problems:
+        return {}, problems
+    return validate_manifest(document, directory / MANIFEST_NAME)
 
 
 def validate_manifest(document: dict, path: Path) -> tuple:
