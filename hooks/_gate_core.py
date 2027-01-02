@@ -981,6 +981,32 @@ def _alias_expansion_verdict(subcommand: str, rest: list, cwd: str, alias_chain:
                        alias_chain=alias_chain + (subcommand.lower(),))
 
 
+GREP_PAGER_FLAG = "O"
+# Each of these git grep flags takes the rest of its short group as a value.
+GREP_VALUE_FLAGS = frozenset("efmABC")
+GREP_PAGER_REASON = ("git grep with a pager option starts the named program on every "
+                     "matching file")
+
+
+def grep_starts_program(rest: list) -> bool:
+    """Return True when a git grep argument list names a program to open files in.
+
+    A pattern after `-e` can be `--`, so the scan reads every token. A path
+    that looks like the option only over-asks.
+    """
+    for token in rest:
+        if long_option_matches(token, "--open-files-in-pager"):
+            return True
+        if not is_short_group(token):
+            continue
+        for flag in token[1:]:
+            if flag == GREP_PAGER_FLAG:
+                return True
+            if flag in GREP_VALUE_FLAGS:
+                break
+    return False
+
+
 def _git_resolution_verdict(subcommand: str, rest: list, args: list,
                             cwd: str, environment: list,
                             alias_chain: tuple = ()) -> tuple:
@@ -992,6 +1018,8 @@ def _git_resolution_verdict(subcommand: str, rest: list, args: list,
     if not subcommand or is_ambiguous(subcommand):
         return "ask", ("git with an unresolved subcommand: the gate cannot "
                        "tell what this runs")
+    if subcommand == "grep" and grep_starts_program(rest):
+        return "ask", GREP_PAGER_REASON
     if subcommand in READ_VERDICT_SUBCOMMANDS:
         return git_read_verdict(args, cwd, environment)
     if subcommand in KNOWN_SUBCOMMANDS:
@@ -1014,11 +1042,39 @@ def _git_branch_verdict(rest: list) -> tuple:
     return "", ""
 
 
+# Git reads every word after either marker as an operand.
+OPTION_END_MARKERS = frozenset({"--", "--end-of-options"})
+CLEAN_PATTERN_FLAG = "e"
+CLEAN_REPORT_FLAG = "n"
+
+
+def _clean_only_reports(rest: list) -> bool:
+    """Return True when the last dry-run option of a git clean turns it on.
+
+    An exclude pattern can look like a flag. The scan skips each pattern and
+    stops at an end marker, because Git reads no option after it.
+    """
+    reports = False
+    index = 0
+    while index < len(rest) and rest[index] not in OPTION_END_MARKERS:
+        token = rest[index]
+        index += 1
+        if is_short_group(token):
+            flags, marker, pattern = token[1:].partition(CLEAN_PATTERN_FLAG)
+            reports = reports or CLEAN_REPORT_FLAG in flags
+            index += bool(marker and not pattern)
+        elif long_option_matches(token, "--exclude"):
+            index += "=" not in token
+        elif long_option_matches(token, "--dry-run"):
+            reports = True
+        elif long_option_matches(token, "--no-dry-run"):
+            reports = False
+    return reports
+
+
 def _git_clean_verdict(rest: list) -> tuple:
     """Return (decision, reason) for a git clean argument list."""
-    short_flags = "".join(token[1:] for token in rest if is_short_group(token))
-    if "n" in short_flags or any(
-            long_option_matches(token, "--dry-run") for token in rest):
+    if _clean_only_reports(rest):
         return "", ""
     return "ask", ("git clean removing untracked files, over a set "
                    "decided at run time")
@@ -1598,7 +1654,7 @@ def _split_preview_arguments(rest: list, value_options: frozenset) -> tuple:
     index = 0
     while index < len(rest):
         token = rest[index]
-        if token == "--":
+        if token in OPTION_END_MARKERS:
             operands.extend(rest[index + 1:])
             break
         name, separator, value = token.partition("=")
@@ -1615,9 +1671,14 @@ def _split_preview_arguments(rest: list, value_options: frozenset) -> tuple:
     return options, operands
 
 
-def _has_control_flag(options: list) -> bool:
-    """Return True for --abort, --continue, and the other in-progress controls."""
-    return any(_option_named(name, OPERATION_CONTROL_FLAGS) for name, _value in options)
+def _has_control_flag(options: list, operands: list) -> bool:
+    """Return True for --abort, --continue, and the other in-progress controls.
+
+    Only an exact leading flag with no operand counts. A prefix such as
+    `--edit` names an ordinary option. A later flag can be the value of an
+    abbreviated option before it.
+    """
+    return bool(options) and not operands and options[0][0] in OPERATION_CONTROL_FLAGS
 
 
 def _foreign_strategy(options: list) -> bool:
@@ -1774,7 +1835,7 @@ def _merge_preview(rest: list, open_context) -> tuple:
     would otherwise pass denies with the checked merge helper reason.
     """
     options, operands = _split_preview_arguments(rest, MERGE_VALUE_OPTIONS)
-    if _has_control_flag(options):
+    if _has_control_flag(options, operands):
         return "", ""
     if _foreign_strategy(options):
         return _unpreviewable("git merge", "with a strategy other than ort")
@@ -1813,8 +1874,8 @@ def _pull_preview(rest: list, _open_context) -> tuple:
     writes commits that the gate cannot read before the pull fetches them,
     so the gate file check cannot run on them.
     """
-    options, _operands = _split_preview_arguments(rest, frozenset())
-    if _has_control_flag(options):
+    options, operands = _split_preview_arguments(rest, frozenset())
+    if _has_control_flag(options, operands):
         return "", ""
     if "--ff-only" in rest:
         return "deny", PULL_UNVERIFIABLE_REASON
@@ -1824,7 +1885,7 @@ def _pull_preview(rest: list, _open_context) -> tuple:
 def _pick_preview(rest: list, open_context, label: str, reverse: bool) -> tuple:
     """Preview a cherry-pick or revert of exactly one commit onto HEAD."""
     options, operands = _split_preview_arguments(rest, PICK_VALUE_OPTIONS)
-    if _has_control_flag(options) or not operands:
+    if not operands:
         return "", ""
     if _foreign_strategy(options) or any(_option_named(name, ("-m", "--mainline"))
                                          for name, _value in options):
@@ -1872,7 +1933,7 @@ def _preview_rebase(open_context, upstream: str, branch: str, onto: str) -> tupl
 def _rebase_preview(rest: list, open_context) -> tuple:
     """Preview a rebase by replaying its commits. Interactive forms cannot be previewed."""
     options, operands = _split_preview_arguments(rest, REBASE_VALUE_OPTIONS)
-    if _has_control_flag(options):
+    if _has_control_flag(options, operands):
         return "", ""
     if _foreign_strategy(options) or any(_option_named(name, UNPREVIEWABLE_REBASE_OPTIONS)
                                          for name, _value in options):
@@ -1892,8 +1953,8 @@ def _rebase_preview(rest: list, open_context) -> tuple:
 
 def _am_preview(rest: list, _open_context) -> tuple:
     """Deny git am. Its patch application has no conflict preview."""
-    options, _operands = _split_preview_arguments(rest, frozenset())
-    if _has_control_flag(options):
+    options, operands = _split_preview_arguments(rest, frozenset())
+    if _has_control_flag(options, operands):
         return "", ""
     return "deny", AM_REASON
 
@@ -2256,21 +2317,77 @@ def _revision_context_verdict(subcommand: str, context: dict, parsed: tuple, cwd
     return _replacing_verdict(subcommand, context, inventory, commits)
 
 
+PATCH_NAME_QUOTE = '"'
+PATCH_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+# Git writes one byte as a backslash and three octal digits.
+PATCH_OCTAL_ESCAPE = re.compile(r"[0-3][0-7]{2}")
+PATCH_OCTAL_LENGTH = 3
+
+
+def _decode_quoted_name(text: str) -> tuple:
+    """Return (name, remaining text) for a leading Git C-style quoted name.
+
+    A missing closing quote or an unknown escape raises ValueError.
+    """
+    decoded = bytearray()
+    index = 1
+    while index < len(text):
+        character = text[index]
+        index += 1
+        if character == PATCH_NAME_QUOTE:
+            return decoded.decode("utf-8", errors="replace"), text[index:]
+        if character != "\\":
+            decoded.extend(character.encode("utf-8", errors="replace"))
+            continue
+        octal = PATCH_OCTAL_ESCAPE.match(text, index)
+        if octal:
+            decoded.append(int(octal.group(), 8))
+            index += PATCH_OCTAL_LENGTH
+            continue
+        escape = PATCH_ESCAPES.get(text[index:index + 1])
+        if escape is None:
+            raise ValueError("a quoted patch name holds an unknown escape")
+        decoded.append(escape)
+        index += 1
+    raise ValueError("a quoted patch name has no closing quote")
+
+
+def _patch_body_names(body: str, several: bool = False) -> list:
+    """Return every spelling Git can read as a name in one header body.
+
+    Git drops a timestamp after a traditional name. The part before the
+    first space or tab therefore counts beside the whole name. `several`
+    marks a header that lists space-separated names.
+    """
+    names = []
+    body = body.lstrip()
+    while body.startswith(PATCH_NAME_QUOTE):
+        name, body = _decode_quoted_name(body)
+        names.append(name)
+        body = body.lstrip()
+    if several:
+        return names + body.split(" ")
+    plain = body.split("\t", 1)[0]
+    return names + [plain, plain.split(" ", 1)[0]]
+
+
 def _patch_line_names(line: str) -> tuple:
     """Return (names, prefixed) for one patch header line, or ((), False)."""
     for header in APPLY_PREFIXED_HEADERS:
         if line.startswith(header):
-            body = line[len(header):]
-            names = body.split(" ") if header == "diff --git " else [body.split("\t", 1)[0]]
-            return tuple(names), True
+            several = header == "diff --git "
+            return tuple(_patch_body_names(line[len(header):], several)), True
     for header in APPLY_PLAIN_HEADERS:
         if line.startswith(header):
-            return (line[len(header):],), False
+            return tuple(_patch_body_names(line[len(header):])), False
     return (), False
 
 
 def _patch_targets(text: str) -> list:
-    """Return every file path that one unified or Git patch names at -p1."""
+    """Return every file path that one unified or Git patch names at -p1.
+
+    A quoted name that cannot be decoded raises ValueError.
+    """
     targets = []
     for line in text.splitlines():
         names, prefixed = _patch_line_names(line)
@@ -2279,7 +2396,7 @@ def _patch_targets(text: str) -> list:
             if not cleaned or cleaned == "/dev/null":
                 continue
             targets.append(cleaned.split("/", 1)[-1] if prefixed else cleaned)
-    return targets
+    return list(dict.fromkeys(targets))
 
 
 # Each patch target costs a path resolution. The bound keeps a crafted patch
@@ -2308,7 +2425,10 @@ def _apply_verdict(options: list, operands: list, cwd: str, inventory: tuple) ->
                 text = handle.read()
         except OSError:
             return _git_staging_reason("apply", "names a patch the gate cannot read")
-        targets = _patch_targets(text)
+        try:
+            targets = _patch_targets(text)
+        except ValueError:
+            return _git_staging_reason("apply", "names a patch path the gate cannot decode")
         if len(targets) > MAX_PATCH_TARGETS:
             return _git_staging_reason("apply", "names more patch targets than the gate "
                                                 "inspects")
@@ -2341,7 +2461,7 @@ def gate_revision_verdict(subcommand: str, rest: list, args: list, cwd: str = ""
         return "", ""
     parsed = _split_at_double_dash(rest, value_options)
     options, operands, pathspecs = parsed
-    if _has_control_flag(options):
+    if _has_control_flag(options, operands + pathspecs):
         return "", ""
     try:
         inventory = gate_inventory()
@@ -3744,16 +3864,22 @@ def is_test_path(path: str) -> bool:
     return False
 
 
-def test_write_verdict(program: str, args: list, redirect_targets: list) -> tuple:
+def _names_test_directory(path: str) -> bool:
+    """Return True if `path` itself names a test directory."""
+    return posixpath.basename(path.replace("\\", "/").rstrip("/")).lower() in TEST_DIR_PARTS
+
+
+def test_write_verdict(program: str, args: list, redirect_targets: list, cwd: str = "") -> tuple:
     """Return (decision, reason) for a command that writes to a test file.
 
     A redirect or an in-place edit reaches a test file where no Edit or
     Write matcher can see it, so Rule 3 would apply to the same act
-    through one tool and not the other.
+    through one tool and not the other. A copy into a test directory can
+    replace any file there.
     """
-    targets = _known_write_targets(program, args, redirect_targets)
+    targets = _known_write_targets(program, args, redirect_targets, cwd)
     for target in targets:
-        if is_test_path(target):
+        if is_test_path(target) or _names_test_directory(target):
             return "ask", ("writes to an existing test file, which Rule 3 "
                            "puts in front of the user at the act")
     return "", ""
@@ -3810,10 +3936,96 @@ def _powershell_write_parameter(name: str, flag: str):
     return None
 
 
-def _known_write_targets(program: str, args: list, redirects: list) -> list:
-    """Return known output operands for redirects and write programs."""
+POSIX_COPY_PROGRAMS = frozenset({"cp", "mv"})
+COPY_DIRECTORY_FLAG = "t"
+COPY_SUFFIX_FLAG = "S"
+
+
+def _copy_option(token: str) -> tuple:
+    """Return (kind, attached value) for one cp or mv option.
+
+    `kind` is COPY_DIRECTORY_FLAG, COPY_SUFFIX_FLAG, or "" for an option
+    that takes no separate value.
+    """
+    if token.startswith("--"):
+        value = token.partition("=")[2]
+        if long_option_matches(token, "--target-directory"):
+            return COPY_DIRECTORY_FLAG, value
+        return (COPY_SUFFIX_FLAG if long_option_matches(token, "--suffix") else ""), value
+    for position, flag in enumerate(token[1:], start=2):
+        if flag in (COPY_DIRECTORY_FLAG, COPY_SUFFIX_FLAG):
+            return flag, token[position:]
+    return "", ""
+
+
+def _split_copy_arguments(args: list) -> tuple:
+    """Return (target directory or None, operands) for a cp or mv argument list."""
+    directory, operands = None, []
+    index = 0
+    while index < len(args):
+        token = args[index]
+        index += 1
+        if token == "--":
+            operands.extend(args[index:])
+            break
+        if not is_short_group(token) and not token.startswith("--"):
+            operands.append(token)
+            continue
+        kind, value = _copy_option(token)
+        if kind and not value:
+            value = args[index] if index < len(args) else ""
+            index += 1
+        if kind == COPY_DIRECTORY_FLAG:
+            directory = value
+    return directory, operands
+
+
+def _is_local_directory(path: str, cwd: str) -> bool:
+    """Return True for an existing directory. A path on another host is never opened."""
+    if is_ambiguous(path) or is_unc_path(path):
+        return False
+    return os.path.isdir(os.path.join(cwd or ".", path))
+
+
+def _copy_write_targets(args: list, cwd: str) -> list:
+    """Return the destination of a cp or mv and each file it writes below a directory.
+
+    PowerShell aliases both names to cmdlets. Their `-LiteralPath` reads like
+    a `-t` group here, so the last operand always stays a target.
+    """
+    directory, operands = _split_copy_arguments(args)
+    last = operands[-1:]
+    if directory is None and not last:
+        return []
+    destination = last[0] if directory is None else directory
+    sources = operands[:-1] if directory is None else operands
+    if directory is None and len(sources) < 2 and not destination.endswith("/") and (
+            not _is_local_directory(destination, cwd)):
+        return last
+    names = [posixpath.basename(source.rstrip("/")) for source in sources
+             if not is_ambiguous(source)]
+    return last + [destination] + [posixpath.join(destination, name) for name in names if name]
+
+
+def _positional_write_operands(name: str, operands: list) -> list:
+    """Return the operand groups that one write program changes."""
+    if name == "tee":
+        return operands
+    if name == "sed":
+        # The first operand is the script unless it is the only operand.
+        return operands[1:] or operands
+    return [operands[WRITE_PROGRAMS[name]]]
+
+
+def _known_write_targets(program: str, args: list, redirects: list, cwd: str = "") -> list:
+    """Return known output operands for redirects and write programs.
+
+    `cwd` locates a copy destination that is an existing directory.
+    """
     targets = list(redirects)
     name = normalize_windows_command_name(program)
+    if name in POSIX_COPY_PROGRAMS:
+        return targets + _copy_write_targets(args, cwd)
     if name in CMD_WRITE_PROGRAMS:
         position = CMD_WRITE_PROGRAMS[name]
         operands = [token for token in args if not token.startswith("/")]
@@ -3821,13 +4033,13 @@ def _known_write_targets(program: str, args: list, redirects: list) -> list:
                 and -len(operands) <= position < len(operands)):
             targets.append(operands[position])
         return targets
-    position = WRITE_PROGRAMS.get(name)
-    if position is None:
+    if name not in WRITE_PROGRAMS:
         return targets
     named_targets, operands = powershell_write_groups(name, [[token] for token in args])
     targets.extend(named_targets)
     if operands:
-        targets.extend(operands[position])
+        for group in _positional_write_operands(name, operands):
+            targets.extend(group)
     return targets
 
 
@@ -4089,6 +4301,8 @@ def _gate_operand_values(args: list, skip_script: bool = False) -> list:
             _name, separator, value = token.partition("=")
             if separator and value:
                 values.append(value)
+            elif is_short_group(token) and len(token) > SHORT_OPTION_LENGTH:
+                values.append(token[SHORT_OPTION_LENGTH:])
             continue
         if script_pending:
             script_pending = False
@@ -4198,7 +4412,7 @@ def protected_write_verdict(program: str, args: list,
     `assignments` holds the segment's leading (name, value) pairs.
     """
     lookup_changed = any(alters_program_lookup(name) for name, _value in assignments)
-    targets = _known_write_targets(program, args, redirects)
+    targets = _known_write_targets(program, args, redirects, cwd)
     try:
         inventory = gate_inventory()
     except ValueError:
@@ -4496,8 +4710,49 @@ def _dot_git_status(dot_git: str) -> str:
     return DOT_GIT_PRESENT
 
 
+# Git reads this many HEAD bytes to decide whether a directory is a repository.
+HEAD_CHECK_BYTES = 256
+# A symbolic ref below refs/, or a full object ID of either hash length.
+HEAD_CONTENT = re.compile(rb"ref:\s*refs/|[0-9a-fA-F]{40}")
+
+
+def _has_valid_head(path: str) -> bool:
+    """Return True when the HEAD entry of `path` passes Git's repository check."""
+    head = os.path.join(path, "HEAD")
+    try:
+        if os.path.islink(head) and os.readlink(head).startswith("refs/"):
+            return True
+        # A FIFO would block the open, so only a regular file counts.
+        if not stat.S_ISREG(os.stat(head).st_mode):
+            return False
+        with open(head, "rb") as handle:
+            return bool(HEAD_CONTENT.match(handle.read(HEAD_CHECK_BYTES)))
+    except OSError:
+        return False
+
+
+def _is_git_directory(path: str) -> bool:
+    """Return True when Git accepts `path` itself as a Git directory.
+
+    A linked worktree directory keeps its objects and refs in the directory
+    that its commondir file names. An unreadable commondir counts as a Git
+    directory, so the config read that follows fails closed.
+    """
+    if not _has_valid_head(path):
+        return False
+    common = _read_gitdir_pointer(os.path.join(path, "commondir"), "")
+    if common is None:
+        return True
+    store = os.path.join(path, common)
+    return all(os.path.isdir(os.path.join(store, name)) for name in ("objects", "refs"))
+
+
 def _discover_dot_git(cwd: str) -> tuple:
-    """Return the .git entry Git discovers upward, or an inspection error."""
+    """Return the Git entry that Git discovers upward, or an inspection error.
+
+    The entry is a .git file or directory, or a directory that is itself a
+    Git directory, such as a bare repository.
+    """
     current = os.path.realpath(cwd or ".")
     try:
         device = os.stat(current).st_dev
@@ -4510,6 +4765,8 @@ def _discover_dot_git(cwd: str) -> tuple:
             return None, "a parent repository entry could not be inspected"
         if status == DOT_GIT_PRESENT:
             return dot_git, ""
+        if _is_git_directory(current):
+            return current, ""
         parent, reason = _parent_repository_dir(current, device)
         if parent is None:
             return None, reason
@@ -4524,7 +4781,12 @@ def _redirected_repo_config_paths(dot_git: str) -> tuple:
     value = _read_gitdir_pointer(dot_git, "gitdir")
     if value is None:
         return None, "the redirected repository config could not be resolved"
-    git_dir = os.path.realpath(os.path.join(os.path.dirname(dot_git), value))
+    return _git_directory_config_paths(
+        os.path.realpath(os.path.join(os.path.dirname(dot_git), value)))
+
+
+def _git_directory_config_paths(git_dir: str) -> tuple:
+    """Return config paths for one Git directory and its common directory."""
     common = _read_gitdir_pointer(os.path.join(git_dir, "commondir"), "")
     if common is None:
         return None, "the redirected repository common config could not be resolved"
@@ -4553,6 +4815,8 @@ def _repo_config_paths(state: dict) -> tuple:
     if not dot_git:
         return [(os.path.join(state["cwd"], ".git", "config"), False)], ""
     if not os.path.isfile(dot_git):
+        if os.path.lexists(os.path.join(dot_git, "commondir")):
+            return _git_directory_config_paths(dot_git)
         return [(os.path.join(dot_git, "config"), False)], ""
     return _redirected_repo_config_paths(dot_git)
 
@@ -4635,6 +4899,7 @@ def is_relevant_git_environment(name: str) -> bool:
         "GIT_CONFIG_GLOBAL", "GIT_CONFIG_LOCAL", "GIT_CONFIG_WORKTREE",
         "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_AUTHOR_NAME",
         "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL",
+        "GIT_OBJECT_DIRECTORY",
     } or name.startswith("GIT_CONFIG_KEY_")
         or name.startswith("GIT_CONFIG_VALUE_"))
 
@@ -4670,6 +4935,8 @@ def git_read_verdict(args: list, cwd: str, assignments: list) -> tuple:
     environment = _git_environment(assignments)
     if "GIT_CONFIG_PARAMETERS" in environment:
         return "ask", "GIT_CONFIG_PARAMETERS cannot be inspected safely"
+    if "GIT_OBJECT_DIRECTORY" in environment:
+        return "ask", "GIT_OBJECT_DIRECTORY changes which directory Git accepts as a repository"
     state, reason = _git_global_state(args, cwd, environment)
     if state is None:
         return "ask", reason

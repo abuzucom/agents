@@ -439,11 +439,11 @@ def segment_program_reason(segment: list, tool_name: str = "") -> str:
     if executable[0].casefold() not in (program, program + ".exe"):
         return "A script or executable path cannot claim an inspectable program name"
     # Prefix options can change cwd or remove inherited configuration.
-    prefix_count = len(segment) - len(executable)
+    prefix = bash_parser.prefix_tokens(segment)
     if any(token in bash_parser.WRAPPERS and token not in TRANSPARENT_WRAPPERS
-           for token in segment[:prefix_count]):
+           for token in prefix):
         return "Command wrapper has opaque input or execution context"
-    if any(token.startswith("-") for token in segment[:prefix_count]):
+    if any(token.startswith("-") for token in prefix):
         return "Command wrapper changes unresolved execution settings"
     if not _program_inspectable(program, tool_name) and not _stdin_search(executable, tool_name):
         correction = _standalone_script_correction(program, executable)
@@ -484,7 +484,7 @@ def standalone_form_correction(segment: list, project_dir: str) -> str:
     executable, assignments, complete = bash_parser.strip_prefixes(segment)
     # A stripped wrapper such as env changes how the form runs. The correction names only
     # the exact segment, so any stripped prefix withholds it.
-    if not complete or assignments or not executable or len(executable) != len(segment):
+    if not complete or assignments or not executable or bash_parser.prefix_tokens(segment):
         return ""
     if bash_parser.redirect_targets(segment) or not _test_or_lint_form(executable):
         return ""
