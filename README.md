@@ -1264,6 +1264,18 @@ comments after filling verified repository values.
 - Add context only when context prevents a concrete failure. Remove obsolete
   rules.
 
+## Roadmap
+
+The roadmap lives in GitHub issues. The [task index](https://github.com/abuzucom/agents/issues/361) shows
+which tasks can start now. The stages run in this order:
+
+1. [PI](https://github.com/abuzucom/agents/issues/362):
+   the pi client enforces the same gates as every other client.
+2. [VCS](https://github.com/abuzucom/agents/issues/363):
+   the gates govern trees that mix Git with other systems.
+3. [UPKEEP](https://github.com/abuzucom/agents/issues/364):
+   adopters can set up quickly and stay current.
+
 ## Links
 
 - [Canonical instructions](AGENTS.md)

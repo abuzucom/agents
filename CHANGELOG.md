@@ -14,6 +14,13 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.96.7] (2027-01-02)
+
+### Added
+
+- Add a Roadmap section to the README. It links the task index in the GitHub
+  issues.
+
 ## [2.96.6] (2027-01-01)
 
 ### Fixed
