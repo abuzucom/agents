@@ -257,7 +257,10 @@ def find_violation(project_dir: str, invocation: dict = None) -> str:
                 if not dot_git:
                     raise OSError(reason or "repository metadata was not found")
                 root = os.path.dirname(dot_git)
-            branch = current_branch(root, allow_environment=False)
+            if invocation and os.path.basename(dot_git) != ".git":
+                branch = _branch_from_git_directory(dot_git)
+            else:
+                branch = current_branch(root, allow_environment=False)
     except (OSError, UnicodeDecodeError, ValueError) as error:
         return f"branch lookup failed: {core.sanitize(error)}"
     return check_branch(branch, strict=True, project_dir=project_dir)
@@ -1039,7 +1042,8 @@ def _read_only_git_reason(arguments: list) -> str:
     if not arguments:
         return "git requires an inspection subcommand"
     subcommand, options = arguments[0], arguments[1:]
-    if any(option.startswith(GIT_UNSAFE_READ_OPTIONS) for option in options):
+    if (any(option.startswith(GIT_UNSAFE_READ_OPTIONS) for option in options)
+            or (subcommand == "grep" and core.grep_starts_program(options))):
         return "git option writes a file or starts a program"
     if subcommand in GIT_READ_SUBCOMMANDS:
         return ""
